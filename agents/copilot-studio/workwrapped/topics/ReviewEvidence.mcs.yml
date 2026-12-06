@@ -1,0 +1,89 @@
+kind: AdaptiveDialog
+inputs:
+  - kind: AutomaticTaskInput
+    propertyName: EventId
+    description: Id of the highlight or event being reviewed, from get_wrapped_report or get_achievement_evidence
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+  - kind: AutomaticTaskInput
+    propertyName: EventTitle
+    description: Title of the highlight being reviewed
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+modelDescription: >-
+  Lets the employee review a highlight and record a decision. First call get_achievement_evidence for the
+  highlight and summarise the evidence (titles, dates, sources, confidence and verification labels - never
+  invent evidence), then use this topic to ask whether to keep, edit, hide or reject it. When it returns, call
+  save_user_review with the EventId, Decision and, for "edit", the employee's corrected wording. Use when the
+  employee asks "why is this here", "show me the evidence", "that's wrong", "hide this", "that wasn't me".
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Review evidence
+    triggerQueries:
+      - Show me the evidence
+      - Why is this in my Wrapped?
+      - That's not right
+      - Hide this highlight
+      - That wasn't me
+  actions:
+    - kind: Question
+      id: question_wwReviewDecision
+      interruptionPolicy:
+        allowInterruption: true
+      variable: init:Topic.DecisionChoice
+      prompt: "What would you like to do with \"{Topic.EventTitle}\"?"
+      entity:
+        kind: EmbeddedEntity
+        definition:
+          kind: ClosedListEntity
+          items:
+            - id: Keep
+              displayName: Keep it
+            - id: Edit
+              displayName: Edit the wording
+            - id: Hide
+              displayName: Hide it from my Wrapped
+            - id: Reject
+              displayName: It's wrong - remove it
+    - kind: SetVariable
+      id: setVariable_wwReviewDecision
+      variable: Topic.Decision
+      value: =Switch(Text(Topic.DecisionChoice), "Keep it", "accepted", "Edit the wording", "edited", "Hide it from my Wrapped", "hidden", "rejected")
+    - kind: ConditionGroup
+      id: conditionGroup_wwReviewEdit
+      conditions:
+        - id: conditionItem_wwReviewEdit
+          condition: =Topic.Decision = "edited"
+          actions:
+            - kind: Question
+              id: question_wwReviewNewText
+              interruptionPolicy:
+                allowInterruption: true
+              variable: Topic.EditedText
+              prompt: How would you like it to read? (One or two sentences.)
+              entity: StringPrebuiltEntity
+    - kind: SendActivity
+      id: sendActivity_wwReviewAck
+      activity:
+        text:
+          - "Thanks - I'll record that. Your statistics won't change; only how this highlight appears."
+inputType:
+  properties:
+    EventId:
+      displayName: EventId
+      type: String
+    EventTitle:
+      displayName: EventTitle
+      type: String
+outputType:
+  properties:
+    Decision:
+      displayName: Decision
+      description: accepted, edited, hidden or rejected - pass to save_user_review
+      type: String
+    EditedText:
+      displayName: EditedText
+      description: The employee's corrected wording when Decision is edited
+      type: String

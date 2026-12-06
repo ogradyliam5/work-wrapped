@@ -1,0 +1,14 @@
+{
+  "periodLabel": "2026",
+  "firstName": "Aoife",
+  "stat1Value": "38",
+  "stat1Label": "projects and workstreams",
+  "stat2Value": "212",
+  "stat2Label": "people you worked with directly",
+  "stat3Value": "14",
+  "stat3Label": "milestones found",
+  "topProject": "Atlas migration",
+  "coverageNote": "Based on mail, calendar, Teams chats, files and Planner from 1 Jan to 31 Dec 2026. Counts are lower bounds where sources were partial.",
+  "webUrl": "https://workwrapped.example.com/#/wrapped/rpt_2026_x1y2",
+  "evidenceUrl": "https://workwrapped.example.com/#/wrapped/rpt_2026_x1y2/evidence"
+}

@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+import { WrappedSlide, type WrappedReport } from "@workwrapped/schema";
+import { AuthenticationError } from "../identity";
+import { verifyExportToken } from "../links";
+import { ADAPTIVE_CARD_META_KEY, PLAYER_META_KEY, runTool, type PlayerPayload } from "../tools";
+import { ALICE, BOB, harness, sc, seed, textOf } from "./helpers";
+
+const meta = (r: { _meta?: Record<string, unknown> }) => r._meta?.[PLAYER_META_KEY] as PlayerPayload | undefined;
+
+describe("authentication", () => {
+  it("rejects calls without a resolved identity", async () => {
+    const h = harness();
+    const tool = h.tools.get("get_wrapped_report")!;
+    const result = await runTool(tool, {}, () => {
+      throw new AuthenticationError();
+    });
+    expect(result.isError).toBe(true);
+    expect(sc(result).authenticated).toBe(false);
+    expect(textOf(result)).toMatch(/sign in/i);
+  });
+});
+
+describe("no report yet", () => {
+  it("status and report tools point to generation", async () => {
+    const h = harness();
+    const status = await h.call("get_wrapped_status", {});
+    expect(sc(status).hasReport).toBe(false);
+    expect(textOf(status)).toContain("https://wrapped.example/#/generate");
+    const report = await h.call("get_wrapped_report", {});
+    expect(report.isError).toBeFalsy();
+    expect(sc(report).generateUrl).toBe("https://wrapped.example/#/generate");
+  });
+});
+
+describe("cross-user isolation", () => {
+  it("never exposes another user's report, even by id", async () => {
+    const h = harness();
+    await seed(h.store, ALICE, "rep_alice");
+    for (const name of ["get_wrapped_report", "open_wrapped", "get_coverage_summary", "get_project_details", "request_report_export"]) {
+      const r = await h.call(name, { reportId: "rep_alice" }, BOB);
+      expect(r.isError, name).toBe(true);
+      expect(JSON.stringify(r), name).not.toContain("Atlas");
+    }
+    const evidence = await h.call("get_achievement_evidence", { reportId: "rep_alice", eventId: "evt_atlas_live" }, BOB);
+    expect(evidence.isError).toBe(true);
+    const review = await h.call("save_user_review", { reportId: "rep_alice", eventId: "evt_atlas_live", action: "hide" }, BOB);
+    expect(review.isError).toBe(true);
+    const del = await h.call("delete_my_data", { reportId: "rep_alice", confirm: true }, BOB);
+    expect(del.isError).toBe(true);
+    // Alice's data is untouched.
+    const own = await h.call("get_wrapped_report", {}, ALICE);
+    expect(sc(own).reportId).toBe("rep_alice");
+    expect((await h.store.forUser(ALICE).loadReport("rep_alice"))?.events.find((e) => e.id === "evt_atlas_live")?.reviewState).toBe("pending");
+  });
+});
+
+describe("read tools", () => {
+  it("summary has no excerpts, links or e-mail addresses", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const r = await h.call("get_wrapped_report", {});
+    const s = sc<{ topProjects: { name: string }[]; topAchievements: { headline: string; eventId: string }[] }>(r);
+    expect(s.topProjects[0]?.name).toBe("Atlas");
+    expect(s.topAchievements[0]?.eventId).toBe("evt_atlas_live");
+    const json = JSON.stringify(r);
+    expect(json).not.toContain("went live for all EMEA customers this morning");
+    expect(json).not.toContain("outlook.office.com");
+    expect(json).not.toMatch(/@contoso\.example/);
+    const card = r._meta?.[ADAPTIVE_CARD_META_KEY] as { type: string; actions: { url: string }[] };
+    expect(card.type).toBe("AdaptiveCard");
+    expect(card.actions[0]?.url).toBe("https://wrapped.example/#/report/rep_alice");
+  });
+
+  it("open_wrapped returns fallback text, compact structured content and the player payload in _meta", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const r = await h.call("open_wrapped", { startAt: "top-projects" });
+    expect(textOf(r)).toContain("https://wrapped.example/#/report/rep_alice");
+    const s = sc<{ scenes: unknown[]; startIndex: number }>(r);
+    expect(s.scenes.length).toBeGreaterThan(3);
+    expect(JSON.stringify(s)).not.toContain('"data"');
+    const payload = meta(r)!;
+    expect(payload.slides[payload.initialIndex]?.scene).toBe("top-projects");
+    expect(WrappedSlide.array().safeParse(payload.slides).success).toBe(true);
+    // Evidence travels as metadata only; excerpts are fetched on demand.
+    expect(payload.evidence.length).toBeGreaterThan(0);
+    expect(payload.evidence.every((e) => e.excerpt === undefined)).toBe(true);
+  });
+
+  it("get_wrapped_scene, project details, evidence and coverage", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const scene = await h.call("get_wrapped_scene", { scene: "meeting-marathon" });
+    expect(textOf(scene)).toContain("412 hours");
+    expect(meta(scene)?.slides).toHaveLength(1);
+    const missing = await h.call("get_wrapped_scene", { scene: "themes" });
+    expect(missing.isError).toBe(true);
+
+    const project = await h.call("get_project_details", { name: "atlas" });
+    expect(sc(project).name).toBe("Atlas");
+    expect(sc(project).peakMonth).toBe("March");
+    expect(JSON.stringify(project)).not.toContain("@contoso.example");
+
+    const ev = await h.call("get_achievement_evidence", { achievementId: "ach_atlas" });
+    const evs = sc<{ evidence: { excerpt?: string; link?: string }[] }>(ev);
+    expect(evs.evidence).toHaveLength(2);
+    expect(evs.evidence[0]?.excerpt).toContain("Atlas went live");
+
+    const cov = await h.call("get_coverage_summary", {});
+    expect(textOf(cov)).toContain("retention gap");
+  });
+});
+
+describe("preferences", () => {
+  it("persist, merge and apply display options immediately", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const before = meta(await h.call("open_wrapped", {}))!.slides.map((s) => s.scene);
+    expect(before).toContain("work-style");
+
+    const r = await h.call("update_report_preferences", { showArchetype: false, excludePeople: ["Sam Rivera"], sources: { "teams-chat": false } });
+    expect(r.isError).toBeFalsy();
+    expect(sc(r).appliesOnNextGeneration).toBe(true);
+    await h.call("update_report_preferences", { excludePeople: ["sam rivera", "Jo Okafor"] });
+
+    const prefs = await h.store.forUser(ALICE).loadPreferences();
+    expect(prefs?.showArchetype).toBe(false);
+    expect(prefs?.sources["teams-chat"]).toBe(false);
+    expect(prefs?.sources["mail-sent"]).toBe(true);
+    expect(prefs?.excludedPeople).toEqual(["Sam Rivera", "Jo Okafor"]);
+    expect(await h.store.forUser(BOB).loadPreferences()).toBeUndefined();
+
+    const after = meta(await h.call("open_wrapped", {}))!.slides.map((s) => s.scene);
+    expect(after).not.toContain("work-style");
+  });
+});
+
+describe("user review", () => {
+  async function load(h: ReturnType<typeof harness>): Promise<WrappedReport> {
+    return (await h.store.forUser(ALICE).loadReport("rep_alice"))!;
+  }
+
+  it("accept / edit / hide persist and bump the version", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    await h.call("save_user_review", { eventId: "evt_cert", action: "accept" });
+    expect((await load(h)).events.find((e) => e.id === "evt_cert")?.reviewState).toBe("accepted");
+
+    const edit = await h.call("save_user_review", { eventId: "evt_billing_fix", action: "edit", edits: { title: "Rescued June billing" } });
+    expect(edit.isError).toBeFalsy();
+    let report = await load(h);
+    expect(report.version).toBe(3);
+    expect(report.events.find((e) => e.id === "evt_billing_fix")?.title).toBe("Rescued June billing");
+    const moments = report.slides.find((s) => s.scene === "standout-moments");
+    expect(JSON.stringify(moments)).toContain("Rescued June billing");
+
+    const badEdit = await h.call("save_user_review", { eventId: "evt_billing_fix", action: "edit" });
+    expect(badEdit.isError).toBe(true);
+
+    const hide = await h.call("save_user_review", { eventId: "evt_billing_fix", action: "hide" });
+    const payload = meta(hide)!;
+    expect(JSON.stringify(payload.slides)).not.toContain("evt_billing_fix");
+    report = await load(h);
+    expect(report.events.find((e) => e.id === "evt_billing_fix")?.reviewState).toBe("hidden");
+    const summary = sc<{ topAchievements: { eventId: string }[] }>(await h.call("get_wrapped_report", {}));
+    expect(summary.topAchievements.map((a) => a.eventId)).not.toContain("evt_billing_fix");
+
+    const unknown = await h.call("save_user_review", { eventId: "nope", action: "accept" });
+    expect(unknown.isError).toBe(true);
+  });
+
+  it("choose-defining re-plans with the story planner when available", async () => {
+    let plannedWith: WrappedReport | undefined;
+    const h = harness({
+      planner: async (report) => {
+        plannedWith = report;
+        return report.slides.filter((s) => s.scene !== "looking-ahead");
+      },
+    });
+    await seed(h.store, ALICE);
+    const r = await h.call("save_user_review", { eventId: "evt_savings", action: "choose-defining" });
+    expect(sc(r).replanned).toBe(true);
+    expect(plannedWith?.achievements.find((a) => a.rank === 1)?.eventId).toBe("evt_savings");
+    expect((await load(h)).slides.some((s) => s.scene === "looking-ahead")).toBe(false);
+  });
+
+  it("choose-defining without a planner updates the defining scene in place", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const r = await h.call("save_user_review", { eventId: "evt_cert", action: "choose-defining" });
+    expect(sc(r).replanned).toBe(false);
+    const report = await load(h);
+    const ach = report.achievements.find((a) => a.eventId === "evt_cert");
+    expect(ach?.rank).toBe(1);
+    expect(ach?.provenance).toBe("user");
+    expect(report.achievements.map((a) => a.rank).sort()).toEqual([1, 2, 3, 4]);
+    const defining = report.slides.find((s) => s.scene === "defining-achievement");
+    expect(defining?.scene === "defining-achievement" && defining.data.moment.eventId).toBe("evt_cert");
+    expect(defining?.scene === "defining-achievement" && defining.data.alternatives.map((a) => a.eventId)).toContain("evt_atlas_live");
+  });
+});
+
+describe("export links", () => {
+  it("are signed, user-bound, expire, and only include shareable slides", async () => {
+    const h = harness();
+    await seed(h.store, ALICE);
+    const r = await h.call("request_report_export", { slideIds: ["s_intro", "s_recognition", "s_share", "s_summary"] });
+    const s = sc<{ url: string; expiresAt: string; slideIds: string[] }>(r);
+    expect(s.url.startsWith("https://wrapped.example/#/export/rep_alice?t=")).toBe(true);
+    expect(s.slideIds).toEqual(["s_intro", "s_summary"]);
+    expect(textOf(r)).toMatch(/15 minutes/);
+    expect(r.content.some((c) => c.type === "resource" || c.type === "image")).toBe(false);
+
+    const token = decodeURIComponent(s.url.split("?t=")[1]!);
+    const now = h.clock.now.getTime();
+    const ok = verifyExportToken(h.config.linkSecret, token, { userId: ALICE.userId, reportId: "rep_alice", now });
+    expect(ok.ok && ok.payload.s).toEqual(["s_intro", "s_summary"]);
+    expect(verifyExportToken(h.config.linkSecret, token, { userId: BOB.userId, now })).toEqual({ ok: false, reason: "wrong-user" });
+    expect(verifyExportToken(h.config.linkSecret, token, { now: now + 14 * 60_000 }).ok).toBe(true);
+    expect(verifyExportToken(h.config.linkSecret, token, { now: now + 16 * 60_000 })).toEqual({ ok: false, reason: "expired" });
+    expect(verifyExportToken("another-secret-of-sufficient-length-xx", token, { now })).toEqual({ ok: false, reason: "bad-signature" });
+    const [body, sig] = token.split(".");
+    const tampered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), r: "rep_other" })).toString("base64url");
+    expect(verifyExportToken(h.config.linkSecret, `${tampered}.${sig}`, { now })).toEqual({ ok: false, reason: "bad-signature" });
+    expect(verifyExportToken(h.config.linkSecret, "garbage", { now })).toEqual({ ok: false, reason: "malformed" });
+    // No personal data in the token payload.
+    expect(Buffer.from(body!, "base64url").toString()).not.toContain(ALICE.userId);
+  });
+
+  it("honours a configured TTL", async () => {
+    const h = harness({}, { WW_LINK_TTL_SECONDS: "120" });
+    await seed(h.store, ALICE);
+    const s = sc<{ expiresAt: string }>(await h.call("request_report_export", {}));
+    expect(new Date(s.expiresAt).getTime() - h.clock.now.getTime()).toBe(120_000);
+  });
+});
+
+describe("delete_my_data", () => {
+  it("requires confirmation and deletes only the caller's data", async () => {
+    const h = harness();
+    await seed(h.store, ALICE, "rep_a1");
+    await seed(h.store, ALICE, "rep_a2");
+    await seed(h.store, BOB, "rep_b1");
+    await h.call("update_report_preferences", { showLookingAhead: false });
+
+    const unconfirmed = await h.call("delete_my_data", { confirm: false });
+    expect(unconfirmed.isError).toBe(true);
+    expect((await h.store.forUser(ALICE).listReports()).length).toBe(2);
+
+    const one = await h.call("delete_my_data", { reportId: "rep_a1", confirm: true });
+    expect(sc(one).reports).toBe(1);
+    const all = await h.call("delete_my_data", { confirm: true });
+    expect(sc(all)).toMatchObject({ deleted: true, reports: 1, preferences: true });
+    expect(await h.store.forUser(ALICE).listReports()).toEqual([]);
+    expect(await h.store.forUser(ALICE).loadPreferences()).toBeUndefined();
+    expect((await h.store.forUser(BOB).listReports()).map((r) => r.reportId)).toEqual(["rep_b1"]);
+  });
+});
+
+describe("generate_wrapped", () => {
+  it("returns the web-app deep link for real data", async () => {
+    const h = harness();
+    const r = await h.call("generate_wrapped", { year: 2026 });
+    expect(sc(r)).toMatchObject({ generated: false, generateUrl: "https://wrapped.example/#/generate?year=2026" });
+    expect(await h.store.forUser(ALICE).listReports()).toEqual([]);
+  });
+
+  it("builds a synthetic demo only when demo is allowed, without clobbering reviews", async () => {
+    const h = harness();
+    const first = await h.call("generate_wrapped", { source: "demo", year: 2026 });
+    expect(sc(first)).toMatchObject({ generated: true, synthetic: true });
+    const again = await h.call("generate_wrapped", { source: "demo", year: 2026 });
+    expect(sc(again)).toMatchObject({ generated: false, exists: true });
+    const replaced = await h.call("generate_wrapped", { source: "demo", year: 2026, replace: true });
+    expect(sc(replaced).generated).toBe(true);
+
+    const prod = harness({}, { WW_ALLOW_DEMO: "false" });
+    const denied = await prod.call("generate_wrapped", { source: "demo" });
+    expect(denied.isError).toBe(true);
+    expect(await prod.store.forUser(ALICE).listReports()).toEqual([]);
+  });
+});

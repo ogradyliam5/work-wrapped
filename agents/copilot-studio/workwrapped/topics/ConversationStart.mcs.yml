@@ -1,0 +1,10 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnConversationStart
+  id: main
+  actions:
+    - kind: SendActivity
+      id: sendActivity_wwConvStart
+      activity:
+        text:
+          - "Hi {System.User.DisplayName}! I'm WorkWrapped - your work, your impact, your year. I can build a private, interactive review of your working year from your own Microsoft 365 activity. Nothing is analysed until you ask, and you choose what to share. Say \"Generate my Wrapped\" to begin or \"Tell me more\" to learn how it works."

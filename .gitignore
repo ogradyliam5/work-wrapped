@@ -1,0 +1,29 @@
+node_modules/
+dist/
+.data/
+out/
+*.local
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+coverage/
+*.sqlite
+*.sqlite-journal
+.DS_Store
+e2e/screenshots/
+apps/mcp-server/deploy/
+packages/wrapped-ui/screenshots/
+
+# Local deployment leftovers
+apps/mcp-server/deploy-smoke.log
+apps/mcp-server/*.zip
+
+# Owner-only notes (tenant IDs, hostnames)
+.private/
+
+# Deployment output (deploy/deploy.ps1): artifacts, filled copies, deployment.json (no secrets, but tenant-specific)
+deploy/out/
+# Tenant-specific values from a manual deployment - never commit
+agents/DEPLOYED.env

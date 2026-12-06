@@ -1,0 +1,102 @@
+name: Bug report
+description: Something in WorkWrapped is broken or behaves differently from the docs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+
+        **Security problems go through [private reporting](https://github.com/ogradyliam5/workwrapped/security/advisories/new), not here.**
+        This issue is public, so leave out tenant IDs, client IDs, hostnames, email addresses, tokens and any content from your mailbox, chats, calendar or files.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen instead. Include the exact error message if there is one.
+      placeholder: On the export page, "Download portable HTML" did nothing. I expected a file to download.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem. Say whether it also happens in demo mode.
+      placeholder: |
+        1. Run `pnpm dev:web` and open http://localhost:5173
+        2. Choose "Try it with a sample year"
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment type
+      description: Bugs that reproduce in demo mode are much easier for us to fix.
+      options:
+        - Demo mode (sample year, no tenant)
+        - Own tenant (signed in with a work account)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      description: Where were you using WorkWrapped? Pick all that apply.
+      multiple: true
+      options:
+        - Standalone web app
+        - Microsoft Teams
+        - Microsoft 365 Copilot (agent or MCP App)
+        - Other (CLI, or the MCP server directly)
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      description: Include versions. For Teams or Copilot, say which client (desktop, web or mobile).
+      placeholder: Edge 143 on Windows 11
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release, or the commit you built from.
+      placeholder: v0.1.0, or a commit SHA
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Browser console output, MCP server output or CLI output. This is formatted as code automatically.
+
+        **Redact before you paste:** remove tenant IDs, client and object IDs, hostnames, email addresses, names, tokens (anything starting with `eyJ`) and secrets. Replace them with placeholders such as `<tenant-id>` or `user@example.com`.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots (redacted), workarounds you tried, or links to related issues.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this has not been reported yet.
+          required: true
+        - label: I removed tenant IDs, client IDs, hostnames, email addresses, tokens and personal data from everything above.
+          required: true
+        - label: This is not a security vulnerability (those go through private reporting).
+          required: true

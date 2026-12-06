@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/ogradyliam5/workwrapped/discussions
+    about: Ask a question, share an idea or show what you built in GitHub Discussions.
+  - name: Report a security vulnerability
+    url: https://github.com/ogradyliam5/workwrapped/security/advisories/new
+    about: Report security problems privately through GitHub Security Advisories. Never in a public issue.

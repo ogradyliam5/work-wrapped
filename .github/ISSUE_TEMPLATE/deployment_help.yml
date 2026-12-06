@@ -1,0 +1,113 @@
+name: Deployment help
+description: Stuck deploying WorkWrapped to your own tenant (app registrations, hosting, MCP server, Copilot Studio, Teams).
+title: "[Deployment]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening this, work through the [deployment guide](https://github.com/ogradyliam5/workwrapped/blob/main/docs/deployment.md) and check that demo mode works locally (`pnpm dev:web`, then "Try it with a sample year").
+
+        **This issue is public.** Do not include tenant IDs, client or object IDs, hostnames, email addresses, tokens, secrets or connection strings. Use placeholders such as `<tenant-id>`, `<web-host>` and `<api-app-id>`.
+
+  - type: dropdown
+    id: step
+    attributes:
+      label: Which step are you on?
+      multiple: true
+      options:
+        - Registering the Entra ID apps (register-entra-apps.ps1)
+        - Admin consent and permissions
+        - Deploying the web app
+        - Deploying the MCP server
+        - Connecting the MCP server to Copilot Studio (OAuth connection)
+        - Copilot Studio agent
+        - Declarative agent, Teams or Microsoft 365 Copilot publishing
+        - Flows and invitations
+        - Premium providers and Copilot credits
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected, what happened instead, and the exact error message or code (for example an AADSTS code or HTTP status).
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps you followed
+      description: Which commands you ran and which section of the docs you were following.
+      placeholder: |
+        1. Ran scripts/register-entra-apps.ps1 with ...
+        2. Deployed apps/web/dist to ...
+        3. Signed in and ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment type
+      options:
+        - Demo mode (sample year, no tenant)
+        - Own tenant (signed in with a work account)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      description: Where are you trying to use WorkWrapped? Pick all that apply.
+      multiple: true
+      options:
+        - Standalone web app
+        - Microsoft Teams
+        - Microsoft 365 Copilot (agent or MCP App)
+        - Other (CLI, or the MCP server directly)
+    validations:
+      required: true
+
+  - type: input
+    id: hosting
+    attributes:
+      label: Where are you hosting it?
+      description: The kind of hosting, not your hostname.
+      placeholder: Azure Static Web Apps (web), Azure App Service on Linux (MCP server)
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: Edge 143 on Windows 11
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0, or a commit SHA
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Browser console, network errors, MCP server output or script output. This is formatted as code automatically.
+
+        **Redact before you paste:** remove tenant IDs, client and object IDs, hostnames, email addresses, tokens (anything starting with `eyJ`), secrets and connection strings.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I followed docs/deployment.md and searched existing issues.
+          required: true
+        - label: I removed tenant IDs, client IDs, hostnames, email addresses, tokens and secrets from everything above.
+          required: true

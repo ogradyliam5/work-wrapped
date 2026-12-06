@@ -1,0 +1,70 @@
+# Microsoft 365 Agents Toolkit project for the WorkWrapped declarative agent.
+# Lifecycle: provision -> (sideload for dev) -> publish to the org catalog (admin approval).
+# Nothing here has been run. See docs/platform-deployment.md (steps marked BLOCKER need sign-in or admin approval).
+# yaml-language-server: $schema=https://aka.ms/m365-agents-toolkits/v1.9/yaml.schema.json
+version: v1.9
+
+environmentFolderPath: ./env
+
+provision:
+  # Creates the Teams/Microsoft 365 app registration (app id) in the Teams Developer Portal.
+  - uses: teamsApp/create
+    with:
+      name: WorkWrapped${{APP_NAME_SUFFIX}}
+    writeToEnvironmentFile:
+      teamsAppId: TEAMS_APP_ID
+
+  # Entra SSO auth config for the MCP action: the Toolkit creates it when you choose
+  # "Microsoft Entra SSO" in Add Action > Start with an MCP Server, and writes its id into
+  # ai-plugin.json. If you create it manually in the Teams Developer Portal
+  # (Tools > Microsoft Entra SSO client ID registration), put the id in WW_MCP_AUTH_CONFIG_ID
+  # in env/.env.dev. Either way, then follow Step 3 and Step 4 of
+  # https://learn.microsoft.com/microsoft-365/copilot/extensibility/plugin-authentication-entra-sso
+  # (identifierUris + oAuthConsentRedirect + pre-authorise ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b),
+  # which scripts/register-entra-apps.ps1 -CopilotSsoApplicationIdUri automates.
+
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      outputFolder: ./appPackage/build
+
+  - uses: teamsApp/validateAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  # Sideloads the app so the agent appears in Microsoft 365 Copilot (requires Custom App Upload + Copilot access).
+  - uses: teamsApp/extendToM365
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+    writeToEnvironmentFile:
+      titleId: M365_TITLE_ID
+      appId: M365_APP_ID
+
+publish:
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      outputFolder: ./appPackage/build
+
+  - uses: teamsApp/validateAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  # Submits to the organisation's app catalog; a Teams/Microsoft 365 admin must approve.
+  - uses: teamsApp/publishAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+    writeToEnvironmentFile:
+      publishedAppId: TEAMS_APP_PUBLISHED_APP_ID
+
+projectId: c614986a-aac1-4294-9379-9275e2f07294

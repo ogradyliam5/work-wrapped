@@ -1,0 +1,3 @@
+connectionReferences:
+  - connectionReferenceLogicalName: ww_WorkWrappedMcp
+    connectorId: "{{WW_MCP_CONNECTOR_ID}}"

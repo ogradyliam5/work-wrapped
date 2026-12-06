@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Signing you in</title>
+  </head>
+  <body>
+    <!--
+      Redirect URI for Microsoft sign-in popups and silent token renewal. It only hands the
+      response back to the WorkWrapped window that asked for it, then closes. It deliberately
+      does not load the app: rendering WorkWrapped here is what trapped people in a loop.
+    -->
+    <p style="font: 16px system-ui, sans-serif; margin: 40px; color: #1a1233">Signing you in…</p>
+    <script type="module" src="/src/redirect.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,138 @@
+name: Deploy to Azure
+
+# Deploys (or upgrades) WorkWrapped from this repository - typically your fork - into your own Azure
+# subscription and Microsoft 365 tenant, by running deploy/deploy.ps1 -BuildLocally non-interactively.
+# Manual trigger only. Full set-up: docs/deployment.md, "Option C - GitHub Actions".
+#
+# One-time set-up (an administrator):
+#   1. Create the app registrations once from Cloud Shell or locally (./deploy/deploy.ps1) - that path
+#      uses a person's identity, which is what Microsoft Entra expects for app registration and consent.
+#   2. Create a Microsoft Entra app (or user-assigned managed identity) for this workflow with a federated
+#      credential: issuer https://token.actions.githubusercontent.com, subject
+#      repo:<owner>/<repo>:environment:production. No client secret is needed (OpenID Connect).
+#   3. Give it "Contributor" on the resource group (create the group first, e.g. rg-workwrapped).
+#   4. Repository > Settings > Environments > "production": add required reviewers if you like, then
+#      variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, WW_WEB_CLIENT_ID,
+#      WW_API_CLIENT_ID and optionally AZURE_RESOURCE_GROUP, WW_PUBLISHER_NAME.
+#   5. Optional secret WW_OBO_CLIENT_SECRET: only needed if the MCP server doesn't already have its OBO
+#      secret (the script keeps the existing one on every run).
+#   6. Optional: to let the workflow also create/update the app registrations ("manage_entra"), grant the
+#      workflow identity the Microsoft Graph application permissions Application.ReadWrite.OwnedBy and
+#      Application.Read.All (admin consent) and make it an owner of the WorkWrapped app registrations.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Short name for resource names (lowercase, 3-20 chars)"
+        type: string
+        default: workwrapped
+      location:
+        description: "Azure region for the MCP server"
+        type: string
+        default: westeurope
+      sku:
+        description: "App Service plan for the MCP server"
+        type: choice
+        options: [F1, B1, S1, P0v3]
+        default: F1
+      manage_entra:
+        description: "Also create/update the Entra app registrations (needs Graph permissions, see header)"
+        type: boolean
+        default: false
+      include_teams_channels:
+        description: "Teams channel messages source (ChannelMessage.Read.All, admin consent)"
+        type: boolean
+        default: false
+      include_transcripts:
+        description: "Meeting transcripts source (OnlineMeetingTranscript.Read.All, admin consent)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ inputs.name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read   # check out the code
+      id-token: write  # OpenID Connect to Azure (no stored Azure credentials)
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Sign in to Azure (OpenID Connect)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy WorkWrapped
+        shell: pwsh
+        # Inputs and variables reach the script through the environment, never by text substitution
+        # into the script, so a crafted input can't inject commands.
+        env:
+          WW_NAME: ${{ inputs.name }}
+          WW_LOCATION: ${{ inputs.location }}
+          WW_SKU: ${{ inputs.sku }}
+          WW_MANAGE_ENTRA: ${{ inputs.manage_entra }}
+          WW_TEAMS_CHANNELS: ${{ inputs.include_teams_channels }}
+          WW_TRANSCRIPTS: ${{ inputs.include_transcripts }}
+          WW_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          WW_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          WW_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          WW_WEB_CLIENT_ID: ${{ vars.WW_WEB_CLIENT_ID }}
+          WW_API_CLIENT_ID: ${{ vars.WW_API_CLIENT_ID }}
+          WW_PUBLISHER_NAME: ${{ vars.WW_PUBLISHER_NAME }}
+          WW_OBO_CLIENT_SECRET: ${{ secrets.WW_OBO_CLIENT_SECRET }}
+        run: |
+          $p = @{
+            Name           = $env:WW_NAME
+            Location       = $env:WW_LOCATION
+            Sku            = $env:WW_SKU
+            TenantId       = $env:WW_TENANT_ID
+            SubscriptionId = $env:WW_SUBSCRIPTION_ID
+            BuildLocally   = $true
+            Yes            = $true
+          }
+          if ($env:WW_RESOURCE_GROUP) { $p.ResourceGroup = $env:WW_RESOURCE_GROUP }
+          if ($env:WW_PUBLISHER_NAME) { $p.PublisherName = $env:WW_PUBLISHER_NAME }
+          if ($env:WW_TEAMS_CHANNELS -eq 'true') { $p.IncludeTeamsChannels = $true }
+          if ($env:WW_TRANSCRIPTS -eq 'true') { $p.IncludeTranscripts = $true }
+          if ($env:WW_MANAGE_ENTRA -ne 'true') {
+            $p.SkipEntraRegistration = $true
+            $p.WebClientId = $env:WW_WEB_CLIENT_ID
+            $p.ApiClientId = $env:WW_API_CLIENT_ID
+          }
+          ./deploy/deploy.ps1 @p
+
+      - name: Upload deployment summary and Teams app package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workwrapped-deployment
+          # Non-secret files only: deployment.json holds ids and URLs, never secrets.
+          path: |
+            deploy/out/deployment.json
+            deploy/out/workwrapped-teams-app.zip
+          if-no-files-found: ignore
+          retention-days: 30

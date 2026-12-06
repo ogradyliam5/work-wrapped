@@ -1,0 +1,68 @@
+kind: AdaptiveDialog
+inputs:
+  - kind: AutomaticTaskInput
+    propertyName: ReportId
+    description: The employee's report id from get_wrapped_status or open_wrapped
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+  - kind: AutomaticTaskInput
+    propertyName: WebUrl
+    description: Web link returned by open_wrapped, if any
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+modelDescription: >-
+  Gives the employee a button to open their Wrapped in the WorkWrapped web app. Call the WorkWrapped tool
+  open_wrapped first (in Microsoft 365 Copilot it can show the interactive player inline); then always use this
+  topic so the employee also has a link, because the interactive player does not render in Microsoft Teams or
+  web chat. Use when the employee says "open my Wrapped", "show my Wrapped", "play my Wrapped".
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Open my Wrapped
+    triggerQueries:
+      - Open my Wrapped
+      - Show me my WorkWrapped
+      - Play my Wrapped
+      - Where is my report?
+  actions:
+    - kind: ConditionGroup
+      id: conditionGroup_wwOpenNoReport
+      conditions:
+        - id: conditionItem_wwOpenNoReport
+          condition: =IsBlank(Topic.ReportId) && IsBlank(Topic.WebUrl)
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwOpenNoReport
+              activity:
+                text:
+                  - "I can't find a Wrapped for you yet. Say \"Generate my Wrapped\" to create one."
+            - kind: EndDialog
+              id: endDialog_wwOpenNoReport
+    - kind: SetVariable
+      id: setVariable_wwOpenUrl
+      variable: init:Topic.Link
+      value: =If(IsBlank(Topic.WebUrl), "https://YOUR-WEB-HOST/#/wrapped/" & EncodeUrl(Topic.ReportId), Topic.WebUrl)
+    - kind: SendActivity
+      id: sendActivity_wwOpenCard
+      activity:
+        attachments:
+          - kind: AdaptiveCardTemplate
+            cardContent: |-
+              ={
+                type: "AdaptiveCard",
+                version: "1.5",
+                body: [
+                  { type: "TextBlock", text: "Your WorkWrapped", size: "Large", weight: "Bolder", wrap: true },
+                  { type: "TextBlock", text: "Your work. Your impact. Your year. It opens in your browser under your own sign-in, and stays private to you.", wrap: true, isSubtle: true }
+                ],
+                actions: [ { type: "Action.OpenUrl", title: "Open my Wrapped", url: Topic.Link } ]
+              }
+inputType:
+  properties:
+    ReportId:
+      displayName: ReportId
+      type: String
+    WebUrl:
+      displayName: WebUrl
+      type: String

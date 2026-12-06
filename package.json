@@ -1,0 +1,45 @@
+{
+  "name": "workwrapped",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WorkWrapped for Microsoft 365 - your work, your impact, your year.",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "demo": "tsx apps/cli/src/index.ts demo",
+    "cli": "tsx apps/cli/src/index.ts",
+    "dev:web": "pnpm --filter @workwrapped/web dev",
+    "build:web": "pnpm --filter @workwrapped/web build",
+    "build:mcp-app": "pnpm --filter @workwrapped/mcp-server build:app",
+    "start:mcp": "pnpm --filter @workwrapped/mcp-server start",
+    "e2e": "playwright test",
+    "build:release": "pnpm --filter @workwrapped/export build:template && pnpm --filter @workwrapped/web build && pnpm --filter @workwrapped/mcp-server build:app && pnpm --filter @workwrapped/mcp-server bundle",
+    "teams:icons": "node deploy/teams-app/generate-icons.mjs",
+    "teams:validate": "node deploy/teams-app/validate.mjs",
+    "infra:build": "az bicep build --file infra/main.bicep --outfile infra/main.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "ajv": "^8.20.0",
+    "ajv-draft-04": "^1.0.0",
+    "ajv-formats": "^3.0.1",
+    "jsdom": "^27",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

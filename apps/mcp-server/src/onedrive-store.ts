@@ -1,0 +1,120 @@
+import { OneDriveLedgerStore as GraphOneDriveLedgerStore } from "@workwrapped/graph";
+import { UserPreferences, WrappedReport } from "@workwrapped/schema";
+import type { EntraConfig } from "./config";
+import type { Identity } from "./identity";
+import { createOboTokenProvider, type TokenProvider } from "./auth/obo";
+import { sortNewestFirst, toListEntry, type LedgerStore, type ReportListEntry, type UserLedger } from "./store";
+
+/**
+ * Production ledger: the user's own OneDrive (/WorkWrapped, the same folder the web app writes) through @workwrapped/graph's
+ * OneDriveLedgerStore, authorised with an on-behalf-of token derived from the caller's
+ * validated bearer token. The server keeps no copy of the ledger.
+ *
+ * API: new OneDriveLedgerStore({ tokenProvider }) with save(report), load(reportId?),
+ * list(), delete(reportId?). Preference persistence is used when the graph package offers
+ * loadPreferences()/savePreferences(); otherwise preference updates are rejected.
+ */
+interface GraphLedger {
+  save(report: WrappedReport): Promise<unknown>;
+  load(reportId?: string): Promise<unknown>;
+  list(): Promise<unknown>;
+  delete(reportId?: string): Promise<unknown>;
+  loadPreferences?(): Promise<unknown>;
+  savePreferences?(preferences: UserPreferences): Promise<unknown>;
+}
+type GraphLedgerCtor = new (options: { tokenProvider: TokenProvider }) => GraphLedger;
+
+let ctorPromise: Promise<GraphLedgerCtor | undefined> | undefined;
+
+async function loadGraphLedgerCtor(): Promise<GraphLedgerCtor | undefined> {
+  ctorPromise ??= (async () => {
+    try {
+      const mod = { OneDriveLedgerStore: GraphOneDriveLedgerStore as unknown as GraphLedgerCtor };
+      return typeof mod.OneDriveLedgerStore === "function" ? mod.OneDriveLedgerStore : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  return ctorPromise;
+}
+
+function asEntries(value: unknown): ReportListEntry[] {
+  if (!Array.isArray(value)) return [];
+  const out: ReportListEntry[] = [];
+  for (const item of value) {
+    const full = WrappedReport.safeParse(item);
+    if (full.success) {
+      out.push(toListEntry(full.data));
+      continue;
+    }
+    const v = item as Partial<ReportListEntry> & { period?: { label?: string } };
+    if (v && typeof v.reportId === "string") {
+      out.push({
+        reportId: v.reportId,
+        periodLabel: v.periodLabel ?? v.period?.label ?? "",
+        generatedAt: v.generatedAt ?? "",
+        updatedAt: v.updatedAt ?? v.generatedAt ?? "",
+        version: typeof v.version === "number" ? v.version : 0,
+        mode: v.mode ?? "analytics",
+      });
+    }
+  }
+  return sortNewestFirst(out);
+}
+
+export class OneDriveLedgerAdapter implements LedgerStore {
+  readonly kind = "onedrive";
+
+  constructor(
+    private readonly entra: EntraConfig,
+    private readonly makeTokenProvider: (identity: Identity) => TokenProvider = (identity) => {
+      if (!identity.accessToken) throw new Error("No user assertion available for the on-behalf-of flow.");
+      return createOboTokenProvider(entra, identity.accessToken, { tenantId: identity.tenantId });
+    },
+  ) {}
+
+  forUser(identity: Identity): UserLedger {
+    const tokens = this.makeTokenProvider(identity);
+    let ledger: Promise<GraphLedger> | undefined;
+    const get = () =>
+      (ledger ??= loadGraphLedgerCtor().then((Ctor) => {
+        if (!Ctor) throw new Error("OneDrive ledger storage is unavailable (@workwrapped/graph OneDriveLedgerStore not found).");
+        return new Ctor({ tokenProvider: tokens });
+      }));
+
+    return {
+      saveReport: async (report) => {
+        await (await get()).save(WrappedReport.parse(report));
+      },
+      loadReport: async (reportId) => {
+        const value = await (await get()).load(reportId);
+        const parsed = WrappedReport.safeParse(value);
+        if (!parsed.success) return undefined;
+        return reportId && parsed.data.reportId !== reportId ? undefined : parsed.data;
+      },
+      listReports: async () => asEntries(await (await get()).list()),
+      deleteReport: async (reportId) => {
+        const before = reportId ? 1 : asEntries(await (await get()).list()).length;
+        const result = await (await get()).delete(reportId);
+        return typeof result === "number" ? result : before;
+      },
+      loadPreferences: async () => {
+        const l = await get();
+        if (!l.loadPreferences) return undefined;
+        const parsed = UserPreferences.safeParse(await l.loadPreferences());
+        return parsed.success ? parsed.data : undefined;
+      },
+      savePreferences: async (preferences) => {
+        const l = await get();
+        if (!l.savePreferences) throw new Error("Saving preferences to OneDrive is not supported by this build yet.");
+        await l.savePreferences(UserPreferences.parse(preferences));
+      },
+      deleteAll: async () => {
+        const l = await get();
+        const reports = asEntries(await l.list()).length;
+        await l.delete();
+        return { reports, preferences: false };
+      },
+    };
+  }
+}

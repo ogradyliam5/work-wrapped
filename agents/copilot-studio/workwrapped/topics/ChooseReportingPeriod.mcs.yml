@@ -1,0 +1,157 @@
+kind: AdaptiveDialog
+modelDescription: >-
+  Asks which period the Wrapped should cover (calendar year, last 12 months or custom dates) and returns
+  PeriodKind ("calendar-year" | "rolling-12-months" | "custom"), PeriodStart and PeriodEnd (YYYY-MM-DD,
+  inclusive) and PeriodLabel. Run this before "Generate analytics-only Wrapped" or "Generate licence-only
+  intelligent Wrapped" unless the employee has already given a period in this conversation.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Choose reporting period
+    triggerQueries:
+      - Change the period
+      - Use the last 12 months
+      - Use a custom date range
+      - Which year does my Wrapped cover?
+  actions:
+    - kind: Question
+      id: question_wwPeriodChoice
+      interruptionPolicy:
+        allowInterruption: true
+      variable: init:Topic.PeriodChoice
+      prompt: Which period should your Wrapped cover?
+      entity:
+        kind: EmbeddedEntity
+        definition:
+          kind: ClosedListEntity
+          items:
+            - id: CalendarYear
+              displayName: This calendar year
+            - id: Rolling12
+              displayName: The last 12 months
+            - id: Custom
+              displayName: Custom dates
+    - kind: ConditionGroup
+      id: conditionGroup_wwPeriod
+      conditions:
+        - id: conditionItem_wwPeriodCalendar
+          condition: =Text(Topic.PeriodChoice) = "This calendar year"
+          actions:
+            - kind: SetVariable
+              id: setVariable_wwPeriodKindCal
+              variable: Topic.PeriodKind
+              value: ="calendar-year"
+            - kind: SetVariable
+              id: setVariable_wwPeriodStartCal
+              variable: Topic.PeriodStart
+              value: =Text(Date(Year(Today()), 1, 1), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodEndCal
+              variable: Topic.PeriodEnd
+              value: =Text(Date(Year(Today()), 12, 31), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodLabelCal
+              variable: Topic.PeriodLabel
+              value: =Text(Year(Today()))
+        - id: conditionItem_wwPeriodRolling
+          condition: =Text(Topic.PeriodChoice) = "The last 12 months"
+          actions:
+            - kind: SetVariable
+              id: setVariable_wwPeriodKindRoll
+              variable: Topic.PeriodKind
+              value: ="rolling-12-months"
+            - kind: SetVariable
+              id: setVariable_wwPeriodStartRoll
+              variable: Topic.PeriodStart
+              value: =Text(DateAdd(Today(), -364, TimeUnit.Days), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodEndRoll
+              variable: Topic.PeriodEnd
+              value: =Text(Today(), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodLabelRoll
+              variable: Topic.PeriodLabel
+              value: =Concatenate(Text(DateAdd(Today(), -364, TimeUnit.Days), "mmm yyyy"), " - ", Text(Today(), "mmm yyyy"))
+      elseActions:
+        - kind: Question
+          id: question_wwPeriodCustomStart
+          interruptionPolicy:
+            allowInterruption: true
+          variable: init:Topic.CustomStart
+          prompt: What's the first day to include?
+          entity: DateTimePrebuiltEntity
+        - kind: Question
+          id: question_wwPeriodCustomEnd
+          interruptionPolicy:
+            allowInterruption: true
+          variable: init:Topic.CustomEnd
+          prompt: And the last day to include?
+          entity: DateTimePrebuiltEntity
+        - kind: ConditionGroup
+          id: conditionGroup_wwPeriodCustomCheck
+          conditions:
+            - id: conditionItem_wwPeriodCustomInvalid
+              condition: =DateValue(Topic.CustomEnd) < DateValue(Topic.CustomStart) || DateDiff(DateValue(Topic.CustomStart), DateValue(Topic.CustomEnd), TimeUnit.Days) > 400
+              actions:
+                - kind: SendActivity
+                  id: sendActivity_wwPeriodCustomInvalid
+                  activity:
+                    text:
+                      - "That range doesn't work - the end must be after the start and the period can be at most about 13 months. I'll use this calendar year instead; you can change it at any time."
+                - kind: SetVariable
+                  id: setVariable_wwPeriodKindFallback
+                  variable: Topic.PeriodKind
+                  value: ="calendar-year"
+                - kind: SetVariable
+                  id: setVariable_wwPeriodStartFallback
+                  variable: Topic.PeriodStart
+                  value: =Text(Date(Year(Today()), 1, 1), "yyyy-mm-dd")
+                - kind: SetVariable
+                  id: setVariable_wwPeriodEndFallback
+                  variable: Topic.PeriodEnd
+                  value: =Text(Date(Year(Today()), 12, 31), "yyyy-mm-dd")
+                - kind: SetVariable
+                  id: setVariable_wwPeriodLabelFallback
+                  variable: Topic.PeriodLabel
+                  value: =Text(Year(Today()))
+          elseActions:
+            - kind: SetVariable
+              id: setVariable_wwPeriodKindCustom
+              variable: Topic.PeriodKind
+              value: ="custom"
+            - kind: SetVariable
+              id: setVariable_wwPeriodStartCustom
+              variable: Topic.PeriodStart
+              value: =Text(DateValue(Topic.CustomStart), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodEndCustom
+              variable: Topic.PeriodEnd
+              value: =Text(DateValue(Topic.CustomEnd), "yyyy-mm-dd")
+            - kind: SetVariable
+              id: setVariable_wwPeriodLabelCustom
+              variable: Topic.PeriodLabel
+              value: =Concatenate(Text(DateValue(Topic.CustomStart), "d mmm yyyy"), " - ", Text(DateValue(Topic.CustomEnd), "d mmm yyyy"))
+    - kind: SendActivity
+      id: sendActivity_wwPeriodConfirm
+      activity:
+        text:
+          - "Got it - your Wrapped will cover **{Topic.PeriodLabel}** ({Topic.PeriodStart} to {Topic.PeriodEnd})."
+outputType:
+  properties:
+    PeriodKind:
+      displayName: PeriodKind
+      description: calendar-year, rolling-12-months or custom
+      type: String
+    PeriodStart:
+      displayName: PeriodStart
+      description: Inclusive start date, YYYY-MM-DD, in the employee's time zone
+      type: String
+    PeriodEnd:
+      displayName: PeriodEnd
+      description: Inclusive end date, YYYY-MM-DD, in the employee's time zone
+      type: String
+    PeriodLabel:
+      displayName: PeriodLabel
+      description: Display label such as 2026 or Jan 2026 - Dec 2026
+      type: String

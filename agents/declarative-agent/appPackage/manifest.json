@@ -1,0 +1,35 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.31/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.31",
+  "version": "1.0.0",
+  "id": "${{TEAMS_APP_ID}}",
+  "developer": {
+    "name": "WorkWrapped",
+    "websiteUrl": "https://${{WEB_HOST}}",
+    "privacyUrl": "https://${{WEB_HOST}}/privacy.html",
+    "termsOfUseUrl": "https://${{WEB_HOST}}/terms.html"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "name": {
+    "short": "WorkWrapped${{APP_NAME_SUFFIX}}",
+    "full": "WorkWrapped - your work, your impact, your year"
+  },
+  "description": {
+    "short": "A private, interactive review of your working year.",
+    "full": "WorkWrapped turns your year in Microsoft 365 into a short personal story: biggest achievements, top projects, the people you worked with most and memorable moments. It runs under your own sign-in, saves only to your OneDrive and is never used for monitoring. You choose what to share."
+  },
+  "accentColor": "#5B2D90",
+  "copilotAgents": {
+    "declarativeAgents": [
+      {
+        "id": "workwrappedDeclarativeAgent",
+        "file": "declarativeAgent.json"
+      }
+    ]
+  },
+  "permissions": ["identity"],
+  "validDomains": ["${{WEB_HOST}}"]
+}

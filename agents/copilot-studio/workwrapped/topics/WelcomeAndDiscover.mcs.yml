@@ -1,0 +1,58 @@
+kind: AdaptiveDialog
+modelDescription: >-
+  Explains what WorkWrapped is, how it works, what data it uses, the three versions (analytics-only,
+  licence-only intelligent, optional premium research) and the privacy promises. Use when the employee
+  greets the agent, asks "tell me more", "what is this", "how does it work", "is my data safe", "who can
+  see my Wrapped" or responds to an invitation with "Tell me more".
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Welcome and discover
+    triggerQueries:
+      - Tell me more
+      - What is WorkWrapped?
+      - How does WorkWrapped work?
+      - Is my data private?
+      - Who can see my Wrapped?
+      - What data do you use?
+  actions:
+    - kind: SendActivity
+      id: sendActivity_wwWelcome1
+      activity:
+        text:
+          - "WorkWrapped turns your year in Microsoft 365 into a short, personal story: your biggest achievements, top projects, the people you worked with most and the moments that stood out."
+    - kind: SendActivity
+      id: sendActivity_wwWelcome2
+      activity:
+        text:
+          - "**How it works**\n- It runs under your own sign-in and reads only what you can already see, from the sources you choose (mail, calendar, Teams chats, files, Planner and To Do).\n- Your report is saved privately in your own OneDrive. Nobody else - including your manager - can see it unless you share highlights.\n- It's not monitoring or performance scoring, and you can review, hide or delete anything."
+    - kind: SendActivity
+      id: sendActivity_wwWelcome3
+      activity:
+        text:
+          - "**Three ways to build it**\n- **Analytics only**: precise counts and patterns, no AI, no extra cost.\n- **Licence-only intelligent**: adds AI included with your Microsoft 365 Copilot licence, at no extra cost.\n- **Premium research** (optional, later): a bounded, usage-billed check of your top highlights - I'll always show the cost and ask first."
+    - kind: Question
+      id: question_wwWelcomeStart
+      interruptionPolicy:
+        allowInterruption: true
+      variable: init:Topic.StartNow
+      prompt: Would you like to generate your Wrapped now?
+      entity: BooleanPrebuiltEntity
+    - kind: ConditionGroup
+      id: conditionGroup_wwWelcomeStart
+      conditions:
+        - id: conditionItem_wwWelcomeYes
+          condition: =Topic.StartNow = true
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwWelcomeGo
+              activity:
+                text:
+                  - "Great - first, let's pick the period and the sources you're happy for me to use."
+      elseActions:
+        - kind: SendActivity
+          id: sendActivity_wwWelcomeLater
+          activity:
+            text:
+              - "No problem. Just say \"Generate my Wrapped\" whenever you're ready."

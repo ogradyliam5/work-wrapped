@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WorkWrapped — local MCP Apps host</title>
+    <style>
+      body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f5f5f5; color: #242424; }
+      main { max-width: 760px; margin: 0 auto; padding: 24px; display: grid; gap: 12px; }
+      .bubble { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); white-space: pre-wrap; }
+      iframe { width: 100%; border: 0; display: block; height: 520px; background: transparent; }
+      body.fullscreen main { max-width: none; padding: 0; }
+      body.fullscreen iframe { position: fixed; inset: 0; height: 100vh !important; z-index: 10; background: #120b1f; }
+      #log { font: 12px/1.4 ui-monospace, monospace; color: #616161; white-space: pre-wrap; }
+      label { font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="bubble"><strong>You:</strong> Show me my WorkWrapped.</div>
+      <label><input type="checkbox" id="dark" /> Dark host theme</label>
+      <div id="frame-slot"></div>
+      <div class="bubble" id="text"></div>
+      <div id="log"></div>
+    </main>
+    <script type="module" src="./host.ts"></script>
+  </body>
+</html>

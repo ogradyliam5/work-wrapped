@@ -1,0 +1,100 @@
+kind: AdaptiveDialog
+inputs:
+  - kind: AutomaticTaskInput
+    propertyName: Status
+    description: Run status from get_wrapped_status (queued, acquiring, analysing, enriching, rendering, complete, failed, cancelled, or none)
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+  - kind: AutomaticTaskInput
+    propertyName: Percent
+    description: Progress percentage 0-100 from get_wrapped_status
+    entity: NumberPrebuiltEntity
+    shouldPromptUser: false
+  - kind: AutomaticTaskInput
+    propertyName: StageMessage
+    description: Human-readable progress message from get_wrapped_status
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+  - kind: AutomaticTaskInput
+    propertyName: WebUrl
+    description: Web link returned by get_wrapped_status or generate_wrapped for this run
+    entity: StringPrebuiltEntity
+    shouldPromptUser: false
+modelDescription: >-
+  Shows the progress of the employee's current or latest Wrapped generation. Call the WorkWrapped tool
+  get_wrapped_status first and pass its status, percent, message and web link into this topic. Use when the
+  employee asks "is it ready", "how is it going", "progress", "status" or "is my Wrapped done".
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Check progress
+    triggerQueries:
+      - Is my Wrapped ready?
+      - How's my Wrapped going?
+      - Check progress
+      - Status of my WorkWrapped
+  actions:
+    - kind: ConditionGroup
+      id: conditionGroup_wwProgress
+      conditions:
+        - id: conditionItem_wwProgressNone
+          condition: =IsBlank(Topic.Status) || Topic.Status = "none"
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwProgressNone
+              activity:
+                text:
+                  - "You haven't started a Wrapped yet. Say \"Generate my Wrapped\" and I'll help you set it up."
+        - id: conditionItem_wwProgressComplete
+          condition: =Topic.Status = "complete"
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwProgressDone
+              activity:
+                text:
+                  - "Your Wrapped is ready! Say \"Open my Wrapped\" to see it, or ask me about your top achievements."
+        - id: conditionItem_wwProgressFailed
+          condition: =Topic.Status = "failed" || Topic.Status = "cancelled"
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwProgressFailed
+              activity:
+                text:
+                  - "Your last run stopped before finishing ({Topic.StageMessage}). Anything already collected is kept as a checkpoint, so opening WorkWrapped again will resume where it left off."
+      elseActions:
+        - kind: SendActivity
+          id: sendActivity_wwProgressCard
+          activity:
+            attachments:
+              - kind: AdaptiveCardTemplate
+                cardContent: |-
+                  ={
+                    type: "AdaptiveCard",
+                    version: "1.5",
+                    body: [
+                      { type: "TextBlock", text: "Building your WorkWrapped", size: "Medium", weight: "Bolder", wrap: true },
+                      { type: "TextBlock", text: Text(Topic.Percent) & "%", size: "ExtraLarge", weight: "Bolder", color: "Accent" },
+                      { type: "TextBlock", text: Topic.StageMessage, isSubtle: true, wrap: true },
+                      { type: "TextBlock", text: "Everything runs under your own sign-in and is saved only to your OneDrive. Keep the WorkWrapped tab open until it finishes.", isSubtle: true, size: "Small", wrap: true }
+                    ],
+                    actions: If(
+                      IsBlank(Topic.WebUrl),
+                      [],
+                      [ { type: "Action.OpenUrl", title: "Open WorkWrapped", url: Topic.WebUrl } ]
+                    )
+                  }
+inputType:
+  properties:
+    Status:
+      displayName: Status
+      type: String
+    Percent:
+      displayName: Percent
+      type: Number
+    StageMessage:
+      displayName: StageMessage
+      type: String
+    WebUrl:
+      displayName: WebUrl
+      type: String

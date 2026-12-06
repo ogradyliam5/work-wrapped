@@ -1,0 +1,5011 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workwrapped.local/schemas/wrapped-report.schema.json",
+  "title": "WorkWrapped WrappedReport",
+  "description": "The shared annual intelligence ledger produced by deterministic analytics. Generated from packages/schema/src/report.ts - do not edit by hand.",
+  "x-workwrapped-schema-version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "reportId": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "user": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "firstName": {
+          "type": "string"
+        },
+        "mail": {
+          "type": "string"
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "locale": {
+          "default": "en-GB",
+          "type": "string"
+        },
+        "homeDomains": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "displayName",
+        "firstName",
+        "timeZone",
+        "locale",
+        "homeDomains"
+      ],
+      "additionalProperties": false
+    },
+    "period": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "calendar-year",
+            "rolling-12-months",
+            "custom"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end",
+        "timeZone",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "analytics",
+        "standard",
+        "premium-cowork",
+        "premium-harness"
+      ]
+    },
+    "providersApplied": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "analytics",
+          "copilot-studio-standard",
+          "copilot-chat-api",
+          "copilot-retrieval-api",
+          "cowork",
+          "copilot-harness",
+          "user"
+        ]
+      }
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "mail-sent",
+              "mail-received",
+              "calendar",
+              "teams-chat",
+              "teams-channel",
+              "files",
+              "planner",
+              "todo",
+              "transcript"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable",
+              "not-requested",
+              "denied",
+              "error"
+            ]
+          },
+          "recordsRetrieved": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "earliestRecord": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "latestRecord": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "retentionGapDetected": {
+            "default": false,
+            "type": "boolean"
+          },
+          "permissions": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exhaustive": {
+            "default": true,
+            "type": "boolean"
+          },
+          "notes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "status",
+          "recordsRetrieved",
+          "retentionGapDetected",
+          "permissions",
+          "exhaustive",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "count",
+              "hours",
+              "minutes",
+              "people",
+              "percent",
+              "days",
+              "weeks",
+              "month",
+              "weekday",
+              "hour-of-day",
+              "ratio"
+            ]
+          },
+          "definition": {
+            "type": "string"
+          },
+          "period": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mail-sent",
+                "mail-received",
+                "calendar",
+                "teams-chat",
+                "teams-channel",
+                "files",
+                "planner",
+                "todo",
+                "transcript"
+              ]
+            }
+          },
+          "calculation": {
+            "type": "string"
+          },
+          "provenance": {
+            "default": "deterministic",
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "heuristic",
+              "included-ai",
+              "premium-ai",
+              "user"
+            ]
+          },
+          "completeness": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "lower-bound",
+              "estimate"
+            ]
+          },
+          "breakdown": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "valueLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "value",
+          "unit",
+          "definition",
+          "period",
+          "sources",
+          "calculation",
+          "provenance",
+          "completeness"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "collaborators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "isExternal": {
+            "default": false,
+            "type": "boolean"
+          },
+          "firstInteraction": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "lastInteraction": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "directInteractions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "channels": {
+            "type": "object",
+            "properties": {
+              "mail": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "chat": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "meetings": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "channel": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "mail",
+              "chat",
+              "meetings",
+              "channel",
+              "files"
+            ],
+            "additionalProperties": false
+          },
+          "activeMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spanDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "strength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "isNew": {
+            "type": "boolean"
+          },
+          "communityId": {
+            "type": "string"
+          },
+          "projectIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "isExternal",
+          "firstInteraction",
+          "lastInteraction",
+          "directInteractions",
+          "channels",
+          "activeMonths",
+          "spanDays",
+          "strength",
+          "isNew",
+          "projectIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "collaborationGraph": {
+      "type": "object",
+      "properties": {
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "weight": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "source",
+              "target",
+              "weight"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "communities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "memberIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "memberIds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "edges",
+        "communities"
+      ],
+      "additionalProperties": false
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "inferred",
+              "confirmed",
+              "hidden",
+              "merged"
+            ]
+          },
+          "mergedInto": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "heuristic",
+              "included-ai",
+              "premium-ai",
+              "user"
+            ]
+          },
+          "aliases": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "keywords": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "codes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "firstActivity": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "lastActivity": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "activityByMonth": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "totalActivity": {
+            "type": "number"
+          },
+          "share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "collaboratorIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidenceIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signals": {
+            "type": "object",
+            "properties": {
+              "subjects": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "meetingSeries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "channels": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tasks": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "chats": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "subjects",
+              "meetingSeries",
+              "channels",
+              "files",
+              "tasks",
+              "chats"
+            ],
+            "additionalProperties": false
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "provenance",
+          "aliases",
+          "keywords",
+          "codes",
+          "firstActivity",
+          "lastActivity",
+          "activityByMonth",
+          "totalActivity",
+          "share",
+          "collaboratorIds",
+          "evidenceIds",
+          "signals",
+          "score"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "trend": {
+            "type": "string",
+            "enum": [
+              "rising",
+              "steady",
+              "fading",
+              "seasonal"
+            ]
+          },
+          "byMonth": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "provenance": {
+            "default": "heuristic",
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "heuristic",
+              "included-ai",
+              "premium-ai",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "keywords",
+          "weight",
+          "trend",
+          "byMonth",
+          "provenance"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "dateEnd": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "go-live",
+              "deployment",
+              "launch",
+              "completion",
+              "approval",
+              "sign-off",
+              "contract-award",
+              "delivery-milestone",
+              "issue-resolution",
+              "customer-feedback",
+              "recognition",
+              "promotion",
+              "certification",
+              "training",
+              "decision",
+              "business-outcome",
+              "quantified-improvement",
+              "savings",
+              "revenue",
+              "new-responsibility",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "assertion": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "planned",
+              "proposed",
+              "tentative",
+              "negated",
+              "unknown"
+            ]
+          },
+          "contribution": {
+            "type": "string",
+            "enum": [
+              "led",
+              "contributed",
+              "participated",
+              "mentioned",
+              "unknown"
+            ]
+          },
+          "personalContribution": {
+            "type": "string"
+          },
+          "documentedOutcome": {
+            "type": "string"
+          },
+          "businessImpact": {
+            "type": "string"
+          },
+          "quantities": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "unit",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "evidenceIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceTypes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mail-sent",
+                "mail-received",
+                "calendar",
+                "teams-chat",
+                "teams-channel",
+                "files",
+                "planner",
+                "todo",
+                "transcript"
+              ]
+            }
+          },
+          "scores": {
+            "type": "object",
+            "properties": {
+              "milestone": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "contribution": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "corroboration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "projectRelevance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "quantitative": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "uniqueness": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "total": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "milestone",
+              "contribution",
+              "corroboration",
+              "projectRelevance",
+              "quantitative",
+              "uniqueness",
+              "total"
+            ],
+            "additionalProperties": false
+          },
+          "contextualScores": {
+            "type": "object",
+            "properties": {
+              "businessImpact": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "personalContribution": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "strategicSignificance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "outcome": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "stakeholderRelevance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "corroboration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "novelty": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "total": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "businessImpact",
+              "personalContribution",
+              "strategicSignificance",
+              "outcome",
+              "stakeholderRelevance",
+              "corroboration",
+              "novelty",
+              "total"
+            ],
+            "additionalProperties": false
+          },
+          "importance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "likely",
+              "possible",
+              "unverified",
+              "contradicted"
+            ]
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "corroborated",
+              "verified",
+              "disputed",
+              "rejected"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "analytics",
+              "copilot-studio-standard",
+              "copilot-chat-api",
+              "copilot-retrieval-api",
+              "cowork",
+              "copilot-harness",
+              "user"
+            ]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "heuristic",
+              "included-ai",
+              "premium-ai",
+              "user"
+            ]
+          },
+          "uncertainties": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewState": {
+            "default": "pending",
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "edited",
+              "hidden",
+              "rejected"
+            ]
+          },
+          "clusterKey": {
+            "type": "string"
+          },
+          "researchCandidate": {
+            "default": false,
+            "type": "boolean"
+          },
+          "signals": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "month",
+          "type",
+          "title",
+          "description",
+          "assertion",
+          "contribution",
+          "quantities",
+          "evidenceIds",
+          "sourceTypes",
+          "scores",
+          "importance",
+          "confidence",
+          "verification",
+          "provider",
+          "provenance",
+          "uncertainties",
+          "reviewState",
+          "clusterKey",
+          "researchCandidate",
+          "signals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "achievements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "milestone",
+              "problem-solved",
+              "impact",
+              "recognition",
+              "growth",
+              "unexpected"
+            ]
+          },
+          "headline": {
+            "type": "string"
+          },
+          "story": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "heuristic",
+              "included-ai",
+              "premium-ai",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "eventId",
+          "rank",
+          "category",
+          "headline",
+          "story",
+          "provenance"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "milestone",
+              "achievement",
+              "project-start",
+              "project-peak",
+              "new-collaborator",
+              "recognition",
+              "growth"
+            ]
+          },
+          "refId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "label",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "narrative": {
+      "type": "object",
+      "properties": {
+        "intro": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "analytics",
+                "copilot-studio-standard",
+                "copilot-chat-api",
+                "copilot-retrieval-api",
+                "cowork",
+                "copilot-harness",
+                "user"
+              ]
+            },
+            "provenance": {
+              "type": "string",
+              "enum": [
+                "deterministic",
+                "heuristic",
+                "included-ai",
+                "premium-ai",
+                "user"
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "provider",
+            "provenance"
+          ],
+          "additionalProperties": false
+        },
+        "yearSummary": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "analytics",
+                "copilot-studio-standard",
+                "copilot-chat-api",
+                "copilot-retrieval-api",
+                "cowork",
+                "copilot-harness",
+                "user"
+              ]
+            },
+            "provenance": {
+              "type": "string",
+              "enum": [
+                "deterministic",
+                "heuristic",
+                "included-ai",
+                "premium-ai",
+                "user"
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "provider",
+            "provenance"
+          ],
+          "additionalProperties": false
+        },
+        "projectStories": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "analytics",
+                  "copilot-studio-standard",
+                  "copilot-chat-api",
+                  "copilot-retrieval-api",
+                  "cowork",
+                  "copilot-harness",
+                  "user"
+                ]
+              },
+              "provenance": {
+                "type": "string",
+                "enum": [
+                  "deterministic",
+                  "heuristic",
+                  "included-ai",
+                  "premium-ai",
+                  "user"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "provider",
+              "provenance"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "archetype": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "builder",
+                "connector",
+                "architect",
+                "explorer",
+                "problem-solver",
+                "collaborator",
+                "orchestrator",
+                "finisher"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "basis": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "description",
+            "basis"
+          ],
+          "additionalProperties": false
+        },
+        "lookingAhead": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "analytics",
+                  "copilot-studio-standard",
+                  "copilot-chat-api",
+                  "copilot-retrieval-api",
+                  "cowork",
+                  "copilot-harness",
+                  "user"
+                ]
+              },
+              "provenance": {
+                "type": "string",
+                "enum": [
+                  "deterministic",
+                  "heuristic",
+                  "included-ai",
+                  "premium-ai",
+                  "user"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "provider",
+              "provenance"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "projectStories",
+        "lookingAhead"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "mail-sent",
+              "mail-received",
+              "calendar",
+              "teams-chat",
+              "teams-channel",
+              "files",
+              "planner",
+              "todo",
+              "transcript"
+            ]
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authorRelationship": {
+            "type": "string",
+            "enum": [
+              "authored",
+              "recipient",
+              "organiser",
+              "attendee",
+              "mentioned",
+              "modified",
+              "created",
+              "assigned",
+              "other"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "link": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 280
+          },
+          "accessStatus": {
+            "default": "accessible",
+            "type": "string",
+            "enum": [
+              "accessible",
+              "restricted",
+              "deleted",
+              "unknown"
+            ]
+          },
+          "lastVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "provider": {
+            "default": "analytics",
+            "type": "string",
+            "enum": [
+              "analytics",
+              "copilot-studio-standard",
+              "copilot-chat-api",
+              "copilot-retrieval-api",
+              "cowork",
+              "copilot-harness",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sourceType",
+          "sourceId",
+          "authorRelationship",
+          "occurredAt",
+          "accessStatus",
+          "lastVerifiedAt",
+          "provider"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "intro"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "periodLabel": {
+                    "type": "string"
+                  },
+                  "tagline": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "firstName",
+                  "periodLabel",
+                  "tagline"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "year-in-motion"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "number"
+                  },
+                  "unitLabel": {
+                    "type": "string"
+                  },
+                  "breakdown": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "mail-sent",
+                            "mail-received",
+                            "calendar",
+                            "teams-chat",
+                            "teams-channel",
+                            "files",
+                            "planner",
+                            "todo",
+                            "transcript"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "value",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "comparison": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "total",
+                  "unitLabel",
+                  "breakdown"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "meeting-marathon"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "hours": {
+                    "type": "number"
+                  },
+                  "meetings": {
+                    "type": "number"
+                  },
+                  "recurringSeries": {
+                    "type": "number"
+                  },
+                  "comparison": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "hours",
+                  "meetings",
+                  "recurringSeries",
+                  "comparison"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "rhythm"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "metricLabel": {
+                    "type": "string"
+                  },
+                  "months": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "peak": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}$"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "month",
+                      "label",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 6
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "peakWeekday": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "metricLabel",
+                  "months",
+                  "peak",
+                  "weekdays",
+                  "peakWeekday"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "files"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "bound": {
+                    "type": "string",
+                    "enum": [
+                      "exact",
+                      "lower-bound",
+                      "estimate"
+                    ]
+                  },
+                  "families": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "family": {
+                          "type": "string",
+                          "enum": [
+                            "word",
+                            "excel",
+                            "powerpoint",
+                            "pdf",
+                            "onenote",
+                            "loop",
+                            "visio",
+                            "image",
+                            "video",
+                            "other"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "family",
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "locations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "location": {
+                          "type": "string",
+                          "enum": [
+                            "onedrive",
+                            "sharepoint",
+                            "teams",
+                            "unknown"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "location",
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "peakMonth": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}$"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "month",
+                      "label",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "facts": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "bound",
+                  "families",
+                  "locations",
+                  "facts"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "circle"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "collaboratorCount": {
+                    "type": "number"
+                  },
+                  "nodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "weight": {
+                          "type": "number"
+                        },
+                        "communityId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "weight"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "edges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "weight": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "target",
+                        "weight"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "communities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "size"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "collaboratorCount",
+                  "nodes",
+                  "edges",
+                  "communities"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "connections"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "people": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "interactions": {
+                          "type": "number"
+                        },
+                        "activeMonths": {
+                          "type": "number"
+                        },
+                        "channels": {
+                          "type": "object",
+                          "properties": {
+                            "mail": {
+                              "type": "number"
+                            },
+                            "chat": {
+                              "type": "number"
+                            },
+                            "meetings": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "mail",
+                            "chat",
+                            "meetings"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "since": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "interactions",
+                        "activeMonths",
+                        "channels",
+                        "since"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "people"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "new-connections"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "people": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "firstMonth": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        },
+                        "interactions": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "firstMonth",
+                        "interactions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "people"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "top-projects"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "projects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "share": {
+                          "type": "number"
+                        },
+                        "activity": {
+                          "type": "number"
+                        },
+                        "inferred": {
+                          "type": "boolean"
+                        },
+                        "months": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "share",
+                        "activity",
+                        "inferred",
+                        "months"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "projects"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "biggest-project"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "story": {
+                    "type": "string"
+                  },
+                  "monthsActive": {
+                    "type": "number"
+                  },
+                  "peakMonth": {
+                    "type": "string"
+                  },
+                  "collaborators": {
+                    "type": "number"
+                  },
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "keywords": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "project",
+                  "story",
+                  "monthsActive",
+                  "peakMonth",
+                  "collaborators",
+                  "milestones",
+                  "keywords"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "project-journey"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "months": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}$"
+                    }
+                  },
+                  "series": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "projectId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "required": [
+                        "projectId",
+                        "name",
+                        "values"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "months",
+                  "series"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "standout-moments"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "moments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "go-live",
+                            "deployment",
+                            "launch",
+                            "completion",
+                            "approval",
+                            "sign-off",
+                            "contract-award",
+                            "delivery-milestone",
+                            "issue-resolution",
+                            "customer-feedback",
+                            "recognition",
+                            "promotion",
+                            "certification",
+                            "training",
+                            "decision",
+                            "business-outcome",
+                            "quantified-improvement",
+                            "savings",
+                            "revenue",
+                            "new-responsibility",
+                            "other"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "likely",
+                            "possible",
+                            "unverified",
+                            "contradicted"
+                          ]
+                        },
+                        "projectName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "date",
+                        "title",
+                        "type",
+                        "confidence"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "moments"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "problems-solved"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "go-live",
+                            "deployment",
+                            "launch",
+                            "completion",
+                            "approval",
+                            "sign-off",
+                            "contract-award",
+                            "delivery-milestone",
+                            "issue-resolution",
+                            "customer-feedback",
+                            "recognition",
+                            "promotion",
+                            "certification",
+                            "training",
+                            "decision",
+                            "business-outcome",
+                            "quantified-improvement",
+                            "savings",
+                            "revenue",
+                            "new-responsibility",
+                            "other"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "likely",
+                            "possible",
+                            "unverified",
+                            "contradicted"
+                          ]
+                        },
+                        "projectName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "date",
+                        "title",
+                        "type",
+                        "confidence"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "impact"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "go-live",
+                            "deployment",
+                            "launch",
+                            "completion",
+                            "approval",
+                            "sign-off",
+                            "contract-award",
+                            "delivery-milestone",
+                            "issue-resolution",
+                            "customer-feedback",
+                            "recognition",
+                            "promotion",
+                            "certification",
+                            "training",
+                            "decision",
+                            "business-outcome",
+                            "quantified-improvement",
+                            "savings",
+                            "revenue",
+                            "new-responsibility",
+                            "other"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "likely",
+                            "possible",
+                            "unverified",
+                            "contradicted"
+                          ]
+                        },
+                        "projectName": {
+                          "type": "string"
+                        },
+                        "headline": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit",
+                            "text"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "date",
+                        "title",
+                        "type",
+                        "confidence",
+                        "headline"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "recognition"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "go-live",
+                            "deployment",
+                            "launch",
+                            "completion",
+                            "approval",
+                            "sign-off",
+                            "contract-award",
+                            "delivery-milestone",
+                            "issue-resolution",
+                            "customer-feedback",
+                            "recognition",
+                            "promotion",
+                            "certification",
+                            "training",
+                            "decision",
+                            "business-outcome",
+                            "quantified-improvement",
+                            "savings",
+                            "revenue",
+                            "new-responsibility",
+                            "other"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "likely",
+                            "possible",
+                            "unverified",
+                            "contradicted"
+                          ]
+                        },
+                        "projectName": {
+                          "type": "string"
+                        },
+                        "quote": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "date",
+                        "title",
+                        "type",
+                        "confidence"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "themes"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "themes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "weight": {
+                          "type": "number"
+                        },
+                        "trend": {
+                          "type": "string",
+                          "enum": [
+                            "rising",
+                            "steady",
+                            "fading",
+                            "seasonal"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "weight",
+                        "trend"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "themes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "growth"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "go-live",
+                            "deployment",
+                            "launch",
+                            "completion",
+                            "approval",
+                            "sign-off",
+                            "contract-award",
+                            "delivery-milestone",
+                            "issue-resolution",
+                            "customer-feedback",
+                            "recognition",
+                            "promotion",
+                            "certification",
+                            "training",
+                            "decision",
+                            "business-outcome",
+                            "quantified-improvement",
+                            "savings",
+                            "revenue",
+                            "new-responsibility",
+                            "other"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "likely",
+                            "possible",
+                            "unverified",
+                            "contradicted"
+                          ]
+                        },
+                        "projectName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "date",
+                        "title",
+                        "type",
+                        "confidence"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "unexpected"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "moment": {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "go-live",
+                          "deployment",
+                          "launch",
+                          "completion",
+                          "approval",
+                          "sign-off",
+                          "contract-award",
+                          "delivery-milestone",
+                          "issue-resolution",
+                          "customer-feedback",
+                          "recognition",
+                          "promotion",
+                          "certification",
+                          "training",
+                          "decision",
+                          "business-outcome",
+                          "quantified-improvement",
+                          "savings",
+                          "revenue",
+                          "new-responsibility",
+                          "other"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "string",
+                        "enum": [
+                          "confirmed",
+                          "likely",
+                          "possible",
+                          "unverified",
+                          "contradicted"
+                        ]
+                      },
+                      "projectName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "eventId",
+                      "date",
+                      "title",
+                      "type",
+                      "confidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "whyInteresting": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "moment",
+                  "whyInteresting"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "work-style"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "archetypeId": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "basis": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "archetypeId",
+                  "label",
+                  "description",
+                  "basis"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "milestones-timeline"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "refId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "label",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "entries"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "defining-achievement"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "moment": {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "go-live",
+                          "deployment",
+                          "launch",
+                          "completion",
+                          "approval",
+                          "sign-off",
+                          "contract-award",
+                          "delivery-milestone",
+                          "issue-resolution",
+                          "customer-feedback",
+                          "recognition",
+                          "promotion",
+                          "certification",
+                          "training",
+                          "decision",
+                          "business-outcome",
+                          "quantified-improvement",
+                          "savings",
+                          "revenue",
+                          "new-responsibility",
+                          "other"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "string",
+                        "enum": [
+                          "confirmed",
+                          "likely",
+                          "possible",
+                          "unverified",
+                          "contradicted"
+                        ]
+                      },
+                      "projectName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "eventId",
+                      "date",
+                      "title",
+                      "type",
+                      "confidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "headline": {
+                    "type": "string"
+                  },
+                  "story": {
+                    "type": "string"
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "eventId": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventId",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "moment",
+                  "headline",
+                  "story",
+                  "alternatives"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "looking-ahead"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "suggestions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "suggestions"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "summary"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "periodLabel": {
+                    "type": "string"
+                  },
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "topProjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "topThemes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "topCollaborators": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "archetype": {
+                    "type": "string"
+                  },
+                  "definingAchievement": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "firstName",
+                  "periodLabel",
+                  "stats",
+                  "topProjects",
+                  "topThemes",
+                  "topCollaborators"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "palette": {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "voltage",
+                  "lime",
+                  "mono",
+                  "coral",
+                  "aurora",
+                  "sunrise",
+                  "midnight"
+                ]
+              },
+              "kicker": {
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "footnote": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "provenance": {
+                "default": [
+                  "deterministic"
+                ],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deterministic",
+                    "heuristic",
+                    "included-ai",
+                    "premium-ai",
+                    "user"
+                  ]
+                }
+              },
+              "shareable": {
+                "default": true,
+                "type": "boolean"
+              },
+              "scene": {
+                "type": "string",
+                "const": "share"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slideId": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "defaultSelected": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "slideId",
+                        "label",
+                        "defaultSelected"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "options"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "order",
+              "palette",
+              "headline",
+              "evidenceIds",
+              "provenance",
+              "shareable",
+              "scene",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "appliedPatchIds": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "costs": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "analytics",
+              "copilot-studio-standard",
+              "copilot-chat-api",
+              "copilot-retrieval-api",
+              "cowork",
+              "copilot-harness",
+              "user"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "copilot-credits",
+              "gbp",
+              "usd",
+              "tokens",
+              "requests",
+              "none"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "estimatedGbp": {
+            "type": "number",
+            "minimum": 0
+          },
+          "observed": {
+            "type": "boolean"
+          },
+          "notes": {
+            "default": "",
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "provider",
+          "unit",
+          "quantity",
+          "estimatedGbp",
+          "observed",
+          "notes",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "funnel": {
+      "type": "object",
+      "properties": {
+        "rawRecords": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "candidateEvents": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "significantCandidates": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "highlights": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "researchCandidates": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "rawRecords",
+        "candidateEvents",
+        "significantCandidates",
+        "highlights",
+        "researchCandidates"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "reportId",
+    "runId",
+    "version",
+    "user",
+    "period",
+    "mode",
+    "providersApplied",
+    "generatedAt",
+    "updatedAt",
+    "coverage",
+    "metrics",
+    "collaborators",
+    "collaborationGraph",
+    "projects",
+    "themes",
+    "events",
+    "achievements",
+    "timeline",
+    "narrative",
+    "evidence",
+    "slides",
+    "appliedPatchIds",
+    "costs",
+    "funnel"
+  ],
+  "additionalProperties": false
+}

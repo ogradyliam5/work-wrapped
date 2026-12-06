@@ -1,0 +1,224 @@
+import { Dataset, type ReportingPeriod } from "@workwrapped/schema";
+import { describe, expect, it } from "vitest";
+import { acquireDataset, AcquisitionAbortedError } from "./acquire";
+import { scopesFor } from "./scopes";
+import { type FakeRequest, fakeGraph, fakeTokens, graphError, type Handler, json, noSleep } from "./testing/fake-graph";
+import { calendarEvent, chatMessage, driveItemHit, ME, plannerTask, prefs, receivedMessage, sentMessage, systemEventMessage, todoTask } from "./testing/fixtures";
+import type { AcquisitionProgress } from "./types";
+
+const YEAR: ReportingPeriod = { kind: "calendar-year", start: "2026-01-01", end: "2026-12-31", timeZone: "Europe/Dublin", label: "2026" };
+const G = "https://graph.microsoft.com/v1.0";
+const ADELE = { id: "adele-id", displayName: "Adele Vance" };
+
+function tenant(overrides: Array<[RegExp | string, Handler]> = []) {
+  const routes: Array<[RegExp | string, Handler]> = [
+    ...overrides,
+    // --- sent mail: two pages, the second repeats one id (dedupe) ---
+    [
+      "/me/mailFolders/sentitems/messages",
+      (r) =>
+        r.url.searchParams.get("$skiptoken") === "p2"
+          ? json({ value: [sentMessage("s2", "2026-06-01T09:00:00Z"), sentMessage("s3", "2026-11-20T09:00:00Z")] })
+          : json({ value: [sentMessage("s1", "2026-01-10T09:00:00Z"), sentMessage("s2", "2026-06-01T09:00:00Z")], "@odata.nextLink": `${G}/me/mailFolders/sentitems/messages?$skiptoken=p2` }),
+    ],
+    [/^\/me\/mailFolders\/(sentitems|drafts|outbox|junkemail)\?/, (r) => json({ id: `${r.url.pathname.split("/").pop()}-folder-id`.replace("sentitems-folder-id", "sent-folder-id") })],
+    // --- received mail: one in sent folder and one from me must be excluded ---
+    [
+      "/me/messages",
+      () =>
+        json({
+          value: [
+            receivedMessage("r1", "2026-01-15T10:00:00Z", { name: "Adele Vance", address: "AdeleV@contoso.com" }),
+            receivedMessage("r2", "2026-03-15T10:00:00Z", { name: "Microsoft Planner", address: "noreply@planner.office365.com" }),
+            receivedMessage("r3", "2026-03-16T10:00:00Z", { name: "Adele Vance", address: "AdeleV@contoso.com" }, { parentFolderId: "sent-folder-id" }),
+            receivedMessage("r4", "2026-03-17T10:00:00Z", { name: "Megan Bowen", address: "MeganB@contoso.com" }),
+          ],
+        }),
+    ],
+    ["/me/calendarView", () => json({ value: [calendarEvent("e1", "2026-03-30T08:00:00.0000000", "2026-03-30T09:00:00.0000000")] })],
+    // --- chats: newest first; the third chat is older than the period so listing stops there ---
+    [
+      "/me/chats",
+      () =>
+        json({
+          value: [
+            { id: "chatA", topic: "Atlas squad", chatType: "group", lastMessagePreview: { createdDateTime: "2026-12-01T10:00:00Z" } },
+            { id: "chatB", topic: null, chatType: "oneOnOne", lastMessagePreview: { createdDateTime: "2026-05-01T10:00:00Z" } },
+            { id: "chatOld", topic: null, chatType: "oneOnOne", lastMessagePreview: { createdDateTime: "2025-06-01T10:00:00Z" } },
+          ],
+        }),
+    ],
+    [/^\/chats\/[^/]+\/members/, () => json({ value: [{ userId: ME.id, displayName: "Megan Bowen", email: "MeganB@contoso.com" }, { userId: ADELE.id, displayName: ADELE.displayName, email: "AdeleV@contoso.com" }] })],
+    [
+      /^\/chats\/chatA\/messages/,
+      (r) =>
+        r.url.searchParams.get("$skiptoken") === "a2"
+          ? json({ value: [chatMessage("a3", "2026-02-01T10:00:00Z", ADELE, "Kick-off"), chatMessage("a4", "2025-12-20T10:00:00Z", ADELE, "Last year")] })
+          : json({ value: [chatMessage("a1", "2026-12-01T10:00:00Z", { id: ME.id, displayName: "Megan Bowen" }, "<p>Shipped it</p>"), systemEventMessage("a2", "2026-11-30T10:00:00Z")], "@odata.nextLink": `${G}/chats/chatA/messages?$skiptoken=a2` }),
+    ],
+    [/^\/chats\/chatB\/messages/, () => json({ value: [chatMessage("b1", "2026-05-01T10:00:00Z", ADELE, "Thanks!")] })],
+    [
+      "/search/query",
+      () =>
+        json({
+          value: [
+            {
+              searchTerms: [],
+              hitsContainers: [
+                {
+                  total: 2,
+                  moreResultsAvailable: false,
+                  hits: [
+                    driveItemHit("f1", "Atlas cutover plan.docx", "2026-03-02T10:00:00Z", { displayName: "Megan Bowen", email: "MeganB@contoso.com" }, "https://contoso-my.sharepoint.com/personal/meganb/Documents/Atlas%20cutover%20plan.docx"),
+                    { ...driveItemHit("f2", "Someone else.xlsx", "2026-03-02T10:00:00Z", { displayName: "Adele Vance", email: "AdeleV@contoso.com" }, "https://contoso.sharepoint.com/sites/Ops/x.xlsx"), resource: { ...driveItemHit("f2", "Someone else.xlsx", "2026-03-02T10:00:00Z", { displayName: "Adele Vance", email: "AdeleV@contoso.com" }, "https://contoso.sharepoint.com/sites/Ops/x.xlsx").resource, createdBy: { user: { displayName: "Adele Vance", email: "AdeleV@contoso.com" } } } },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+    ],
+    ["/me/planner/tasks", () => json({ value: [plannerTask("p1"), plannerTask("p-old", { createdDateTime: "2024-01-01T00:00:00Z", completedDateTime: "2024-02-01T00:00:00Z", dueDateTime: null })] })],
+    [/^\/planner\/plans\//, () => json({ id: "xqQg5FS2LkCp935s-FIFm2QAFkHM", title: "Atlas launch plan" })],
+    ["/me/todo/lists", () => json({ value: [{ id: "list1", displayName: "Tasks", wellknownListName: "defaultList" }] })],
+    [/^\/me\/todo\/lists\/list1\/tasks/, () => json({ value: [todoTask("t1")] })],
+  ];
+  return fakeGraph(routes);
+}
+
+describe("acquireDataset", () => {
+  it("acquires every enabled source into a valid Dataset with coverage", async () => {
+    const g = tenant();
+    const progress: AcquisitionProgress[] = [];
+    const { dataset, checkpoints } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs(), fetchImpl: g.fetch, sleep: noSleep, onProgress: (p) => progress.push(p), now: () => new Date("2026-12-06T00:00:00Z") });
+
+    expect(() => Dataset.parse(dataset)).not.toThrow();
+    expect(dataset.mail.filter((m) => m.direction === "sent").map((m) => m.id)).toEqual(["s1", "s2", "s3"]); // deduped
+    expect(dataset.mail.filter((m) => m.direction === "received").map((m) => m.id)).toEqual(["r1", "r2"]);
+    expect(dataset.meetings).toHaveLength(1);
+    expect(dataset.chats.map((c) => c.id).sort()).toEqual(["a1", "a3", "b1"]); // system event + pre-period message skipped
+    expect(dataset.chats.find((c) => c.id === "a1")).toMatchObject({ isFromMe: true, text: "Shipped it", chatType: "group" });
+    expect(dataset.chats.find((c) => c.id === "b1")?.members).toHaveLength(2);
+    expect(dataset.files.map((f) => f.id)).toEqual(["f1"]); // only files I created/modified
+    expect(dataset.tasks.map((t) => t.id).sort()).toEqual(["p1", "t1"]);
+    expect(dataset.tasks.find((t) => t.id === "p1")?.containerName).toBe("Atlas launch plan");
+
+    const cov = Object.fromEntries(dataset.coverage.map((c) => [c.source, c]));
+    expect(cov["mail-sent"]).toMatchObject({ status: "complete", recordsRetrieved: 3, permissions: ["Mail.Read"] });
+    expect(cov.files).toMatchObject({ status: "complete", exhaustive: false });
+    expect(cov["teams-channel"]?.status).toBe("not-requested");
+    expect(cov.transcript?.status).toBe("not-requested");
+    expect(checkpoints.filter((c) => c.done).map((c) => c.source).sort()).toEqual(["calendar", "files", "mail-received", "mail-sent", "planner", "teams-chat", "todo"]);
+    expect(progress.at(-1)).toMatchObject({ phase: "completed", percent: 100 });
+
+    // Never the metered export APIs, never beta.
+    expect(g.calls.some((c) => /getAllMessages/i.test(c.path))).toBe(false);
+    expect(g.calls.every((c) => !c.url.pathname.startsWith("/beta"))).toBe(true);
+    // Chat messages were fetched through $batch with the documented ordering/filter.
+    const chatReq = g.calls.find((c) => c.path.startsWith("/chats/chatA/messages")) as FakeRequest;
+    expect(chatReq.path).toContain("$orderby=createdDateTime desc");
+    expect(chatReq.path).toContain("$filter=createdDateTime lt 2027-01-01T00:00:00Z");
+    expect(g.calls.some((c) => c.path.startsWith("/chats/chatOld"))).toBe(false);
+  });
+
+  it("uses DST-correct period bounds in the user's zone", async () => {
+    const g = tenant();
+    const summer: ReportingPeriod = { kind: "custom", start: "2026-04-01", end: "2026-09-30", timeZone: "Europe/Dublin", label: "Summer" };
+    await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: summer, preferences: prefs({ sources: { "mail-sent": true, calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    const sent = g.calls.find((c) => c.path.startsWith("/me/mailFolders/sentitems/messages")) as FakeRequest;
+    expect(sent.path).toContain("sentDateTime ge 2026-03-31T23:00:00Z and sentDateTime lt 2026-09-30T23:00:00Z");
+    const cal = g.calls.find((c) => c.path.startsWith("/me/calendarView")) as FakeRequest;
+    expect(cal.url.searchParams.get("startDateTime")).toBe("2026-03-31T23:00:00.000Z");
+    expect(cal.url.searchParams.get("endDateTime")).toBe("2026-09-30T23:00:00.000Z");
+    expect(cal.headers.prefer).toBe('outlook.timezone="UTC"');
+  });
+
+  it("requests metadata-only scopes and $select without bodyPreview in metadata-only mode", async () => {
+    const g = tenant();
+    const tokens = fakeTokens();
+    const p = prefs({ contentAccess: "metadata-only" });
+    const { dataset } = await acquireDataset({ tokenProvider: tokens, user: ME, period: YEAR, preferences: p, fetchImpl: g.fetch, sleep: noSleep });
+    expect(tokens.requested.flat()).toContain("Mail.ReadBasic");
+    expect(tokens.requested.flat()).not.toContain("Mail.Read");
+    expect(g.calls.find((c) => c.path.startsWith("/me/mailFolders/sentitems/messages"))?.path).not.toContain("bodyPreview");
+    expect(dataset.mail.every((m) => m.bodyPreview === undefined)).toBe(true);
+    expect(dataset.chats.every((c) => c.text === undefined)).toBe(true);
+    expect(scopesFor(p)).toEqual(["Calendars.ReadBasic", "Chat.Read", "Files.Read.All", "Mail.ReadBasic", "MailboxSettings.Read", "Tasks.Read", "User.Read"]);
+  });
+
+  it("maps 403 / refused consent to coverage 'denied' without failing the run", async () => {
+    const g = tenant([
+      [/^\/teams\//, () => graphError(403, "Forbidden", "Missing role permissions on the request. API requires one of 'ChannelMessage.Read.All'.")],
+      ["/search/query", () => graphError(403, "AccessDenied", "Access denied")],
+    ]);
+    const tokens = fakeTokens((scopes) => scopes.includes("Tasks.Read"));
+    const p = prefs({ sources: { ...prefs().sources, "teams-channel": true } });
+    const { dataset } = await acquireDataset({ tokenProvider: tokens, user: ME, period: YEAR, preferences: p, fetchImpl: g.fetch, sleep: noSleep, channels: [{ teamId: "team1", channelId: "19:chan@thread.tacv2", teamName: "Atlas", channelName: "General" }] });
+    const cov = Object.fromEntries(dataset.coverage.map((c) => [c.source, c]));
+    expect(cov["teams-channel"]).toMatchObject({ status: "denied", permissions: ["ChannelMessage.Read.All"] });
+    expect(cov.files?.status).toBe("denied");
+    expect(cov.planner?.status).toBe("denied");
+    expect(cov.todo?.status).toBe("denied");
+    expect(cov["mail-sent"]?.status).toBe("complete");
+    expect(dataset.mail.length).toBeGreaterThan(0);
+  });
+
+  it("detects a retention gap when the earliest retained item is long after the period start", async () => {
+    const g = tenant([["/me/calendarView", () => json({ value: [calendarEvent("late", "2026-09-01T08:00:00.0000000", "2026-09-01T09:00:00.0000000")] })]]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs(), fetchImpl: g.fetch, sleep: noSleep });
+    const cal = dataset.coverage.find((c) => c.source === "calendar");
+    expect(cal?.retentionGapDetected).toBe(true);
+    expect(cal?.notes.join(" ")).toMatch(/retention/);
+    expect(dataset.coverage.find((c) => c.source === "mail-sent")?.retentionGapDetected).toBe(false);
+  });
+
+  it("survives 429 throttling with Retry-After", async () => {
+    let first = true;
+    const g = tenant([["/me/calendarView", () => (first ? ((first = false), graphError(429, "ApplicationThrottled", "throttled", { "Retry-After": "1" })) : undefined)]]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs(), fetchImpl: g.fetch, sleep: noSleep });
+    expect(dataset.meetings).toHaveLength(1);
+    expect(dataset.coverage.find((c) => c.source === "calendar")?.status).toBe("complete");
+  });
+
+  it("resumes from checkpoints after cancellation without losing or duplicating records", async () => {
+    const ctrl = new AbortController();
+    const g = tenant([
+      [
+        "/me/mailFolders/sentitems/messages",
+        (r) => {
+          if (r.url.searchParams.get("$skiptoken") === "p2") ctrl.abort(); // cancel while page 2 is requested
+          return undefined;
+        },
+      ],
+    ]);
+    const only = prefs({ sources: { "mail-sent": true } as never });
+    const err = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g.fetch, sleep: noSleep, signal: ctrl.signal }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AcquisitionAbortedError);
+    const partial = (err as AcquisitionAbortedError).partial;
+    const cp = partial.checkpoints.find((c) => c.source === "mail-sent");
+    expect(cp).toMatchObject({ done: false, pages: 1 });
+    expect(cp?.cursor).toContain("$skiptoken=p2");
+    expect(partial.dataset.mail.map((m) => m.id)).toEqual(["s1", "s2"]);
+
+    const g2 = tenant();
+    const { dataset, checkpoints } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g2.fetch, sleep: noSleep, checkpoints: partial.checkpoints, resumeFrom: partial.dataset });
+    expect(dataset.mail.map((m) => m.id)).toEqual(["s1", "s2", "s3"]);
+    expect(g2.paths().filter((p) => p.includes("sentitems/messages"))).toEqual([`GET /me/mailFolders/sentitems/messages?$skiptoken=p2`]);
+    expect(checkpoints.find((c) => c.source === "mail-sent")?.done).toBe(true);
+
+    // A further run with all checkpoints done makes no Graph calls for that source.
+    const g3 = tenant();
+    const again = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g3.fetch, sleep: noSleep, checkpoints, resumeFrom: dataset });
+    expect(g3.calls).toHaveLength(0);
+    expect(again.dataset.mail).toHaveLength(3);
+  });
+
+  it("resolves the user from /me + mailboxSettings when not supplied", async () => {
+    const g = tenant([
+      ["/me", (r) => (r.path.startsWith("/me?") ? json({ id: ME.id, displayName: "Megan Bowen", givenName: "Megan", mail: "MeganB@contoso.com", userPrincipalName: "MeganB@contoso.com" }) : undefined)],
+      ["/me/mailboxSettings", () => json({ timeZone: "GMT Standard Time", language: { locale: "en-IE", displayName: "English (Ireland)" } })],
+    ]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), period: YEAR, preferences: prefs({ sources: { calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    expect(dataset.user).toMatchObject({ id: ME.id, firstName: "Megan", timeZone: "Europe/London", locale: "en-IE", homeDomains: ["contoso.com"] });
+  });
+});

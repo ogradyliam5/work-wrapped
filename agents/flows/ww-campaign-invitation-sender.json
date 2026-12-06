@@ -1,0 +1,325 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ww_sharedsharepointonline_workwrapped" },
+        "api": { "name": "shared_sharepointonline" }
+      },
+      "shared_office365groups": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ww_sharedoffice365groups_workwrapped" },
+        "api": { "name": "shared_office365groups" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "description": "WorkWrapped campaign invitation sender. Daily (or Run now from the portal): reads active campaigns and invitations from SharePoint, adds target-group members as invitations, skips opted-out and snoozed people, and hands each eligible invitation to the child flow 'WW - Send invitation', which posts the card as the WorkWrapped Copilot Studio agent. Runs under the WorkWrapped service account's connections, never an employee's identity.",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "WW SharePoint site (ww_SharePointSiteUrl)": {
+          "defaultValue": "{{WW_SHAREPOINT_SITE_URL}}",
+          "type": "String",
+          "metadata": { "schemaName": "ww_SharePointSiteUrl", "description": "Site hosting the WW lists" }
+        },
+        "WW Campaigns list (ww_CampaignsList)": {
+          "defaultValue": "{{WW_CAMPAIGNS_LIST_ID}}",
+          "type": "String",
+          "metadata": { "schemaName": "ww_CampaignsList" }
+        },
+        "WW Invitations list (ww_InvitationsList)": {
+          "defaultValue": "{{WW_INVITATIONS_LIST_ID}}",
+          "type": "String",
+          "metadata": { "schemaName": "ww_InvitationsList" }
+        },
+        "WW Preferences list (ww_PreferencesList)": {
+          "defaultValue": "{{WW_PREFERENCES_LIST_ID}}",
+          "type": "String",
+          "metadata": { "schemaName": "ww_PreferencesList" }
+        }
+      },
+      "triggers": {
+        "Recurrence": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Day",
+            "interval": 1,
+            "timeZone": "GMT Standard Time",
+            "schedule": { "hours": ["10"], "minutes": [0] }
+          }
+        }
+      },
+      "actions": {
+        "Get_active_campaigns": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+              "table": "@parameters('WW Campaigns list (ww_CampaignsList)')",
+              "$filter": "Status eq 'active'",
+              "$top": 50
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {}
+        },
+        "Filter_campaigns_in_window": {
+          "type": "Query",
+          "inputs": {
+            "from": "@body('Get_active_campaigns')?['value']",
+            "where": "@and(lessOrEquals(formatDateTime(item()?['StartDate'], 'yyyy-MM-dd'), utcNow('yyyy-MM-dd')), or(empty(item()?['EndDate']), greaterOrEquals(formatDateTime(item()?['EndDate'], 'yyyy-MM-dd'), utcNow('yyyy-MM-dd'))))"
+          },
+          "runAfter": { "Get_active_campaigns": ["Succeeded"] }
+        },
+        "Get_blocking_preferences": {
+          "description": "People who opted out, or snoozed all WorkWrapped reminders until a future date.",
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+              "table": "@parameters('WW Preferences list (ww_PreferencesList)')",
+              "$filter": "OptOut eq 1 or SnoozedUntil gt '@{utcNow()}'",
+              "$top": 5000
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 100000 } },
+          "runAfter": { "Filter_campaigns_in_window": ["Succeeded"] }
+        },
+        "Select_blocked_user_ids": {
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Get_blocking_preferences')?['value']",
+            "select": "@item()?['UserId']"
+          },
+          "runAfter": { "Get_blocking_preferences": ["Succeeded"] }
+        },
+        "Filter_opted_out_preferences": {
+          "type": "Query",
+          "inputs": {
+            "from": "@body('Get_blocking_preferences')?['value']",
+            "where": "@equals(item()?['OptOut'], true)"
+          },
+          "runAfter": { "Get_blocking_preferences": ["Succeeded"] }
+        },
+        "Select_opted_out_user_ids": {
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Filter_opted_out_preferences')",
+            "select": "@item()?['UserId']"
+          },
+          "runAfter": { "Filter_opted_out_preferences": ["Succeeded"] }
+        },
+        "For_each_campaign": {
+          "type": "Foreach",
+          "foreach": "@body('Filter_campaigns_in_window')",
+          "runtimeConfiguration": { "concurrency": { "repetitions": 1 } },
+          "runAfter": {
+            "Select_blocked_user_ids": ["Succeeded"],
+            "Select_opted_out_user_ids": ["Succeeded"]
+          },
+          "actions": {
+            "If_campaign_targets_a_group": {
+              "type": "If",
+              "expression": { "and": [ { "not": { "equals": [ "@coalesce(items('For_each_campaign')?['TargetGroupId'], '')", "" ] } } ] },
+              "actions": {
+                "List_group_members": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365groups",
+                      "operationId": "ListGroupMembers",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365groups"
+                    },
+                    "parameters": {
+                      "groupId": "@items('For_each_campaign')?['TargetGroupId']",
+                      "$top": 999
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runAfter": {}
+                },
+                "Get_existing_invitations": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "GetItems",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+                      "table": "@parameters('WW Invitations list (ww_InvitationsList)')",
+                      "$filter": "CampaignId eq '@{items('For_each_campaign')?['CampaignId']}'",
+                      "$top": 5000
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 100000 } },
+                  "runAfter": { "List_group_members": ["Succeeded"] }
+                },
+                "Select_existing_recipient_ids": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@body('Get_existing_invitations')?['value']",
+                    "select": "@item()?['RecipientId']"
+                  },
+                  "runAfter": { "Get_existing_invitations": ["Succeeded"] }
+                },
+                "Filter_new_members": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('List_group_members')?['value']",
+                    "where": "@and(not(contains(body('Select_existing_recipient_ids'), item()?['id'])), not(empty(item()?['userPrincipalName'])))"
+                  },
+                  "runAfter": { "Select_existing_recipient_ids": ["Succeeded"] }
+                },
+                "For_each_new_member": {
+                  "type": "Foreach",
+                  "foreach": "@body('Filter_new_members')",
+                  "runtimeConfiguration": { "concurrency": { "repetitions": 5 } },
+                  "actions": {
+                    "Create_invitation": {
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "PostItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+                          "table": "@parameters('WW Invitations list (ww_InvitationsList)')",
+                          "item/Title": "@{concat('inv_', items('For_each_campaign')?['CampaignId'], '_', substring(guid(), 0, 8))}",
+                          "item/CampaignId": "@items('For_each_campaign')?['CampaignId']",
+                          "item/RecipientId": "@items('For_each_new_member')?['id']",
+                          "item/RecipientUpn": "@items('For_each_new_member')?['userPrincipalName']",
+                          "item/Status/Value": "pending",
+                          "item/ReminderCount": 0
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "runAfter": { "Filter_new_members": ["Succeeded"] }
+                }
+              },
+              "else": { "actions": {} },
+              "runAfter": {}
+            },
+            "Get_open_invitations": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetItems",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                },
+                "parameters": {
+                  "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+                  "table": "@parameters('WW Invitations list (ww_InvitationsList)')",
+                  "$filter": "CampaignId eq '@{items('For_each_campaign')?['CampaignId']}' and (Status eq 'pending' or Status eq 'sent' or Status eq 'snoozed')",
+                  "$top": 5000
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 100000 } },
+              "runAfter": { "If_campaign_targets_a_group": ["Succeeded", "Skipped"] }
+            },
+            "Filter_opted_out_open_invitations": {
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Get_open_invitations')?['value']",
+                "where": "@contains(body('Select_opted_out_user_ids'), item()?['RecipientId'])"
+              },
+              "runAfter": { "Get_open_invitations": ["Succeeded"] }
+            },
+            "For_each_opted_out_invitation": {
+              "type": "Foreach",
+              "foreach": "@body('Filter_opted_out_open_invitations')",
+              "runtimeConfiguration": { "concurrency": { "repetitions": 5 } },
+              "actions": {
+                "Mark_invitation_opted_out": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "PatchItem",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('WW SharePoint site (ww_SharePointSiteUrl)')",
+                      "table": "@parameters('WW Invitations list (ww_InvitationsList)')",
+                      "id": "@items('For_each_opted_out_invitation')?['ID']",
+                      "item/Status/Value": "opted-out"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runAfter": {}
+                }
+              },
+              "runAfter": { "Filter_opted_out_open_invitations": ["Succeeded"] }
+            },
+            "Filter_eligible_invitations": {
+              "description": "pending -> first send; snoozed past SnoozedUntil -> re-send (counts as a reminder); sent with no response after ReminderAfterDays -> reminder, while ReminderCount < ReminderMax. Never anyone in the blocking preferences.",
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Get_open_invitations')?['value']",
+                "where": "@and(not(contains(body('Select_blocked_user_ids'), item()?['RecipientId'])), or(equals(item()?['Status']?['Value'], 'pending'), and(equals(item()?['Status']?['Value'], 'snoozed'), less(coalesce(item()?['SnoozedUntil'], '9999-12-31T00:00:00Z'), utcNow()), less(int(coalesce(item()?['ReminderCount'], 0)), int(coalesce(items('For_each_campaign')?['ReminderMax'], 1)))), and(equals(item()?['Status']?['Value'], 'sent'), equals(items('For_each_campaign')?['RemindersEnabled'], true), less(int(coalesce(item()?['ReminderCount'], 0)), int(coalesce(items('For_each_campaign')?['ReminderMax'], 1))), less(addDays(coalesce(item()?['LastSentAt'], utcNow()), int(coalesce(items('For_each_campaign')?['ReminderAfterDays'], 7))), utcNow()))))"
+              },
+              "runAfter": { "For_each_opted_out_invitation": ["Succeeded"] }
+            },
+            "Take_this_run_batch": {
+              "type": "Compose",
+              "inputs": "@take(body('Filter_eligible_invitations'), int(coalesce(items('For_each_campaign')?['MaxSendsPerRun'], 200)))",
+              "runAfter": { "Filter_eligible_invitations": ["Succeeded"] }
+            },
+            "For_each_eligible_invitation": {
+              "type": "Foreach",
+              "foreach": "@outputs('Take_this_run_batch')",
+              "runtimeConfiguration": { "concurrency": { "repetitions": 5 } },
+              "actions": {
+                "Send_invitation_(child_flow)": {
+                  "type": "Workflow",
+                  "inputs": {
+                    "host": { "workflowReferenceName": "{{WW_SEND_INVITATION_WORKFLOW_ID}}" },
+                    "body": {
+                      "invitationItemId": "@items('For_each_eligible_invitation')?['ID']",
+                      "invitationId": "@items('For_each_eligible_invitation')?['Title']",
+                      "recipientUpn": "@items('For_each_eligible_invitation')?['RecipientUpn']",
+                      "recipientId": "@items('For_each_eligible_invitation')?['RecipientId']",
+                      "sentAt": "@{coalesce(items('For_each_eligible_invitation')?['SentAt'], utcNow())}",
+                      "campaignId": "@items('For_each_campaign')?['CampaignId']",
+                      "reportingYear": "@{items('For_each_campaign')?['ReportingYear']}",
+                      "isReminder": "@not(equals(items('For_each_eligible_invitation')?['Status']?['Value'], 'pending'))",
+                      "reminderCount": "@int(coalesce(items('For_each_eligible_invitation')?['ReminderCount'], 0))",
+                      "snoozeDays": "@int(coalesce(items('For_each_campaign')?['ReminderAfterDays'], 7))"
+                    }
+                  },
+                  "runAfter": {}
+                }
+              },
+              "runAfter": { "Take_this_run_batch": ["Succeeded"] }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}

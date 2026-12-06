@@ -1,0 +1,138 @@
+name: Release
+
+# Pushing a tag such as v1.2.0 builds the tenant-neutral deployment artifacts and publishes a GitHub
+# release. deploy/deploy.ps1 downloads these assets by default (latest release), so one set of files
+# works for every organisation: tenant-specific values are written at deploy time (config.json, app
+# settings, Teams manifest).
+#
+# Assets:
+#   workwrapped-web.zip                    static web app (apps/web/dist, without config.json)
+#   workwrapped-mcp.zip                    MCP server bundle (src/server.mjs + dist/app/player.html)
+#   workwrapped-teams-app-template.zip     Teams / Microsoft 365 app template + New-TeamsAppPackage.ps1
+#   workwrapped-infra.json                 ARM template compiled from infra/main.bicep
+#   SHA256SUMS.txt                         checked by deploy.ps1 before deploying
+# Each zip also gets a signed build-provenance attestation (gh attestation verify <file> -R <repo>).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Read-only: this job runs third-party build tooling, so it gets no write permissions.
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No version input: the action reads "packageManager" from package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build export template, web app, MCP App and MCP server bundle
+        run: |
+          pnpm --filter @workwrapped/export build:template
+          pnpm --filter @workwrapped/web build
+          pnpm --filter @workwrapped/mcp-server build:app
+          pnpm --filter @workwrapped/mcp-server bundle
+
+      - name: Compile the ARM template
+        run: |
+          az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/main.json"
+          # The committed infra/main.json backs the "Deploy to Azure" button; flag drift without failing.
+          if ! diff -q <(jq -S 'del(.metadata._generator)' infra/main.json) <(jq -S 'del(.metadata._generator)' "$RUNNER_TEMP/main.json") >/dev/null; then
+            echo "::warning file=infra/main.json::infra/main.json is out of date; run 'pnpm infra:build' and commit it."
+          fi
+
+      - name: Check the Teams app template fills and validates
+        shell: pwsh
+        run: |
+          ./deploy/teams-app/New-TeamsAppPackage.ps1 -WebHost wrapped.contoso.example `
+            -WebClientId 00000000-0000-0000-0000-000000000001 `
+            -McpServerUrl https://ww-mcp.contoso.example/mcp -McpAuthConfigId release-check `
+            -ContactEmail admin@contoso.example -OutputPath "$env:RUNNER_TEMP/teams-check.zip"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/release"
+          mkdir -p "$out"
+
+          # Tenant-neutral web app: config.json is written per tenant at deploy time.
+          rm -f apps/web/dist/config.json
+          (cd apps/web/dist && zip -qr -X "$out/workwrapped-web.zip" .)
+          (cd apps/mcp-server/deploy && zip -qr -X "$out/workwrapped-mcp.zip" .)
+
+          tpl="$RUNNER_TEMP/teams-template"
+          mkdir -p "$tpl/declarative-agent"
+          cp deploy/teams-app/manifest.template.json deploy/teams-app/color.png deploy/teams-app/outline.png \
+             deploy/teams-app/New-TeamsAppPackage.ps1 deploy/teams-app/validate.mjs "$tpl/"
+          cp agents/declarative-agent/appPackage/declarativeAgent.json agents/declarative-agent/appPackage/ai-plugin.json \
+             "$tpl/declarative-agent/"
+          (cd "$tpl" && zip -qr -X "$out/workwrapped-teams-app-template.zip" .)
+
+          cp "$RUNNER_TEMP/main.json" "$out/workwrapped-infra.json"
+          (cd "$out" && sha256sum workwrapped-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # create the release and upload assets
+      id-token: write      # sign the build-provenance attestation
+      attestations: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release/workwrapped-*.zip
+            release/workwrapped-infra.json
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          flags=(--repo "$GITHUB_REPOSITORY" --title "WorkWrapped $TAG" --generate-notes --verify-tag)
+          # v1.2.0-rc.1 style tags are prereleases; deploy.ps1 uses the latest full release by default.
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" release/* "${flags[@]}"

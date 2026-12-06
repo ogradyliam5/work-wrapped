@@ -1,0 +1,70 @@
+kind: AdaptiveDialog
+modelDescription: >-
+  Helps the employee export or share highlights safely. Explains that only the share-safe highlights (slides
+  without messages, files, evidence or links) are included, asks which format, and requires confirmation.
+  When it returns Confirmed = true, call request_report_export with Format. Never post or send anything to
+  other people on the employee's behalf; give them the link or card to share themselves.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Export or share highlights
+    triggerQueries:
+      - Share my highlights
+      - Export my Wrapped
+      - Create a shareable version
+      - Download my Wrapped
+  actions:
+    - kind: Question
+      id: question_wwExportFormat
+      interruptionPolicy:
+        allowInterruption: true
+      variable: init:Topic.FormatChoice
+      prompt: How would you like to share or export?
+      entity:
+        kind: EmbeddedEntity
+        definition:
+          kind: ClosedListEntity
+          items:
+            - id: ShareLink
+              displayName: A private share link to my highlights
+            - id: Card
+              displayName: A highlights card I can post in Teams
+            - id: File
+              displayName: A file saved to my OneDrive
+    - kind: SetVariable
+      id: setVariable_wwExportFormat
+      variable: Topic.Format
+      value: =Switch(Text(Topic.FormatChoice), "A private share link to my highlights", "share-bundle", "A highlights card I can post in Teams", "highlights-card", "portable-html")
+    - kind: SendActivity
+      id: sendActivity_wwExportWhat
+      activity:
+        text:
+          - "This will include only your share-safe highlights: your first name, the period and the highlight slides you haven't hidden. It never includes messages, files, evidence excerpts, links or other people's details beyond what's on those slides."
+    - kind: Question
+      id: question_wwExportConfirm
+      interruptionPolicy:
+        allowInterruption: true
+      variable: Topic.Confirmed
+      prompt: Create it now?
+      entity: BooleanPrebuiltEntity
+    - kind: ConditionGroup
+      id: conditionGroup_wwExportNo
+      conditions:
+        - id: conditionItem_wwExportNo
+          condition: =Topic.Confirmed = false
+          actions:
+            - kind: SendActivity
+              id: sendActivity_wwExportNo
+              activity:
+                text:
+                  - "Okay - nothing has been created or shared."
+outputType:
+  properties:
+    Format:
+      displayName: Format
+      description: share-bundle, highlights-card or portable-html for request_report_export
+      type: String
+    Confirmed:
+      displayName: Confirmed
+      type: Boolean

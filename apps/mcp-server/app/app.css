@@ -1,0 +1,251 @@
+/* Widget chrome only; the story itself is styled by @workwrapped/wrapped-ui.
+   Colours come from the host's MCP Apps style variables, with Fluent-like fallbacks. */
+:root {
+  --wwapp-bg: var(--color-background-primary, #ffffff);
+  --wwapp-bg-2: var(--color-background-secondary, #f5f5f5);
+  --wwapp-fg: var(--color-text-primary, #242424);
+  --wwapp-fg-2: var(--color-text-secondary, #616161);
+  --wwapp-border: var(--color-border-primary, #d1d1d1);
+  --wwapp-accent: #6b3fd4;
+  --wwapp-on-accent: #ffffff;
+  --wwapp-danger: var(--color-text-danger, #c50f1f);
+  --wwapp-radius: var(--border-radius-lg, 12px);
+  --wwapp-font: var(--font-sans, "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif);
+  color-scheme: light dark;
+}
+:root[data-theme="dark"],
+:root[data-wwapp-theme="dark"] {
+  --wwapp-bg: var(--color-background-primary, #292929);
+  --wwapp-bg-2: var(--color-background-secondary, #1f1f1f);
+  --wwapp-fg: var(--color-text-primary, #ffffff);
+  --wwapp-fg-2: var(--color-text-secondary, #d6d6d6);
+  --wwapp-border: var(--color-border-primary, #525252);
+  --wwapp-accent: #a98bff;
+  --wwapp-on-accent: #160b33;
+  --wwapp-danger: var(--color-text-danger, #ff99a4);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--wwapp-fg);
+  font-family: var(--wwapp-font);
+  font-size: 14px;
+  line-height: 1.5;
+  /* The host container already scrolls; avoid a double scrollbar. */
+  overflow: hidden;
+}
+
+.wwapp-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.wwapp-root[data-mode="fullscreen"] {
+  height: 100vh;
+  gap: 0;
+}
+.wwapp-stage {
+  position: relative;
+  width: 100%;
+  border-radius: var(--wwapp-radius);
+  overflow: hidden;
+  background: #120b1f;
+}
+.wwapp-root[data-mode="fullscreen"] .wwapp-stage {
+  flex: 1 1 auto;
+  border-radius: 0;
+}
+
+.wwapp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+.wwapp-root[data-mode="fullscreen"] .wwapp-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  min-height: 0;
+}
+.wwapp-title {
+  font-weight: 600;
+  color: var(--wwapp-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wwapp-root[data-mode="fullscreen"] .wwapp-title {
+  display: none;
+}
+.wwapp-actions {
+  display: flex;
+  gap: 8px;
+}
+.wwapp-btn {
+  font: inherit;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 4px 12px;
+  min-height: 32px;
+  border: 1px solid var(--wwapp-border);
+  background: var(--wwapp-bg);
+  color: var(--wwapp-fg);
+  cursor: pointer;
+}
+.wwapp-btn:hover:not(:disabled) {
+  background: var(--wwapp-bg-2);
+}
+.wwapp-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.wwapp-btn:focus-visible {
+  outline: 2px solid var(--wwapp-accent);
+  outline-offset: 2px;
+}
+.wwapp-btn-primary {
+  background: var(--wwapp-accent);
+  border-color: var(--wwapp-accent);
+  color: var(--wwapp-on-accent);
+}
+.wwapp-btn-primary:hover:not(:disabled) {
+  background: var(--wwapp-accent);
+  filter: brightness(1.08);
+}
+
+.wwapp-state {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding: 24px;
+  min-height: 200px;
+  text-align: center;
+  border: 1px solid var(--wwapp-border);
+  border-radius: var(--wwapp-radius);
+  background: var(--wwapp-bg);
+}
+.wwapp-state p {
+  margin: 0;
+  color: var(--wwapp-fg-2);
+  max-width: 48ch;
+}
+.wwapp-state h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.wwapp-error {
+  color: var(--wwapp-danger);
+}
+.wwapp-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--wwapp-border);
+  border-top-color: var(--wwapp-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wwapp-spinner {
+    animation: wwapp-spin 0.9s linear infinite;
+  }
+  .wwapp-sheet {
+    animation: wwapp-rise 0.18s ease-out;
+  }
+}
+@keyframes wwapp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wwapp-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+/* Evidence sheet */
+.wwapp-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.45);
+}
+.wwapp-sheet {
+  width: 100%;
+  max-height: 80%;
+  overflow: auto;
+  background: var(--wwapp-bg);
+  color: var(--wwapp-fg);
+  border-radius: var(--wwapp-radius) var(--wwapp-radius) 0 0;
+  padding: 16px;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+}
+.wwapp-sheet header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.wwapp-sheet h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.wwapp-sheet ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.wwapp-sheet li {
+  border: 1px solid var(--wwapp-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: grid;
+  gap: 4px;
+}
+.wwapp-meta {
+  font-size: 12px;
+  color: var(--wwapp-fg-2);
+}
+.wwapp-excerpt {
+  margin: 0;
+  font-style: italic;
+}
+
+.wwapp-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--wwapp-fg);
+  color: var(--wwapp-bg);
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.wwapp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

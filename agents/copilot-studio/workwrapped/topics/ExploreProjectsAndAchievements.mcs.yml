@@ -1,0 +1,47 @@
+kind: AdaptiveDialog
+modelDescription: >-
+  Helps the employee explore their Wrapped conversationally when they haven't said exactly what they want:
+  asks whether to look at projects, achievements, collaborators or the timeline and returns Focus. Then call
+  get_wrapped_report (or get_project_details for one project, get_wrapped_scene for a scene) and summarise in
+  at most three bullets, quoting statistics exactly and keeping confidence labels. If the employee already
+  asked a specific question (for example "what was my top project?"), skip this topic and call the tool directly.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Explore projects and achievements
+    triggerQueries:
+      - Explore my Wrapped
+      - Tell me about my year
+      - What can you show me?
+      - Walk me through my highlights
+  actions:
+    - kind: Question
+      id: question_wwExploreFocus
+      interruptionPolicy:
+        allowInterruption: true
+      variable: init:Topic.FocusChoice
+      prompt: Where would you like to start?
+      entity:
+        kind: EmbeddedEntity
+        definition:
+          kind: ClosedListEntity
+          items:
+            - id: Achievements
+              displayName: My top achievements
+            - id: Projects
+              displayName: My top projects
+            - id: Collaborators
+              displayName: Who I worked with
+            - id: Timeline
+              displayName: My year month by month
+    - kind: SetVariable
+      id: setVariable_wwExploreFocus
+      variable: Topic.Focus
+      value: =Switch(Text(Topic.FocusChoice), "My top achievements", "achievements", "My top projects", "projects", "Who I worked with", "collaborators", "timeline")
+outputType:
+  properties:
+    Focus:
+      displayName: Focus
+      description: achievements, projects, collaborators or timeline - the report section to read with get_wrapped_report
+      type: String

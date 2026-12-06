@@ -1,0 +1,83 @@
+name: Feature request
+description: Suggest a new metric, scene, data source, host or improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Before you write it up, read the [product rules](https://github.com/ogradyliam5/workwrapped/blob/main/CONTRIBUTING.md#product-rules).
+        WorkWrapped is a celebration and an evidence-backed retrospective, not a productivity dashboard, monitoring tool or appraisal system. Ideas that conflict with that will be closed.
+
+        For open-ended ideas, a [discussion](https://github.com/ogradyliam5/workwrapped/discussions) is often a better start.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Who is it for (employees, people deploying WorkWrapped, contributors) and what can't they do today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Describe the change. For a metric or scene, say which data it needs and what it shows when the data is missing or sparse.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Analytics and metrics
+        - Story and scenes
+        - Microsoft Graph data sources
+        - Web app
+        - MCP server or MCP App (Microsoft 365 Copilot)
+        - Copilot Studio agents, Teams or flows
+        - AI providers (Copilot, premium research)
+        - Export and sharing
+        - CLI
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      description: Where would this be used? Pick all that apply.
+      multiple: true
+      options:
+        - Standalone web app
+        - Microsoft Teams
+        - Microsoft 365 Copilot (agent or MCP App)
+        - Not host-specific
+
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Data and permissions
+      description: Would this need new Microsoft Graph data, new permissions (especially admin-consent ones) or paid AI? Leave blank if not.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other ways to solve the problem, and why this one is better.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and discussions for this idea.
+          required: true
+        - label: "The idea respects the product rules: no productivity rankings, scheduled meeting time is not attendance, no invented achievements, AI never changes metrics, delegated access to the user's own data only, and no paid AI triggered automatically."
+          required: true
+        - label: I'm willing to help build it.
