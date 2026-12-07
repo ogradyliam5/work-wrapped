@@ -271,7 +271,8 @@ if ($connectorAppId -and $connectorAppId -ne $PlannedId) { $preAuth += @{ appId 
 if ($CopilotSsoApplicationIdUri) { $preAuth += @{ appId = $CopilotTokenStoreClientId; delegatedPermissionIds = @($scopeId) } }
 if ($apiAppId -ne $PlannedId) {
   $apiNow = Invoke-Az ad app show --id $apiAppId
-  $scopesNow = if ($apiNow.api -and $apiNow.api.oauth2PermissionScopes) { @($apiNow.api.oauth2PermissionScopes) } else { @() }
+  # @(...) around the whole if: a bare `if` would unroll a one-scope array into an object, which Graph rejects.
+  $scopesNow = @(if ($apiNow.api -and $apiNow.api.oauth2PermissionScopes) { $apiNow.api.oauth2PermissionScopes })
   if ($scopesNow.Count -gt 0) {
     Invoke-GraphPatch -ObjectId $apiObjectId -Body @{
       api = @{

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "10584725156627797792"
+      "templateHash": "2130842786449744542"
     }
   },
   "parameters": {
@@ -218,7 +218,7 @@
           "scmMinTlsVersion": "1.2",
           "http20Enabled": true,
           "healthCheckPath": "/healthz",
-          "use32BitWorkerProcess": false
+          "use32BitWorkerProcess": "[equals(parameters('sku'), 'F1')]"
         }
       },
       "dependsOn": [

@@ -127,6 +127,9 @@ $script:IsWhatIf = [bool]$WhatIfPreference
 $script:HealthFailures = [System.Collections.Generic.List[string]]::new()
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "out" }
+# Absolute, because later steps Push-Location into it and hand paths under it to other tools.
+$OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+if ($ArtifactsPath) { $ArtifactsPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArtifactsPath) }
 $StatePath = Join-Path $OutDir "deployment.json"
 $TemplateBicep = Join-Path $RepoRoot "infra/main.bicep"
 $TemplateJson = Join-Path $RepoRoot "infra/main.json"
@@ -557,7 +560,13 @@ if ($BuildLocally) {
   } else { Write-Info "Release $tag found with assets: $($assetNames -join ', ')" }
 }
 if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { $releaseVersion = ($releaseVersion -replace '[-+].*$', '') }
-if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { $releaseVersion = "1.0.0" }
+if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') {
+  # -ArtifactsPath carries no version: use this clone's, so the Teams package version matches a -BuildLocally run
+  # (Teams only accepts an updated package with a higher version).
+  $pkg = Join-Path $RepoRoot "package.json"
+  $releaseVersion = if (Test-Path $pkg) { [string](Get-Content -Raw $pkg | ConvertFrom-Json).version } else { "" }
+  if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { $releaseVersion = "1.0.0" }
+}
 
 # ====================================================================================================
 # 3. Azure resources (infra/main.bicep)
@@ -624,8 +633,20 @@ function Invoke-InfraDeployment([System.Collections.IDictionary] $Parameters, [s
       if ($LASTEXITCODE -ne 0) { Write-Hint "what-if failed (exit $LASTEXITCODE)." }
       return $null
     }
-    $outputs = Invoke-AzJson deployment group create -g $ResourceGroup -n $DeploymentName --template-file $template --parameters "@$file" --query "properties.outputs" @Sub
-    return $outputs
+    # stderr goes to a file so a known failure can be explained; az never echoes @secure() parameter values.
+    $errFile = Join-Path $dir "az-error.txt"
+    $out = & az deployment group create -g $ResourceGroup -n $DeploymentName --template-file $template --parameters "@$file" --query "properties.outputs" --only-show-errors -o json @Sub 2> $errFile
+    if ($LASTEXITCODE -ne 0) {
+      $err = [string](Get-Content -Raw $errFile -ErrorAction SilentlyContinue)
+      if ($err) { Write-Host $err.Trim() -ForegroundColor Red }
+      if ($err -match 'SubscriptionIsOverQuotaForSku') {
+        throw "This subscription has no quota for App Service plan '$Sku' in '$Location' (new and free subscriptions often have none in some regions). Re-run with another -Location (for example uksouth, westeurope or swedencentral), or -Sku B1 (paid), or request quota at https://aka.ms/azure-quota (Provider: App Service)."
+      }
+      throw "Deploying the Azure resources failed (exit $LASTEXITCODE); see the error above."
+    }
+    $text = ($out -join "`n")
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return $text | ConvertFrom-Json -Depth 50
   } finally {
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue -WhatIf:$false
   }

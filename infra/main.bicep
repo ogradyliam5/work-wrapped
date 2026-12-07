@@ -144,7 +144,8 @@ resource mcpApp 'Microsoft.Web/sites@2024-11-01' = {
       scmMinTlsVersion: '1.2'
       http20Enabled: true
       healthCheckPath: '/healthz'
-      use32BitWorkerProcess: false
+      // Free (F1) Linux plans reject 64-bit workers with a Conflict; Node on Linux ignores the setting otherwise.
+      use32BitWorkerProcess: sku == 'F1'
     }
   }
 }
