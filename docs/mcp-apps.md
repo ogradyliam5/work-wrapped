@@ -230,6 +230,8 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 | `WW_LINK_SECRET` / `WW_LINK_TTL_SECONDS` | dev secret / `900` | ≥ 32 chars when set; unset with `entra` = key file |
 | `WW_LINK_SECRET_FILE` | `/home/data/link-secret` | export-link key created once when `WW_LINK_SECRET` is unset |
 | `WW_WEB_ROOT` | `../web` beside the bundle, else `apps/web/dist` | built web app served at `/` (with `/config.json`) |
+| `WW_COPILOT_ADDON` / `WW_MCP_AUTH_CONFIG_ID` | `off` / – | `/teams-app.zip` includes the Copilot agent only when the add-on is on and the single sign-on registration id is set |
+| `WW_CONTACT_EMAIL` | – | contact address in the Copilot plugin manifest (optional) |
 | `WW_WEB_CLIENT_ID` | `WW_ENTRA_CLIENT_ID` | the web app's sign-in client in `/config.json` (one registration does both by default) |
 | `WW_STORE` / `WW_DATA_DIR` | `file` (dev), `onedrive` (entra) / `.data` | `memory` for tests |
 | `WW_ALLOW_DEMO` | `true` in dev | enables `generate_wrapped source=demo`; server builds use the sample year |

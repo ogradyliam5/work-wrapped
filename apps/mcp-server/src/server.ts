@@ -13,6 +13,7 @@ import { verifyExportToken } from "./links";
 import { createWrappedTools, PLAYER_RESOURCE_URI, runTool, type ServiceDeps, type ToolContext, type ToolDefinition } from "./tools";
 import { isPlayerBuilt, loadPlayerHtml, PLAYER_CSP } from "./ui-resource";
 import { defaultWebRoot, mountWebApp, securityHeaders } from "./web";
+import { mountTeamsApp } from "./teams-app";
 
 export const SERVER_INFO = { name: "workwrapped", title: "WorkWrapped", version: "0.1.0" } as const;
 
@@ -255,6 +256,8 @@ export function createHttpApp({ config, service, verifier, webRoot = config.webR
     res.json({ ok: true, reportId: result.payload.r, slideIds: result.payload.s ?? null, expiresAt: new Date(result.payload.exp * 1000).toISOString() });
   });
 
+  // The Teams / Microsoft 365 app package for this deployment, built on request from its settings.
+  mountTeamsApp(app, config);
   // The web app (same origin as the MCP endpoints): /config.json, its files and the navigation fallback.
   mountWebApp(app, config, webRoot);
 

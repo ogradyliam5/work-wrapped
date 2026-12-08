@@ -38,6 +38,6 @@
   "validDomains": ["{{WEB_HOST}}"],
   "webApplicationInfo": {
     "id": "{{WEB_CLIENT_ID}}",
-    "resource": "api://{{WEB_HOST}}/{{WEB_CLIENT_ID}}"
+    "resource": "{{WEB_RESOURCE}}"
   }
 }

@@ -36,6 +36,8 @@ param(
   [Parameter(Mandatory)] [string] $WebHost,
   # Application (client) id of the "WorkWrapped Web" app registration
   [Parameter(Mandatory)] [string] $WebClientId,
+  # webApplicationInfo.resource: the Application ID URI of the API registration (default api://<WebHost>/<WebClientId>)
+  [string] $WebResource,
   # Teams app id (GUID). Default: derived from -WebClientId, so it stays the same on every re-run.
   [string] $TeamsAppId,
   # Teams app version (semver). Upload a higher version to update an app already in your catalog.
@@ -111,6 +113,7 @@ if (-not $TeamsAppId) { $TeamsAppId = (New-NameBasedGuid $TeamsAppIdNamespace "t
 if ($TeamsAppId -notmatch $GuidPattern) { throw "-TeamsAppId must be a GUID." }
 if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "-Version must be MAJOR.MINOR.PATCH, e.g. 1.0.0." }
 if ($PublisherName.Length -gt 32) { throw "-PublisherName must be 32 characters or fewer." }
+if (-not $WebResource) { $WebResource = "api://$WebHost/$($WebClientId.ToLowerInvariant())" }
 if (-not $WebsiteUrl) { $WebsiteUrl = "https://$WebHost/" }
 if (-not $PrivacyUrl) { $PrivacyUrl = "https://$WebHost/privacy.html" }
 if (-not $TermsOfUseUrl) { $TermsOfUseUrl = "https://$WebHost/terms.html" }
@@ -140,6 +143,7 @@ $values = @{
   TERMS_OF_USE_URL = $TermsOfUseUrl
   WEB_HOST         = $WebHost
   WEB_CLIENT_ID    = $WebClientId.ToLowerInvariant()
+  WEB_RESOURCE     = $WebResource
 }
 $manifestText = Get-Content -Raw -Path (Join-Path $PSScriptRoot "manifest.template.json")
 foreach ($k in $values.Keys) { $manifestText = $manifestText.Replace("{{$k}}", (ConvertTo-JsonString $values[$k])) }

@@ -58,7 +58,15 @@ export interface ServerConfig {
     tenantId: string;
     /** Delegated scope the web app asks for to call this server, e.g. api://<id>/access_as_user. */
     apiScope: string;
+    /** The API's Application ID URI (first WW_ENTRA_AUDIENCES entry): the Teams package's webApplicationInfo.resource. */
+    resource: string;
   };
+  /** The Copilot add-on was chosen at deployment (WW_COPILOT_ADDON): the Teams package may include the agent. */
+  copilotAddOn: boolean;
+  /** Microsoft Entra SSO registration ("auth config") id from the Teams Developer Portal (WW_MCP_AUTH_CONFIG_ID). */
+  mcpAuthConfigId?: string;
+  /** Contact address for the Copilot plugin (WW_CONTACT_EMAIL). Optional. */
+  contactEmail?: string;
   store: StoreKind;
   dataDir: string;
   /** Allow generate_wrapped to build a synthetic demo report; server builds then use the sample year too. */
@@ -133,6 +141,11 @@ export function credentialLogLine(config: Pick<ServerConfig, "entra">): string {
   }
 }
 
+/** The API's Application ID URI: the first configured audience that is a URI, else api://<clientId>. */
+function apiResource(entra: EntraConfig): string {
+  return entra.audiences.find((a) => a.includes("://")) ?? `api://${entra.clientId}`;
+}
+
 export const DEV_LINK_SECRET = "workwrapped-dev-link-secret-not-for-production";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -188,8 +201,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     webApp: {
       clientId: env.WW_WEB_CLIENT_ID || entra?.clientId || "",
       tenantId: env.WW_ENTRA_TENANT_ID || "organizations",
-      apiScope: entra ? `${entra.audiences[0] ?? `api://${entra.clientId}`}/${entra.requiredScope}` : "",
+      apiScope: entra ? `${apiResource(entra)}/${entra.requiredScope}` : "",
+      resource: entra ? apiResource(entra) : "",
     },
+    copilotAddOn: bool(env.WW_COPILOT_ADDON, false),
+    ...(env.WW_MCP_AUTH_CONFIG_ID?.trim() ? { mcpAuthConfigId: env.WW_MCP_AUTH_CONFIG_ID.trim() } : {}),
+    ...(env.WW_CONTACT_EMAIL?.trim() ? { contactEmail: env.WW_CONTACT_EMAIL.trim() } : {}),
     store,
     dataDir: env.WW_DATA_DIR ?? ".data",
     allowDemo: bool(env.WW_ALLOW_DEMO, auth === "dev"),
