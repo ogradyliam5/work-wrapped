@@ -4,6 +4,9 @@
 @description('Name of the existing web app.')
 param siteName string
 
+// Secure: the values can include a secret an admin set (for example WW_LINK_SECRET, or a 0.x
+// WW_ENTRA_CLIENT_SECRET), and a plain parameter is stored in the deployment, readable with Reader.
+@secure()
 @description('The settings the app has now (list() of its appsettings config).')
 param currentAppSettings object
 

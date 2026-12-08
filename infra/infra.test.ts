@@ -158,6 +158,11 @@ describe("infra/main.json", () => {
       expect(config.properties).toMatch(/^\[union\(parameters\('currentAppSettings'\), parameters\('appSettings'\)/);
     });
 
+    it("passes the current settings to the module as a secure object, so their values (an admin's own secret) stay out of the deployment's parameters", () => {
+      // A plain object parameter is stored in the nested deployment, readable by anyone with Reader on the group.
+      expect(settingsModule().properties.template.parameters.currentAppSettings.type).toBe("secureObject");
+    });
+
     it("configures the server for Entra sign-in, the managed identity and hosted mode, and never sets the link key", () => {
       const s = settings();
       expect(s).toMatchObject({ WW_AUTH: "entra", WW_HOST: "0.0.0.0", WW_STORE: "onedrive", WW_ALLOW_DEMO: "false", WW_ENTRA_REQUIRED_SCOPE: "access_as_user" });

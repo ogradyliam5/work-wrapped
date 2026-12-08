@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "3594948133042650973"
+      "templateHash": "918960155529884565"
     }
   },
   "parameters": {
@@ -603,7 +603,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "8770925878065819921"
+              "templateHash": "3399638531874066061"
             }
           },
           "parameters": {
@@ -614,7 +614,7 @@
               }
             },
             "currentAppSettings": {
-              "type": "object",
+              "type": "secureObject",
               "metadata": {
                 "description": "The settings the app has now (list() of its appsettings config)."
               }
