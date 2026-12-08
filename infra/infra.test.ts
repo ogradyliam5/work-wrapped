@@ -241,3 +241,211 @@ describe("infra/main.json", () => {
     });
   });
 });
+
+// ------------------------------------------------------------------------------------------------
+// The portal wizard (infra/createUiDefinition.json)
+
+const ui = JSON.parse(readFileSync(new URL("./createUiDefinition.json", import.meta.url), "utf8")) as Json;
+
+type Value = string | number | boolean | null | Value[] | { [k: string]: Value };
+interface UiState {
+  basics: Record<string, Value>;
+  steps: Record<string, Record<string, Value>>;
+  location: string;
+}
+
+/**
+ * A small evaluator for the createUiDefinition expressions the wizard uses (ARM syntax): string and
+ * number literals, function calls, property access. Unknown functions fail the test.
+ */
+function evaluate(expression: Value, state: UiState): Value {
+  if (typeof expression !== "string" || !/^\[[\s\S]*\]$/.test(expression) || expression.startsWith("[[")) return expression;
+  const src = expression.slice(1, -1);
+  let i = 0;
+  const ws = () => {
+    while (/\s/.test(src[i] ?? "")) i++;
+  };
+  const fns: Record<string, (...a: Value[]) => Value> = {
+    if: (c, a, b) => (c ? a! : b!),
+    equals: (a, b) => a === b,
+    not: (a) => !a,
+    and: (...a) => a.every(Boolean),
+    or: (...a) => a.some(Boolean),
+    less: (a, b) => (a as number) < (b as number),
+    lessOrEquals: (a, b) => (a as number) <= (b as number),
+    greater: (a, b) => (a as number) > (b as number),
+    greaterOrEquals: (a, b) => (a as number) >= (b as number),
+    empty: (a) => a === null || a === undefined || a === "" || (Array.isArray(a) && a.length === 0),
+    concat: (...a) => a.map((x) => String(x)).join(""),
+    string: (a) => String(a),
+    steps: (n) => state.steps[n as string] ?? null,
+    basics: (n) => state.basics[n as string] ?? null,
+    location: () => state.location,
+  };
+  function primary(): Value {
+    ws();
+    const c = src[i]!;
+    if (c === "'") {
+      let s = "";
+      i++;
+      for (;;) {
+        if (src[i] === "'" && src[i + 1] === "'") {
+          s += "'";
+          i += 2;
+        } else if (src[i] === "'") {
+          i++;
+          break;
+        } else if (i >= src.length) throw new Error(`unterminated string in ${expression}`);
+        else s += src[i++];
+      }
+      return s;
+    }
+    if (/[-\d]/.test(c)) {
+      const m = /^-?\d+(\.\d+)?/.exec(src.slice(i))!;
+      i += m[0].length;
+      return Number(m[0]);
+    }
+    const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
+    if (!m) throw new Error(`unexpected '${c}' at ${i} in ${expression}`);
+    i += m[0].length;
+    ws();
+    if (src[i] !== "(") throw new Error(`bare identifier ${m[0]} in ${expression}`);
+    i++;
+    const args: Value[] = [];
+    ws();
+    if (src[i] === ")") i++;
+    else
+      for (;;) {
+        args.push(expr());
+        ws();
+        if (src[i] === ",") i++;
+        else if (src[i] === ")") {
+          i++;
+          break;
+        } else throw new Error(`expected , or ) at ${i} in ${expression}`);
+      }
+    const fn = fns[m[0]];
+    if (!fn) throw new Error(`function ${m[0]} is not supported by the test evaluator`);
+    return fn(...args);
+  }
+  function expr(): Value {
+    let v = primary();
+    for (;;) {
+      ws();
+      if (src[i] === ".") {
+        i++;
+        const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))!;
+        i += m[0].length;
+        v = v && typeof v === "object" && !Array.isArray(v) ? ((v as Record<string, Value>)[m[0]] ?? null) : null;
+      } else return v;
+    }
+  }
+  const out = expr();
+  ws();
+  if (i !== src.length) throw new Error(`trailing input at ${i} in ${expression}`);
+  return out;
+}
+
+/** Every element of the wizard, by step, with nested sections flattened. */
+function elementsOf(list: Json[] | undefined): Json[] {
+  return (list ?? []).flatMap((e) => [e, ...elementsOf(e.elements)]);
+}
+const steps = (ui.parameters.steps ?? []) as Json[];
+const step = (name: string) => steps.find((s) => s.name === name)!;
+const element = (stepName: string, name: string) => elementsOf(step(stepName).elements).find((e) => e.name === name)!;
+
+/** The wizard as someone leaves it after answering the organisation step and accepting the recommendation. */
+function answered(headcount: number, opts: { copilot?: boolean; tierOverride?: string; customDomain?: string } = {}): UiState {
+  const state: UiState = {
+    basics: { name: "workwrapped" },
+    steps: { organisation: { headcount, copilotAddOn: opts.copilot ?? false, copilotSso: { ssoApplicationIdUri: "", authConfigId: "" } }, size: {} },
+    location: "northeurope",
+  };
+  const tier = element("size", "tier");
+  const label = evaluate(tier.defaultValue, state);
+  const chosen = (tier.constraints.allowedValues as Json[]).find((v) => v.label === label);
+  state.steps.size = { tier: opts.tierOverride ?? (chosen ? chosen.value : null), customDomain: opts.customDomain ?? "" };
+  return state;
+}
+
+describe("infra/createUiDefinition.json (the Deploy to Azure wizard)", () => {
+  it("is a step-by-step wizard: basics, your organisation, size, then review", () => {
+    expect(ui.handler).toBe("Microsoft.Azure.CreateUIDef");
+    expect(ui.parameters.config.isWizard).toBe(true);
+    expect(ui.parameters.config.basics).toBeTruthy();
+    expect(steps.map((s) => s.name)).toEqual(["organisation", "size"]);
+  });
+
+  it("asks for a headcount from 1 to 100,000 and whether to add Copilot", () => {
+    const slider = element("organisation", "headcount");
+    expect(slider.type).toBe("Microsoft.Common.Slider");
+    expect([slider.min, slider.max]).toEqual([1, 100000]);
+    expect(element("organisation", "copilotAddOn").type).toBe("Microsoft.Common.CheckBox");
+  });
+
+  it("maps every output to a template parameter, and covers the ones that matter", () => {
+    const params = Object.keys(template.parameters);
+    const outputs = Object.keys(ui.parameters.outputs);
+    for (const key of outputs) expect(params, key).toContain(key);
+    expect(outputs).toEqual(expect.arrayContaining(["name", "location", "tier", "copilotAddOn", "customDomain"]));
+    for (const [key, def] of Object.entries(template.parameters as Record<string, Json>)) {
+      if (!("defaultValue" in def)) expect(outputs, key).toContain(key);
+    }
+  });
+
+  it("recommends free up to 100 people, team up to 2,000 and organisation above", () => {
+    const tierFor = (n: number) => evaluate(ui.parameters.outputs.tier, answered(n));
+    expect([1, 100, 101, 2000, 2001, 100000].map(tierFor)).toEqual(["free", "free", "team", "team", "organisation", "organisation"]);
+    const info = element("size", "recommendation");
+    expect(String(evaluate(info.options.text, answered(150)))).toMatch(/150.*Team|Team.*150/);
+  });
+
+  it("gives valid template values for every headcount from 1 to 100,000", () => {
+    const allowed = template.parameters.tier.allowedValues as string[];
+    for (let n = 1; n <= 100000; n++) {
+      const state = answered(n);
+      const out = Object.fromEntries(Object.entries(ui.parameters.outputs as Record<string, Value>).map(([k, v]) => [k, evaluate(v, state)]));
+      if (!allowed.includes(out.tier as string)) throw new Error(`headcount ${n}: tier ${String(out.tier)}`);
+      if (typeof out.copilotAddOn !== "boolean" || typeof out.name !== "string" || out.location !== "northeurope") throw new Error(`headcount ${n}: ${JSON.stringify(out)}`);
+    }
+  });
+
+  it("lets the admin override the tier, with every template tier on offer", () => {
+    const dropdown = element("size", "tier");
+    expect(dropdown.type).toBe("Microsoft.Common.DropDown");
+    expect((dropdown.constraints.allowedValues as Json[]).map((v) => v.value)).toEqual(template.parameters.tier.allowedValues);
+    expect(evaluate(ui.parameters.outputs.tier, answered(5, { tierOverride: "organisation" }))).toBe("organisation");
+  });
+
+  it("shows monthly estimates in USD with a link to the pricing calculator, and says Free never bills", () => {
+    const costs = element("size", "costs");
+    expect(costs.type).toBe("Microsoft.Common.InfoBox");
+    expect(costs.options.text).toMatch(/Free.*\$0/);
+    expect(costs.options.text).toMatch(/Team.*\$1[0-9]/);
+    expect(costs.options.text).toMatch(/Organisation.*\$[5-6][0-9].*\$1[5-9][0-9]/);
+    expect(costs.options.uri).toMatch(/^https:\/\/azure\.microsoft\.com\/.*pricing\/calculator/);
+    const free = element("size", "freeNote");
+    expect(free.options.text).toMatch(/pauses/i);
+    expect(free.options.text).toMatch(/never bills|never charged|no bill/i);
+    expect(JSON.stringify(element("size", "domainNote"))).toMatch(/Team or above/);
+  });
+
+  it("only passes a custom domain on Team and above", () => {
+    expect(evaluate(ui.parameters.outputs.customDomain, answered(5, { customDomain: "wrapped.contoso.example" }))).toBe("");
+    expect(evaluate(ui.parameters.outputs.customDomain, answered(500, { customDomain: "wrapped.contoso.example" }))).toBe("wrapped.contoso.example");
+  });
+
+  it("refers only to elements that exist", () => {
+    const refs = [...JSON.stringify(ui).matchAll(/steps\('([a-zA-Z]+)'\)((?:\.[a-zA-Z]+)+)/g)];
+    expect(refs.length).toBeGreaterThan(0);
+    for (const [whole, stepName, path] of refs) {
+      const names = path!.slice(1).split(".");
+      let list = step(stepName!)?.elements as Json[] | undefined;
+      for (const n of names) {
+        const found = list?.find((e) => e.name === n);
+        expect(found, whole).toBeTruthy();
+        list = found!.elements;
+      }
+    }
+  });
+});

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "isWizard": true,
+      "basics": {
+        "description": "**WorkWrapped** gives everyone in your organisation a private story of their working year in Microsoft 365. Each person's browser reads their own data; nothing is stored on the server and nobody else, you included, can see a story. This deploys one App Service, its managed identity and the WorkWrapped app registration into your tenant. You choose the size on the next pages; Free costs nothing.",
+        "subscription": {
+          "resourceProviders": [
+            "Microsoft.Web",
+            "Microsoft.ManagedIdentity"
+          ]
+        },
+        "resourceGroup": {
+          "allowExisting": true
+        },
+        "location": {
+          "label": "Region",
+          "toolTip": "Where the App Service runs. Pick one near your people.",
+          "resourceTypes": [
+            "Microsoft.Web/sites",
+            "Microsoft.Web/serverfarms"
+          ]
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "name",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Name",
+        "defaultValue": "workwrapped",
+        "toolTip": "A short name for the resources and the app registration (3 to 20 lowercase letters, digits and hyphens).",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z0-9][a-z0-9-]{1,18}[a-z0-9]$",
+          "validationMessage": "Use 3 to 20 lowercase letters, digits and hyphens, starting and ending with a letter or digit."
+        },
+        "visible": true
+      }
+    ],
+    "steps": [
+      {
+        "name": "organisation",
+        "label": "Your organisation",
+        "elements": [
+          {
+            "name": "headcount",
+            "type": "Microsoft.Common.Slider",
+            "min": 1,
+            "max": 100000,
+            "label": "How many people will use it?",
+            "subLabel": "people",
+            "defaultValue": 50,
+            "showStepMarkers": false,
+            "toolTip": "A rough number is fine. It only sets the size recommended on the next page.",
+            "constraints": {
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "copilotAddOn",
+            "type": "Microsoft.Common.CheckBox",
+            "label": "Add WorkWrapped to Microsoft 365 Copilot chat (optional)",
+            "toolTip": "People with Microsoft 365 Copilot can build and play their story in Copilot chat. Everyone else uses the web app or the Teams tab either way.",
+            "constraints": {
+              "required": false
+            },
+            "visible": true
+          },
+          {
+            "name": "copilotInfo",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": "[steps('organisation').copilotAddOn]",
+            "options": {
+              "icon": "Info",
+              "text": "The Copilot add-on needs one more step after this deployment: Microsoft requires single sign-on to be registered in the Teams Developer Portal. The deployment's outputs link to it and list the values to enter. Then deploy again with the two values it gives you."
+            }
+          },
+          {
+            "name": "copilotSso",
+            "type": "Microsoft.Common.Section",
+            "label": "Finishing the Copilot add-on (leave empty on the first deployment)",
+            "visible": "[steps('organisation').copilotAddOn]",
+            "elements": [
+              {
+                "name": "ssoApplicationIdUri",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Application ID URI",
+                "toolTip": "From the Teams Developer Portal, after registering Microsoft Entra single sign-on for WorkWrapped.",
+                "constraints": {
+                  "required": false,
+                  "regex": "^$|^api://\\S+$",
+                  "validationMessage": "It starts with api://"
+                },
+                "visible": true
+              },
+              {
+                "name": "authConfigId",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Microsoft Entra SSO registration ID",
+                "toolTip": "Also from the Teams Developer Portal (the auth config ID).",
+                "constraints": {
+                  "required": false,
+                  "regex": "^$|^\\S{1,512}$",
+                  "validationMessage": "Paste the ID without spaces."
+                },
+                "visible": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "size",
+        "label": "Size",
+        "elements": [
+          {
+            "name": "recommendation",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "[concat('For ', string(steps('organisation').headcount), ' people we recommend ', if(lessOrEquals(steps('organisation').headcount, 100), 'Free', if(lessOrEquals(steps('organisation').headcount, 2000), 'Team', 'Organisation')), '. You can choose another size below, and move up later by deploying again.')]"
+            }
+          },
+          {
+            "name": "tier",
+            "type": "Microsoft.Common.DropDown",
+            "label": "Size",
+            "defaultValue": "[if(lessOrEquals(steps('organisation').headcount, 100), 'Free: App Service F1, $0 a month', if(lessOrEquals(steps('organisation').headcount, 2000), 'Team: App Service B1, about $13 a month', 'Organisation: App Service P0v3, about $60 to $180 a month'))]",
+            "toolTip": "Free suits trying it and small teams, Team up to about 2,000 people, Organisation beyond that.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Free: App Service F1, $0 a month",
+                  "description": "Up to about 100 people. Pauses for the rest of the day when its daily quota is used.",
+                  "value": "free"
+                },
+                {
+                  "label": "Team: App Service B1, about $13 a month",
+                  "description": "Up to about 2,000 people. Always on; several Copilot builds at once.",
+                  "value": "team"
+                },
+                {
+                  "label": "Organisation: App Service P0v3, about $60 to $180 a month",
+                  "description": "2,000 people and more. Scales from 1 to 3 instances; Table storage for Copilot build progress.",
+                  "value": "organisation"
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "costs",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "Monthly estimates in US dollars (730 hours, prices vary by region and currency): Free (F1) $0. Team (B1, always on) about $13. Organisation (P0v3) about $60 with one instance, up to about $180 when autoscale runs three, plus a few cents for Table storage. Check your region in the Azure pricing calculator.",
+              "uri": "https://azure.microsoft.com/pricing/calculator/"
+            }
+          },
+          {
+            "name": "freeNote",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": "[equals(steps('size').tier, 'free')]",
+            "options": {
+              "icon": "None",
+              "text": "Free pauses when it uses its daily quota (60 CPU minutes and about 165 MB of downloads, roughly 150 first visits a day) and starts again the next day. It never bills: there is nothing to pay on Free."
+            }
+          },
+          {
+            "name": "domainNote",
+            "type": "Microsoft.Common.TextBlock",
+            "visible": true,
+            "options": {
+              "text": "Custom domains need Team or above (with a free managed certificate). On Free, WorkWrapped uses its azurewebsites.net address."
+            }
+          },
+          {
+            "name": "customDomain",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Custom domain (optional)",
+            "toolTip": "For example wrapped.contoso.com. Create its CNAME and asuid TXT records first (see the deployment guide); you can also add it later by deploying again.",
+            "constraints": {
+              "required": false,
+              "regex": "^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$",
+              "validationMessage": "A host name such as wrapped.contoso.com, in lowercase, without https://"
+            },
+            "visible": "[not(equals(steps('size').tier, 'free'))]"
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "name": "[basics('name')]",
+      "location": "[location()]",
+      "tier": "[steps('size').tier]",
+      "copilotAddOn": "[steps('organisation').copilotAddOn]",
+      "customDomain": "[if(equals(steps('size').tier, 'free'), '', steps('size').customDomain)]",
+      "copilotSsoApplicationIdUri": "[if(steps('organisation').copilotAddOn, steps('organisation').copilotSso.ssoApplicationIdUri, '')]",
+      "copilotAuthConfigId": "[if(steps('organisation').copilotAddOn, steps('organisation').copilotSso.authConfigId, '')]"
+    }
+  }
+}

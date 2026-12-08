@@ -15,7 +15,7 @@ and Teams app approval.
 - [Option A: Azure Cloud Shell (recommended)](#option-a-azure-cloud-shell-recommended)
 - [Option B: your own machine](#option-b-your-own-machine)
 - [Option C: GitHub Actions from a fork](#option-c-github-actions-from-a-fork)
-- [Option D: "Deploy to Azure" button and manual set-up](#option-d-deploy-to-azure-button-and-manual-set-up)
+- [Option D: "Deploy to Azure" button](#option-d-deploy-to-azure-button)
 - [After deploying: admin consent](#after-deploying-admin-consent)
 - [Rolling out to staff](#rolling-out-to-staff)
 - [Microsoft 365 Copilot agent (optional)](#microsoft-365-copilot-agent-optional)
@@ -219,29 +219,23 @@ application permissions `Application.ReadWrite.OwnedBy` and `Application.Read.Al
 (admin consent), and the identity must own the WorkWrapped app registrations. Most organisations keep app
 registration as a manual, human step.
 
-## Option D: "Deploy to Azure" button and manual set-up
+## Option D: "Deploy to Azure" button
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fmain%2Finfra%2Fmain.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
 
-The button creates the Azure resources only (`infra/main.json`, compiled from `infra/main.bicep`). An ARM template
-can't register Microsoft Entra apps with your identity or upload the code, so everything else is manual. Use it if
-you can't run scripts at all; otherwise use Option A.
+The button opens a step-by-step form in the Azure portal: your organisation's size and whether you want the
+Copilot add-on, then the recommended tier and its monthly cost. It deploys everything: the App Service (running the
+release package), its managed identity and the WorkWrapped app registration. Free is the default.
 
-1. Deploy the template. Note the outputs `webHostName` and `mcpHostName`.
-2. Register the apps: in Cloud Shell, `./scripts/register-entra-apps.ps1 -TenantId <tenant> -WebHost <webHostName>
-   -McpServerUrl https://<mcpHostName>/mcp -CreateSecrets` (writes ids and the secret to `.env.local`; delete it
-   afterwards), or create them in the Entra admin center following the tables above (SPA redirect URIs
-   `https://<web host>/redirect.html` and `brk-multihub://<web host>`).
-3. Redeploy the template (resource group > Deployments > Redeploy) with `apiClientId`, `webClientId` and
-   `oboClientSecret`.
-4. Web app: download `workwrapped-web.zip` from the latest release, unzip, add `config.json`
-   (`{"clientId": "<web client id>", "tenantId": "<tenant id>", "mcpOrigin": "https://<mcp host>", "apiScope":
-   "api://<api client id>/access_as_user", "enableCopilotApis": false}`), add the MCP origin to `connect-src` in
-   `staticwebapp.config.json`, then `npx @azure/static-web-apps-cli@2 deploy <folder> --env production
-   --deployment-token <token from the portal>`.
-5. MCP server: `az webapp deploy -g <rg> -n <mcp app> --src-path workwrapped-mcp.zip --type zip`.
-6. Teams app: extract `workwrapped-teams-app-template.zip` and run `./New-TeamsAppPackage.ps1 -WebHost <web host>
-   -WebClientId <web client id>`.
+The button points at the template and the form of one release (the tag in the link), never at `main`. Each release's
+template runs that release's package. The links are:
+
+- template: `https://raw.githubusercontent.com/ogradyliam5/workwrapped/<tag>/infra/main.json`
+- form: `https://raw.githubusercontent.com/ogradyliam5/workwrapped/<tag>/infra/createUiDefinition.json`
+
+The same two files are attached to each GitHub release (`main.json`, `createUiDefinition.json`). The portal loads the
+button's files in the browser, and GitHub's release downloads don't allow that (no CORS header), so the button uses
+the tagged files in the repository instead.
 
 ## After deploying: admin consent
 
