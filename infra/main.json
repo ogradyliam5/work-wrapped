@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "422631847951403024"
+      "templateHash": "3641442462306654735"
     }
   },
   "parameters": {
@@ -47,7 +47,7 @@
     },
     "packageUrl": {
       "type": "string",
-      "defaultValue": "https://github.com/ogradyliam5/workwrapped/releases/latest/download/workwrapped-app.zip",
+      "defaultValue": "https://github.com/ogradyliam5/workwrapped/releases/download/v1.0.0/workwrapped-app.zip",
       "metadata": {
         "description": "Release package the app runs from (WEBSITE_RUN_FROM_PACKAGE). Each release's main.json points at its own package."
       }
