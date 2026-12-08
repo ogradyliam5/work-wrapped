@@ -73,7 +73,18 @@ deterministic analytics over each user's own Microsoft Graph data.
 - A declarative agent package for opening the Wrapped as an MCP App in Microsoft 365 Copilot.
 - Teams Adaptive Cards (invitation, progress, completion, highlights and premium offer), Power
   Automate flows for invitations and notifications, and SharePoint list definitions for campaigns.
-- A PowerShell script to register the Entra ID apps (`scripts/register-entra-apps.ps1`).
+
+#### Deployment
+
+- One App Service per organisation serves the web app (with the security headers and CSP Static Web
+  Apps had), `/config.json` and `/teams-app.zip` built from its settings, and the optional Copilot
+  add-on. It runs from the release package (`workwrapped-app.zip`).
+- A Deploy to Azure button with a step-by-step portal wizard that recommends a tier from headcount
+  (Free by default, Team, Organisation) and shows its monthly cost. The Bicep template creates the app
+  registration with the Microsoft Graph extension (no client secret: the server uses a managed
+  identity), merges app settings on redeploy, and never grants consent. `deploy/deploy.ps1` deploys the
+  same template from Cloud Shell. The Static Web App, the client secret and the app registration script
+  are gone.
 
 #### Quality and project
 
@@ -92,7 +103,6 @@ deterministic analytics over each user's own Microsoft Graph data.
 - Teams channel messages, transcripts and the Copilot Chat API need admin consent. Without it, the
   analytics-only version still works with user-consentable permissions.
 - The premium providers are built and tested with mocks but have not been run against a live tenant.
-- The MCP server has no rate limiting yet, and its on-behalf-of flow uses a client secret. Federated
-  credentials are the next hardening step.
+- The MCP server has no rate limiting yet.
 
 [Unreleased]: https://github.com/ogradyliam5/workwrapped/commits/main

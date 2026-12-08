@@ -1,7 +1,7 @@
 # WorkWrapped platform deployment
 
-> **Deploying the web app, MCP server, app registrations and Teams app?** Use the one-command path in
-> [deployment.md](deployment.md) (`deploy/deploy.ps1`). This page covers the rest of the Microsoft 365 / Power Platform
+> **Deploying the web app, MCP server, app registration and Teams app?** Use the Deploy to Azure button or
+> `deploy/deploy.ps1` in [deployment.md](deployment.md). This page covers the rest of the Microsoft 365 / Power Platform
 > assets (Copilot Studio agents, flows, SharePoint campaign lists, Cowork skill) and the manual equivalents.
 
 Step-by-step deployment of every Microsoft 365 / Power Platform / Entra asset in this repo. Steps that need an
@@ -22,32 +22,25 @@ server's host (all in `deploy/out/deployment.json` after `deploy/deploy.ps1`).
 | Premium provider(s) offered | Cowork (B1) and/or Copilot-harness agent (B2) - one per report | Single-premium rule |
 | Credits | Capacity pack or PAYG billing plan for premium only (BLOCKER: purchase) | Tenant has no Copilot Studio capacity today (`Power_Virtual_Agents` suspended) |
 
-## 1. Entra app registrations
+## 1. Entra app registration
 
-1. Review `scripts/register-entra-apps.ps1` (`-WhatIf` supported).
-2. **BLOCKER** - sign in: `az login --tenant <tenant-id> --allow-no-subscriptions` as an
-   Application Administrator.
-3. Run, for example:
-   ```powershell
-   ./scripts/register-entra-apps.ps1 -TenantId <tenant-id> `
-     -WebHost <web-host> -McpServerUrl https://<mcp-host>/mcp -EnableCopilotChatApi
-   ```
-   Add `-IncludeTeamsChannels`, `-IncludeTranscripts`, `-EnableNotificationOutbox`, `-CreateSecrets` as decided.
-   Client ids are written to `.env.local` (gitignored); copy `VITE_*` into `apps/web/.env.local`.
-4. **BLOCKER** - a Global Administrator / Privileged Role Administrator reviews and grants admin consent using the
-   URLs the script prints (needed for ChannelMessage.Read.All, People.Read.All, OnlineMeetingTranscript.Read.All,
-   ExternalItem.Read.All, Sites.Selected).
-5. If `-EnableNotificationOutbox`: **BLOCKER** - a SharePoint/Global admin grants the API `write` on the WorkWrapped
-   site via `POST /sites/{site-id}/permissions` (printed by the script).
-6. Later (step 9) re-run with `-CopilotSsoApplicationIdUri <uri> -ConnectorRedirectUri <callback>` once those
-   values exist. The script is idempotent.
+The template (`infra/main.bicep`, through the Deploy to Azure button or `deploy/deploy.ps1`) creates the single
+WorkWrapped app registration with the Microsoft Graph Bicep extension: delegated permissions only, no client secret,
+and a federated credential for the App Service's managed identity. It never grants consent.
 
-## 2. MCP server and web app (owned by apps/*)
+1. **BLOCKER** - deploy as someone who may register applications (Application Developer, or a tenant that lets users
+   register apps).
+2. **BLOCKER** - a Cloud Application Administrator or Privileged Role Administrator opens the `adminConsentUrl` the
+   deployment prints and grants consent.
+3. For Microsoft 365 Copilot (the add-on): register single sign-on in the Teams Developer Portal, then deploy again
+   with `copilotSsoApplicationIdUri` and `copilotAuthConfigId` (see [deployment.md](deployment.md)).
 
-Deploy the MCP server to a public HTTPS host with the `WW_*` values from `.env.local` and the web app to
-`https://<web-host>/`. Confirm: Streamable HTTP at `/mcp`; tokens validated for `api://<api-app-id>` (+ the Copilot
-SSO URI later); CORS allows the Copilot widget origin; `open_wrapped` serves `ui://workwrapped/player.html` as
-`text/html;profile=mcp-app`. (Hosting is outside this document.)
+## 2. The App Service (owned by apps/*)
+
+One App Service serves the web app, `/config.json`, `/teams-app.zip` and the MCP server, running from the release
+package. Confirm: Streamable HTTP at `/mcp`; tokens validated for the registration (plus the Copilot SSO URI once
+set); CORS allows the Copilot widget origin; `open_wrapped` serves `ui://workwrapped/player.html` as
+`text/html;profile=mcp-app`.
 
 ## 3. JSON Schemas
 

@@ -21,7 +21,7 @@ provision:
   # in env/.env.dev. Either way, then follow Step 3 and Step 4 of
   # https://learn.microsoft.com/microsoft-365/copilot/extensibility/plugin-authentication-entra-sso
   # (identifierUris + oAuthConsentRedirect + pre-authorise ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b),
-  # which scripts/register-entra-apps.ps1 -CopilotSsoApplicationIdUri automates.
+  # which deploying infra/main.bicep with copilotSsoApplicationIdUri automates.
 
   - uses: teamsApp/zipAppPackage
     with:

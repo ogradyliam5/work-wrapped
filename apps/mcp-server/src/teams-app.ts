@@ -9,7 +9,7 @@ import { createZip, type ZipEntry } from "./zip";
 
 /**
  * The Teams / Microsoft 365 app package (/teams-app.zip), built on request from this deployment's
- * settings the way deploy/teams-app/New-TeamsAppPackage.ps1 fills the same template: a personal tab
+ * settings (as the retired New-TeamsAppPackage.ps1 filled the same template): a personal tab
  * for the web app and, once the Copilot add-on's single sign-on step is done, the declarative agent.
  * Nothing in it is secret: host names and client ids.
  */

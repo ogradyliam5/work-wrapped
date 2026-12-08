@@ -68,8 +68,9 @@ Open http://localhost:5173 and choose **Try it with a sample year**.
 
 ## Deploy it to your organisation
 
-One command in Azure Cloud Shell sets up everything in your own tenant: the app registrations, the
-web app, the Copilot connector and a Teams app package you can roll out to staff.
+One command in Azure Cloud Shell (or the Deploy to Azure button in the deployment guide) sets up
+everything in your own tenant: the app registration, one App Service that serves the web app, and a
+Teams app package you can roll out to staff.
 
 In [Azure Cloud Shell](https://shell.azure.com) (PowerShell), signed in to your tenant:
 
@@ -100,13 +101,12 @@ updating and removing it.
 
 | Piece | Where | Cost |
 |---|---|---|
-| Web app | Azure Static Web Apps, Free plan, with a `config.json` pointing at your tenant | Free |
-| MCP server (for Microsoft 365 Copilot) | Azure App Service, Linux, F1 | Free; choose `-Sku B1` for organisation-wide use |
-| Two app registrations | Microsoft Entra ID, single-tenant, delegated permissions only | Free |
+| Web app and the optional Copilot add-on | One Azure App Service, Linux, running the release package; it serves `/config.json` and `/teams-app.zip` from its settings | Free tier: free; Team ~€12 a month; Organisation ~€56–€170 |
+| One app registration | Microsoft Entra ID, single-tenant, delegated permissions only, no client secret | Free |
 | Teams and Microsoft 365 app | A package you upload; nothing is published automatically | Free |
 
-There is no database, no storage account and no AI service: nothing in Azure ever holds employee
-data.
+There is no database and no AI service: nothing in Azure ever holds employee data. (The
+Organisation tier adds Table storage for Copilot build progress only: stage and counts, never content.)
 
 ## How it works
 

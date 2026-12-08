@@ -38,9 +38,9 @@ Unlicensed Copilot Chat users would need pay-as-you-go metering for agents with 
 
 ## One package with the web app tab
 
-`deploy/deploy.ps1` (and `deploy/teams-app/New-TeamsAppPackage.ps1`) can put this agent into the same Teams /
-Microsoft 365 app package as the "My Wrapped" personal tab, filling the placeholders below from the deployment. That
-needs the Entra SSO auth config id and Application ID URI (`-McpAuthConfigId`, `-CopilotSsoApplicationIdUri`) - see
+The deployed server puts this agent into the same Teams / Microsoft 365 app package as the "My Wrapped" personal tab
+(`/teams-app.zip`), filling the placeholders below from its settings. That needs the Copilot add-on and the Entra SSO
+auth config id and Application ID URI (the template's `copilotAuthConfigId` and `copilotSsoApplicationIdUri`) - see
 `docs/deployment.md`. Use this Agents Toolkit project when you want `atk provision` / sideloading during development.
 
 ## Placeholders

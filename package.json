@@ -22,7 +22,8 @@
     "build:release": "pnpm --filter @workwrapped/export build:template && pnpm --filter @workwrapped/web build && pnpm --filter @workwrapped/mcp-server build:app && pnpm --filter @workwrapped/mcp-server bundle",
     "teams:icons": "node deploy/teams-app/generate-icons.mjs",
     "teams:validate": "node deploy/teams-app/validate.mjs",
-    "infra:build": "az bicep build --file infra/main.bicep --outfile infra/main.json"
+    "infra:build": "az bicep build --file infra/main.bicep --outfile infra/main.json",
+    "release:prepare": "tsx scripts/prepare-release.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

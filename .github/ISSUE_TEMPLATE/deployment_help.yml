@@ -1,5 +1,5 @@
 name: Deployment help
-description: Stuck deploying WorkWrapped to your own tenant (app registrations, hosting, MCP server, Copilot Studio, Teams).
+description: Stuck deploying WorkWrapped to your own tenant (Deploy to Azure, deploy.ps1, consent, Teams, the Copilot add-on).
 title: "[Deployment]: "
 labels: ["question"]
 body:
@@ -16,15 +16,13 @@ body:
       label: Which step are you on?
       multiple: true
       options:
-        - Registering the Entra ID apps (register-entra-apps.ps1)
+        - The Deploy to Azure wizard
+        - deploy/deploy.ps1 (Cloud Shell)
         - Admin consent and permissions
-        - Deploying the web app
-        - Deploying the MCP server
-        - Connecting the MCP server to Copilot Studio (OAuth connection)
-        - Copilot Studio agent
-        - Declarative agent, Teams or Microsoft 365 Copilot publishing
-        - Flows and invitations
-        - Premium providers and Copilot credits
+        - The app doesn't start or answer
+        - Teams app package
+        - Copilot add-on (single sign-on step, Microsoft 365 Copilot)
+        - Changing tier, updating or removing
         - Other
     validations:
       required: true
@@ -43,8 +41,8 @@ body:
       label: Steps you followed
       description: Which commands you ran and which section of the docs you were following.
       placeholder: |
-        1. Ran scripts/register-entra-apps.ps1 with ...
-        2. Deployed apps/web/dist to ...
+        1. Clicked Deploy to Azure and chose the ... tier
+        2. Opened the admin consent link and ...
         3. Signed in and ...
     validations:
       required: true
@@ -78,7 +76,7 @@ body:
     attributes:
       label: Where are you hosting it?
       description: The kind of hosting, not your hostname.
-      placeholder: Azure Static Web Apps (web), Azure App Service on Linux (MCP server)
+      placeholder: Azure App Service on Linux, Team tier
 
   - type: input
     id: browser
