@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "918960155529884565"
+      "templateHash": "3544690066684608331"
     }
   },
   "parameters": {
@@ -106,7 +106,32 @@
     "hasCustomDomain": "[and(not(empty(parameters('customDomain'))), not(equals(parameters('tier'), 'free')))]",
     "graphAppId": "00000003-0000-0000-c000-000000000000",
     "copilotTokenStoreClientId": "ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b",
-    "tableDataContributor": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"
+    "tableDataContributor": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
+    "appSignInAudience": "AzureADMyOrg",
+    "appIsFallbackPublicClient": false,
+    "appIdentifierUris": "[concat(createArray(variables('apiIdentifierUri')), if(empty(parameters('copilotSsoApplicationIdUri')), createArray(), createArray(parameters('copilotSsoApplicationIdUri'))))]",
+    "appWeb": {
+      "redirectUris": "[if(parameters('copilotAddOn'), createArray('https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'), createArray())]",
+      "implicitGrantSettings": {
+        "enableAccessTokenIssuance": false,
+        "enableIdTokenIssuance": false
+      }
+    },
+    "appApi": {
+      "requestedAccessTokenVersion": 2,
+      "oauth2PermissionScopes": [
+        {
+          "id": "[variables('accessAsUserId')]",
+          "value": "access_as_user",
+          "type": "User",
+          "isEnabled": true,
+          "adminConsentDisplayName": "Use WorkWrapped as the signed-in user",
+          "adminConsentDescription": "Lets WorkWrapped build and show the signed-in person's own private work story, on their behalf.",
+          "userConsentDisplayName": "Use WorkWrapped as you",
+          "userConsentDescription": "Lets WorkWrapped build and show your own private work story, on your behalf."
+        }
+      ]
+    }
   },
   "imports": {
     "microsoftGraphV1": {
@@ -372,9 +397,9 @@
       "properties": {
         "uniqueName": "[variables('appUniqueName')]",
         "displayName": "[variables('appDisplayName')]",
-        "signInAudience": "AzureADMyOrg",
-        "isFallbackPublicClient": false,
-        "identifierUris": "[concat(createArray(variables('apiIdentifierUri')), if(empty(parameters('copilotSsoApplicationIdUri')), createArray(), createArray(parameters('copilotSsoApplicationIdUri'))))]",
+        "signInAudience": "[variables('appSignInAudience')]",
+        "isFallbackPublicClient": "[variables('appIsFallbackPublicClient')]",
+        "identifierUris": "[variables('appIdentifierUris')]",
         "info": {
           "privacyStatementUrl": "[format('{0}/privacy.html', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))]",
           "termsOfServiceUrl": "[format('{0}/terms.html', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))]"
@@ -382,29 +407,8 @@
         "spa": {
           "redirectUris": "[concat(map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('https://{0}/redirect.html', lambdaVariables('host')))), map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('brk-multihub://{0}', lambdaVariables('host')))))]"
         },
-        "web": {
-          "redirectUris": "[if(parameters('copilotAddOn'), createArray('https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'), createArray())]",
-          "implicitGrantSettings": {
-            "enableAccessTokenIssuance": false,
-            "enableIdTokenIssuance": false
-          }
-        },
-        "api": {
-          "requestedAccessTokenVersion": 2,
-          "oauth2PermissionScopes": [
-            {
-              "id": "[variables('accessAsUserId')]",
-              "value": "access_as_user",
-              "type": "User",
-              "isEnabled": true,
-              "adminConsentDisplayName": "Use WorkWrapped as the signed-in user",
-              "adminConsentDescription": "Lets WorkWrapped build and show the signed-in person's own private work story, on their behalf.",
-              "userConsentDisplayName": "Use WorkWrapped as you",
-              "userConsentDescription": "Lets WorkWrapped build and show your own private work story, on your behalf."
-            }
-          ],
-          "preAuthorizedApplications": "[if(parameters('copilotAddOn'), createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId')))), createArray())]"
-        },
+        "web": "[variables('appWeb')]",
+        "api": "[variables('appApi')]",
         "requiredResourceAccess": [
           {
             "resourceAppId": "[variables('graphAppId')]",
@@ -544,6 +548,166 @@
       },
       "dependsOn": [
         "domainCertificate",
+        "site"
+      ]
+    },
+    "appRegistrationStep2": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "workwrapped-app-registration-step2",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "uniqueName": {
+            "value": "[variables('appUniqueName')]"
+          },
+          "registration": {
+            "value": {
+              "displayName": "[variables('appDisplayName')]",
+              "signInAudience": "[variables('appSignInAudience')]",
+              "isFallbackPublicClient": "[variables('appIsFallbackPublicClient')]",
+              "identifierUris": "[variables('appIdentifierUris')]",
+              "info": {
+                "privacyStatementUrl": "[format('{0}/privacy.html', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))]",
+                "termsOfServiceUrl": "[format('{0}/terms.html', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))]"
+              },
+              "spa": {
+                "redirectUris": "[concat(map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('https://{0}/redirect.html', lambdaVariables('host')))), map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('brk-multihub://{0}', lambdaVariables('host')))))]"
+              },
+              "web": "[variables('appWeb')]",
+              "api": "[variables('appApi')]",
+              "requiredResourceAccess": [
+                {
+                  "resourceAppId": "[variables('graphAppId')]",
+                  "resourceAccess": [
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'openid')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'profile')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'offline_access')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'User.Read')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'MailboxSettings.Read')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Mail.ReadBasic')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Mail.Read')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Calendars.ReadBasic')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Calendars.Read')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Chat.Read')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'ChannelMessage.Read.All')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Files.Read.All')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Files.ReadWrite')))[0].id]",
+                      "type": "Scope"
+                    },
+                    {
+                      "id": "[filter(reference('graphSp').oauth2PermissionScopes, lambda('s', equals(lambdaVariables('s').value, 'Tasks.Read')))[0].id]",
+                      "type": "Scope"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "preAuthorizedApplications": "[if(parameters('copilotAddOn'), createObject('value', createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId'))))), createObject('value', createArray()))]"
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.46.1.21595",
+              "templateHash": "14238690374474123611"
+            }
+          },
+          "parameters": {
+            "uniqueName": {
+              "type": "string",
+              "metadata": {
+                "description": "The registration's uniqueName: the registration the first step created or updated."
+              }
+            },
+            "registration": {
+              "type": "object",
+              "metadata": {
+                "description": "Every property the first step declared, as it declared them (displayName, identifierUris, spa, web, api...)."
+              }
+            },
+            "preAuthorizedApplications": {
+              "type": "array",
+              "metadata": {
+                "description": "Clients pre-authorised for the registration's scopes: Copilot's token store with the add-on, otherwise none."
+              }
+            }
+          },
+          "imports": {
+            "microsoftGraphV1": {
+              "provider": "MicrosoftGraph",
+              "version": "1.0.0"
+            }
+          },
+          "resources": {
+            "app": {
+              "import": "microsoftGraphV1",
+              "type": "Microsoft.Graph/applications@v1.0",
+              "properties": {
+                "uniqueName": "[parameters('uniqueName')]",
+                "displayName": "[parameters('registration').displayName]",
+                "signInAudience": "[parameters('registration').signInAudience]",
+                "isFallbackPublicClient": "[parameters('registration').isFallbackPublicClient]",
+                "identifierUris": "[parameters('registration').identifierUris]",
+                "info": "[parameters('registration').info]",
+                "spa": "[parameters('registration').spa]",
+                "web": "[parameters('registration').web]",
+                "api": "[union(parameters('registration').api, createObject('preAuthorizedApplications', parameters('preAuthorizedApplications')))]",
+                "requiredResourceAccess": "[parameters('registration').requiredResourceAccess]"
+              }
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "app",
+        "app::managedIdentityCredential",
+        "appServicePrincipal",
+        "graphSp",
         "site"
       ]
     },

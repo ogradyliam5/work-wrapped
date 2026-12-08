@@ -15,10 +15,22 @@ const byType = (type: string) =>
     const t = String(r.type);
     return t === type || t.startsWith(`${type}@`);
   });
+/** Replaces each value that is exactly `[variables('x')]` with that variable's value, so checks read the values themselves. */
+function resolveVars<T>(value: T): T {
+  if (typeof value === "string") {
+    const m = /^\[variables\('([A-Za-z0-9_]+)'\)\]$/.exec(value);
+    const vars = template.variables as Json;
+    return m && m[1]! in vars ? resolveVars(vars[m[1]!]) : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => resolveVars(v)) as T;
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveVars(v)])) as T;
+  return value;
+}
+/** The one (non-existing) resource of a type, with its variables resolved. */
 const one = (type: string): [string, Json] => {
   const found = byType(type).filter(([, r]) => !r.existing);
   expect(found.map(([k]) => k), type).toHaveLength(1);
-  return found[0]!;
+  return [found[0]![0], resolveVars(found[0]![1])];
 };
 const text = JSON.stringify(template);
 
@@ -47,6 +59,17 @@ function settingsModule(): Json {
 }
 function settings(): Record<string, unknown> {
   return settingsModule().properties.parameters.appSettings.value as Record<string, unknown>;
+}
+
+/** Microsoft Graph applications a (nested) template declares. */
+function graphApplicationsIn(t: Json): Json[] {
+  return Object.values((t.resources ?? {}) as Record<string, Json> | Json[]).filter((r: Json) => String(r.type).startsWith("Microsoft.Graph/applications@") && !r.existing);
+}
+/** The module that declares the app registration a second time. */
+function registrationStep2(): [string, Json] {
+  const found = byType("Microsoft.Resources/deployments").filter(([, r]) => graphApplicationsIn(r.properties?.template ?? {}).length > 0);
+  expect(found.map(([k]) => k)).toHaveLength(1);
+  return found[0]!;
 }
 
 describe("infra/main.json", () => {
@@ -229,10 +252,32 @@ describe("infra/main.json", () => {
     it("creates the service principal and prepares Copilot single sign-on only with the add-on", () => {
       const [appKey, app] = one("Microsoft.Graph/applications");
       expect(one("Microsoft.Graph/servicePrincipals")[1].properties.appId).toBe(`[reference('${appKey}').appId]`);
-      expect(expand(app.properties.api.preAuthorizedApplications)).toContain(COPILOT_TOKEN_STORE);
-      expect(JSON.stringify(app.properties.api.preAuthorizedApplications)).toContain("parameters('copilotAddOn')");
+      const preAuthorized = registrationStep2()[1].properties.parameters.preAuthorizedApplications; // compiled as one if(...) expression
+      expect(expand(preAuthorized)).toContain(COPILOT_TOKEN_STORE);
+      expect(JSON.stringify(preAuthorized)).toContain("parameters('copilotAddOn')");
       expect(JSON.stringify(app.properties.web.redirectUris)).toContain("oAuthConsentRedirect");
       expect(JSON.stringify(app.properties.identifierUris)).toContain("copilotSsoApplicationIdUri");
+    });
+
+    it("pre-authorises Copilot's token store in a second step, once the scope exists: the first declaration has the scope only", () => {
+      // Microsoft Graph refuses to pre-authorise a client for a scope created in the same request (0.x made two calls).
+      const [appKey] = one("Microsoft.Graph/applications");
+      const first = resources[appKey]!; // as compiled, variables unresolved
+      expect(resolveVars(first.properties.api).oauth2PermissionScopes).toHaveLength(1);
+      expect(resolveVars(first.properties.api)).not.toHaveProperty("preAuthorizedApplications");
+
+      const [, step2] = registrationStep2();
+      expect(step2.dependsOn).toEqual(expect.arrayContaining([appKey]));
+      // The same registration (uniqueName), with every property the first step declared, exactly as declared there...
+      expect(step2.properties.parameters.uniqueName.value).toBe(first.properties.uniqueName);
+      const { uniqueName: _key, ...declared } = first.properties as Json; // eslint-disable-line @typescript-eslint/no-unused-vars
+      expect(step2.properties.parameters.registration.value).toEqual(declared);
+      // ...all of which the second declaration writes, plus the pre-authorisation.
+      const inner = graphApplicationsIn(step2.properties.template);
+      expect(inner).toHaveLength(1);
+      expect(inner[0]!.properties.uniqueName).toBe("[parameters('uniqueName')]");
+      expect(Object.keys(inner[0]!.properties).sort()).toEqual(Object.keys(first.properties).sort());
+      expect(JSON.stringify(inner[0]!.properties.api)).toContain("preAuthorizedApplications");
     });
   });
 

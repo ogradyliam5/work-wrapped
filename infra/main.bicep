@@ -310,74 +310,81 @@ resource graphSp 'Microsoft.Graph/servicePrincipals@v1.0' existing = {
   appId: graphAppId
 }
 
+// The registration's properties, declared once and written in two steps. Microsoft Graph refuses to
+// pre-authorise a client for a scope created in the same request (the 0.x script made two calls for this
+// reason), so the first step (app, below) creates or updates the registration with its access_as_user
+// scope only, and the second (appRegistrationStep2) declares the same registration again, with these same
+// properties, adding the pre-authorisation of Copilot's token store.
+var appSignInAudience = 'AzureADMyOrg'
+var appIsFallbackPublicClient = false
+var appIdentifierUris = concat([apiIdentifierUri], empty(copilotSsoApplicationIdUri) ? [] : [copilotSsoApplicationIdUri])
+var appInfo = {
+  privacyStatementUrl: '${appUrl}/privacy.html'
+  termsOfServiceUrl: '${appUrl}/terms.html'
+}
+// redirect.html runs MSAL's redirect bridge; brk-multihub://<host> is Nested App Authentication in Teams and Outlook.
+var appSpa = {
+  redirectUris: concat(map(webHosts, host => 'https://${host}/redirect.html'), map(webHosts, host => 'brk-multihub://${host}'))
+}
+// Copilot single sign-on sends its consent prompt back here.
+var appWeb = {
+  redirectUris: copilotAddOn ? ['https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'] : []
+  implicitGrantSettings: {
+    enableAccessTokenIssuance: false
+    enableIdTokenIssuance: false
+  }
+}
+var appApi = {
+  requestedAccessTokenVersion: 2
+  oauth2PermissionScopes: [
+    {
+      id: accessAsUserId
+      value: 'access_as_user'
+      type: 'User'
+      isEnabled: true
+      adminConsentDisplayName: 'Use WorkWrapped as the signed-in user'
+      adminConsentDescription: 'Lets WorkWrapped build and show the signed-in person\'s own private work story, on their behalf.'
+      userConsentDisplayName: 'Use WorkWrapped as you'
+      userConsentDescription: 'Lets WorkWrapped build and show your own private work story, on your behalf.'
+    }
+  ]
+}
+// Delegated Microsoft Graph permissions: packages/graph/src/scopes.ts, plus sign-in and offline_access
+// (a server build renews its token for as long as it runs). Listed here; nothing is consented here.
+var appRequiredResourceAccess = [
+  {
+    resourceAppId: graphAppId
+    resourceAccess: [
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'openid')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'profile')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'offline_access')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'User.Read')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'MailboxSettings.Read')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Mail.ReadBasic')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Mail.Read')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Calendars.ReadBasic')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Calendars.Read')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Chat.Read')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'ChannelMessage.Read.All')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Files.Read.All')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Files.ReadWrite')[0].id, type: 'Scope' }
+      { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Tasks.Read')[0].id, type: 'Scope' }
+    ]
+  }
+]
+
+// Step 1: the registration with its scope.
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: appUniqueName
   displayName: appDisplayName
-  signInAudience: 'AzureADMyOrg'
-  isFallbackPublicClient: false
-  identifierUris: concat([apiIdentifierUri], empty(copilotSsoApplicationIdUri) ? [] : [copilotSsoApplicationIdUri])
-  info: {
-    privacyStatementUrl: '${appUrl}/privacy.html'
-    termsOfServiceUrl: '${appUrl}/terms.html'
-  }
-  // redirect.html runs MSAL's redirect bridge; brk-multihub://<host> is Nested App Authentication in Teams and Outlook.
-  spa: {
-    redirectUris: concat(map(webHosts, host => 'https://${host}/redirect.html'), map(webHosts, host => 'brk-multihub://${host}'))
-  }
-  // Copilot single sign-on sends its consent prompt back here.
-  web: {
-    redirectUris: copilotAddOn ? ['https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'] : []
-    implicitGrantSettings: {
-      enableAccessTokenIssuance: false
-      enableIdTokenIssuance: false
-    }
-  }
-  api: {
-    requestedAccessTokenVersion: 2
-    oauth2PermissionScopes: [
-      {
-        id: accessAsUserId
-        value: 'access_as_user'
-        type: 'User'
-        isEnabled: true
-        adminConsentDisplayName: 'Use WorkWrapped as the signed-in user'
-        adminConsentDescription: 'Lets WorkWrapped build and show the signed-in person\'s own private work story, on their behalf.'
-        userConsentDisplayName: 'Use WorkWrapped as you'
-        userConsentDescription: 'Lets WorkWrapped build and show your own private work story, on your behalf.'
-      }
-    ]
-    preAuthorizedApplications: copilotAddOn
-      ? [
-          {
-            appId: copilotTokenStoreClientId
-            delegatedPermissionIds: [accessAsUserId]
-          }
-        ]
-      : []
-  }
-  // Delegated Microsoft Graph permissions: packages/graph/src/scopes.ts, plus sign-in and offline_access
-  // (a server build renews its token for as long as it runs). Listed here; nothing is consented here.
-  requiredResourceAccess: [
-    {
-      resourceAppId: graphAppId
-      resourceAccess: [
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'openid')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'profile')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'offline_access')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'User.Read')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'MailboxSettings.Read')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Mail.ReadBasic')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Mail.Read')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Calendars.ReadBasic')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Calendars.Read')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Chat.Read')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'ChannelMessage.Read.All')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Files.Read.All')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Files.ReadWrite')[0].id, type: 'Scope' }
-        { id: filter(graphSp.oauth2PermissionScopes, s => s.value == 'Tasks.Read')[0].id, type: 'Scope' }
-      ]
-    }
-  ]
+  signInAudience: appSignInAudience
+  isFallbackPublicClient: appIsFallbackPublicClient
+  identifierUris: appIdentifierUris
+  info: appInfo
+  spa: appSpa
+  web: appWeb
+  api: appApi
+  requiredResourceAccess: appRequiredResourceAccess
 
   // The managed identity signs the server in for on-behalf-of: no client secret anywhere.
   resource managedIdentityCredential 'federatedIdentityCredentials@v1.0' = {
@@ -393,6 +400,39 @@ resource app 'Microsoft.Graph/applications@v1.0' = {
 
 resource appServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
   appId: app.appId
+}
+
+// Step 2: the same registration, now that its scope exists, with Copilot's token store pre-authorised for it.
+// After the other Graph writes, so nothing else writes the registration at the same time.
+module appRegistrationStep2 'modules/app-registration-step2.bicep' = {
+  name: 'workwrapped-app-registration-step2'
+  params: {
+    uniqueName: appUniqueName
+    registration: {
+      displayName: appDisplayName
+      signInAudience: appSignInAudience
+      isFallbackPublicClient: appIsFallbackPublicClient
+      identifierUris: appIdentifierUris
+      info: appInfo
+      spa: appSpa
+      web: appWeb
+      api: appApi
+      requiredResourceAccess: appRequiredResourceAccess
+    }
+    preAuthorizedApplications: copilotAddOn
+      ? [
+          {
+            appId: copilotTokenStoreClientId
+            delegatedPermissionIds: [accessAsUserId]
+          }
+        ]
+      : []
+  }
+  dependsOn: [
+    app
+    app::managedIdentityCredential
+    appServicePrincipal
+  ]
 }
 
 // ------------------------------------------------------------------------------- App settings
