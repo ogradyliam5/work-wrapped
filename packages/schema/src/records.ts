@@ -26,7 +26,7 @@ export const SourceType = z.enum([
 ]);
 export type SourceType = z.infer<typeof SourceType>;
 
-export const PersonKind = z.enum(["person", "bot", "group", "service", "unknown"]);
+export const PersonKind = z.enum(["person", "bot", "group", "service", "organisation", "unknown"]);
 export type PersonKind = z.infer<typeof PersonKind>;
 
 export const Person = z.object({

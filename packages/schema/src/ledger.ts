@@ -57,8 +57,10 @@ export const ReportingPeriod = z.object({
   /** Inclusive end date in the user's time zone. */
   end: IsoDate,
   timeZone: z.string(),
-  /** Display label, e.g. "2026" or "Jan 2026 – Dec 2026". */
+  /** Display label, e.g. "2026", "Promotion period" or "March – August 2026". */
   label: z.string(),
+  /** The person's own name for a custom period ("Promotion period"), when they gave one. */
+  name: z.string().max(60).optional(),
 });
 export type ReportingPeriod = z.infer<typeof ReportingPeriod>;
 
@@ -71,6 +73,12 @@ export const User = z.object({
   locale: z.string().default("en-GB"),
   /** Domains considered internal for "external collaborator" labelling. */
   homeDomains: z.array(z.string()).default([]),
+  /**
+   * All of the user's own addresses (mail, UPN, otherMails, SMTP proxy addresses), lower-cased and
+   * de-duplicated. A participant using any of them is you, never a collaborator. Optional in the type so
+   * datasets stored before it existed still load.
+   */
+  aliases: z.array(z.string()).default([]).optional(),
 });
 export type User = z.infer<typeof User>;
 

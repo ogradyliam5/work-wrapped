@@ -5,3 +5,4 @@ export * from "./slides";
 export * from "./patch";
 export * from "./report";
 export * from "./util";
+export * from "./participants";

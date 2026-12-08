@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import oldReport from "./fixtures/report-0.1.json";
 import {
   FILE_FAMILIES,
   FileFamily,
@@ -7,6 +8,7 @@ import {
   localParts,
   monthsBetween,
   stableId,
+  WrappedReport,
   WrappedSlide,
   zonedEndExclusive,
   zonedStartOfDay,
@@ -104,5 +106,13 @@ describe("file families", () => {
         seen.set(ext, f);
       }
     }
+  });
+});
+
+describe("compatibility", () => {
+  it("parses a report saved before 1.0 and defaults the new fields", () => {
+    const r = WrappedReport.parse(oldReport);
+    expect(r.period.name).toBeUndefined();
+    expect(r.user.aliases ?? []).toEqual([]);
   });
 });
