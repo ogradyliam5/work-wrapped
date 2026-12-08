@@ -1,5 +1,6 @@
 import type { Evidence, EventCandidate, Project, UserPreferences, WrappedReport, WrappedSlide } from "@workwrapped/schema";
 import { monthLabel } from "@workwrapped/schema";
+import { isBenignCoverageNote } from "@workwrapped/story";
 
 /**
  * Read-model projections of a report for tool results. Model-visible projections carry
@@ -36,9 +37,24 @@ function projectName(report: WrappedReport, projectId?: string): string | undefi
 type MomentLike = { eventId: string };
 const keepMoments = <T extends MomentLike>(items: T[], hidden: Set<string>) => items.filter((m) => !hidden.has(m.eventId));
 
-/** Slides the user should see: applies display preferences and hides reviewed-out events. */
+/**
+ * Collaborator ids the person excluded (by id, e-mail or display name, case-insensitive).
+ * Excluded people disappear from every people scene; future builds skip them entirely.
+ */
+export function excludedCollaboratorIds(report: WrappedReport, prefs?: Pick<UserPreferences, "excludedPeople">): Set<string> {
+  const wanted = new Set((prefs?.excludedPeople ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (!wanted.size) return new Set();
+  return new Set(
+    report.collaborators
+      .filter((c) => wanted.has(c.id.toLowerCase()) || (c.email && wanted.has(c.email.toLowerCase())) || wanted.has(c.displayName.toLowerCase()))
+      .map((c) => c.id),
+  );
+}
+
+/** Slides the user should see: applies display preferences and hides reviewed-out events and excluded people. */
 export function visibleSlides(report: WrappedReport, prefs?: UserPreferences): WrappedSlide[] {
   const hidden = hiddenEventIds(report);
+  const excluded = excludedCollaboratorIds(report, prefs);
   const out: WrappedSlide[] = [];
   for (const slide of [...report.slides].sort((a, b) => a.order - b.order)) {
     if (slide.scene === "work-style" && prefs?.showArchetype === false) continue;
@@ -71,7 +87,32 @@ export function visibleSlides(report: WrappedReport, prefs?: UserPreferences): W
         break;
       case "milestones-timeline":
         s.data.entries = s.data.entries.filter((e) => !e.refId || !hidden.has(e.refId));
+        // Stories saved before the timeline carried its period draw it from the report's.
+        s.data.start ??= report.period.start;
+        s.data.end ??= report.period.end;
         break;
+      case "circle": {
+        if (!excluded.size) break;
+        const removed = s.data.nodes.filter((n) => excluded.has(n.id)).length;
+        s.data.nodes = s.data.nodes.filter((n) => !excluded.has(n.id));
+        s.data.edges = s.data.edges.filter((e) => !excluded.has(e.source) && !excluded.has(e.target));
+        s.data.collaboratorCount = Math.max(0, s.data.collaboratorCount - removed);
+        if (!s.data.nodes.length) continue;
+        break;
+      }
+      case "connections":
+        if (!excluded.size) break;
+        s.data.people = s.data.people.filter((p) => !excluded.has(p.id));
+        if (!s.data.people.length) continue;
+        break;
+      case "new-connections": {
+        if (!excluded.size) break;
+        const removed = s.data.people.filter((p) => excluded.has(p.id)).length;
+        s.data.people = s.data.people.filter((p) => !excluded.has(p.id));
+        s.data.count = Math.max(0, s.data.count - removed);
+        if (!s.data.people.length) continue;
+        break;
+      }
       default:
         break;
     }
@@ -191,7 +232,7 @@ export function reportSummary(report: WrappedReport, prefs?: UserPreferences) {
       value: m.value,
       unit: m.unit,
       valueLabel: m.valueLabel,
-      completeness: m.completeness,
+      completeness: plainCompleteness(report, m),
     })),
     topProjects: visibleProjects(report)
       .slice(0, 5)
@@ -200,6 +241,22 @@ export function reportSummary(report: WrappedReport, prefs?: UserPreferences) {
     coverage: coverageBrief(report),
     slideCount: visibleSlides(report, prefs).length,
   };
+}
+
+/**
+ * Completeness as the model should say it: "partial" (some data couldn't be read: say "at least",
+ * once), "from-search" (files found through search, which can miss a few: quote the number as is),
+ * "estimate" or "complete". Mirrors the story's wording so chat and story agree.
+ */
+export function plainCompleteness(report: WrappedReport, m: WrappedReport["metrics"][number]): "complete" | "partial" | "from-search" | "estimate" {
+  if (m.completeness === "estimate") return "estimate";
+  // Same rule as the story: only a source that really stopped early or failed counts as a gap.
+  const gap = m.sources.some((s) => {
+    const c = report.coverage.find((x) => x.source === s);
+    return !!c && c.status === "partial" && ((c.notes ?? []).length === 0 || !(c.notes ?? []).every(isBenignCoverageNote));
+  });
+  if (m.completeness === "partial" || gap) return "partial";
+  return m.completeness === "lower-bound" ? "from-search" : "complete";
 }
 
 export function coverageBrief(report: WrappedReport) {
@@ -359,7 +416,7 @@ export function coverageSummary(report: WrappedReport) {
       notes: c.notes,
     })),
     funnel: report.funnel,
-    metricCompleteness: report.metrics.map((m) => ({ label: m.label, completeness: m.completeness })),
+    metricCompleteness: report.metrics.map((m) => ({ label: m.label, completeness: plainCompleteness(report, m) })),
   };
 }
 

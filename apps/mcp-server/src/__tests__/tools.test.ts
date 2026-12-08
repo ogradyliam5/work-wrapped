@@ -7,6 +7,7 @@ import { MemoryLedgerStore, OutdatedReportError } from "../store";
 import { ConsentRequiredError, qualifyScopes } from "../auth/obo";
 import { JobManager, type JobState } from "../generation/jobs";
 import { MemoryJobStore } from "../generation/job-store";
+import { loadDemoReport } from "../demo";
 import type { JobRunner } from "../generation/runner";
 import { ALICE, BOB, harness, sc, seed, textOf, type Harness } from "./helpers";
 
@@ -518,5 +519,79 @@ describe("builds across instances (Organisation tier)", () => {
     expect(sc(r)).toMatchObject({ found: true, job: { stage: "failed", error: { code: "interrupted" } } });
     expect(textOf(r)).toMatch(/That build was interrupted\. Start again\./);
     expect(sc(await b.call("start_generation", {}))).toMatchObject({ started: true });
+  });
+});
+
+// ------------------------------------------------------------------ review and editing (ported from the agent)
+
+describe("review and editing tools", () => {
+  /** A full synthetic story for Alice, as a server build would save it. */
+  async function withDemo() {
+    const h = harness();
+    const { report } = await loadDemoReport({ year: 2026 });
+    await h.store.forUser(ALICE).saveReport(report);
+    return { h, report };
+  }
+
+  it("renames, merges and hides projects without changing any metric", async () => {
+    const { h, report: before } = await withDemo();
+    const [a, b] = before.projects.filter((p) => p.status !== "hidden" && p.status !== "merged");
+    expect(a && b).toBeTruthy();
+    const renamed = await h.call("edit_projects", { action: "rename", projectId: a!.id, name: "Project Lighthouse" });
+    expect(meta(renamed)?.slides.length).toBeGreaterThan(0);
+    let after = (await h.store.forUser(ALICE).loadReport())!;
+    expect(after.projects.find((p) => p.id === a!.id)?.name).toBe("Project Lighthouse");
+    expect(after.version).toBe(before.version + 1);
+    await h.call("edit_projects", { action: "merge", projectId: a!.id, mergeProjectIds: [b!.id] });
+    after = (await h.store.forUser(ALICE).loadReport())!;
+    expect(after.projects.find((p) => p.id === b!.id)?.status).toBe("merged");
+    await h.call("edit_projects", { action: "hide", projectId: a!.id });
+    after = (await h.store.forUser(ALICE).loadReport())!;
+    expect(after.projects.find((p) => p.id === a!.id)?.status).toBe("hidden");
+    await h.call("edit_projects", { action: "unhide", projectId: a!.id });
+    after = (await h.store.forUser(ALICE).loadReport())!;
+    expect(after.projects.find((p) => p.id === a!.id)?.status).not.toBe("hidden");
+    expect(after.metrics).toEqual(before.metrics);
+    expect((await h.call("edit_projects", { action: "rename", projectId: "nope", name: "X y" })).isError).toBe(true);
+    expect((await h.call("edit_projects", { action: "merge", projectId: a!.id, mergeProjectIds: ["nope"] })).isError).toBe(true);
+  });
+
+  it("excludes a person from every people scene and remembers it", async () => {
+    const { h, report } = await withDemo();
+    const circle = report.slides.find((s) => s.scene === "circle");
+    const id = circle?.scene === "circle" ? circle.data.nodes[0]!.id : report.collaborators[0]!.id;
+    const person = report.collaborators.find((c) => c.id === id)!;
+    const r = await h.call("exclude_person", { person: person.displayName });
+    expect(textOf(r)).toContain(person.displayName);
+    for (const s of meta(r)!.slides.filter((x) => ["circle", "connections", "new-connections"].includes(x.scene))) {
+      expect(JSON.stringify(s.data)).not.toContain(`"${person.id}"`);
+    }
+    expect((await h.store.forUser(ALICE).loadPreferences())?.excludedPeople).toContain(person.id);
+    const open = await h.call("open_wrapped", {});
+    for (const s of meta(open)!.slides.filter((x) => ["circle", "connections", "new-connections"].includes(x.scene))) {
+      expect(JSON.stringify(s.data)).not.toContain(`"${person.id}"`);
+    }
+    await h.call("exclude_person", { person: person.id, exclude: false });
+    expect((await h.store.forUser(ALICE).loadPreferences())?.excludedPeople).not.toContain(person.id);
+    expect((await h.call("exclude_person", { person: "Nobody Atall" })).isError).toBe(true);
+  });
+
+  it("applies Copilot's wording through validatePatch, but never numbers or invented achievements", async () => {
+    const { h, report: before } = await withDemo();
+    const ok = await h.call("apply_story_patch", { operations: [{ op: "set-narrative", section: "year-summary", text: "A year of steady delivery." }] });
+    expect(sc(ok)).toMatchObject({ accepted: true, operations: 1 });
+    const after = (await h.store.forUser(ALICE).loadReport())!;
+    expect(after.narrative.yearSummary).toMatchObject({ text: "A year of steady delivery.", provider: "copilot-orchestrator", provenance: "included-ai" });
+    expect(after.metrics).toEqual(before.metrics);
+    expect(after.version).toBeGreaterThan(before.version);
+
+    const invent = await h.call("apply_story_patch", { operations: [{ op: "add-event", event: {}, rationale: "x" }] });
+    expect(invent.isError).toBe(true);
+    const eventId = after.events[0]!.id;
+    const redate = await h.call("apply_story_patch", { operations: [{ op: "update-event", eventId, changes: { date: "2026-01-01T00:00:00Z" } }] });
+    expect(redate.isError).toBe(true);
+    const unknown = await h.call("apply_story_patch", { operations: [{ op: "reject-event", eventId: "evt_missing", reason: "no" }] });
+    expect(unknown.isError).toBe(true);
+    expect((await h.store.forUser(ALICE).loadReport())!.version).toBe(after.version);
   });
 });

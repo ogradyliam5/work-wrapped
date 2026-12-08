@@ -33,6 +33,7 @@ export const ProviderId = z.enum([
   "copilot-retrieval-api", // Version A: Microsoft 365 Copilot Retrieval API
   "cowork", // Version B1
   "copilot-harness", // Version B2
+  "copilot-orchestrator", // Microsoft 365 Copilot rewording a story through the Copilot add-on (apply_story_patch)
   "user",
 ]);
 export type ProviderId = z.infer<typeof ProviderId>;
@@ -47,6 +48,7 @@ export const PROVIDER_PROVENANCE: Record<ProviderId, Provenance> = {
   "copilot-retrieval-api": "included-ai",
   cowork: "premium-ai",
   "copilot-harness": "premium-ai",
+  "copilot-orchestrator": "included-ai",
   user: "user",
 };
 

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { ContentAccess, SCENE_ORDER, SourceType, type UserPreferences, type WrappedReport, type WrappedSlide } from "@workwrapped/schema";
+import { ContentAccess, SCENE_ORDER, SourceType, stableId, type UserPreferences, type WrappedReport, type WrappedSlide } from "@workwrapped/schema";
+import { hideProject, mergeProjects, renameProject, unhideProject } from "@workwrapped/analytics";
+import { applyPatch, validatePatch } from "@workwrapped/providers";
+import { planSlides } from "@workwrapped/story";
 import { resolvePeriodChoice, type GenerationSettings, type PeriodRequest } from "@workwrapped/pipeline";
 import type { ServerConfig } from "./config";
 import { loadDemoReport, type DemoOptions, type DemoSource } from "./demo";
@@ -152,6 +155,8 @@ const OUT = {
   preferences: z.looseObject({ preferences: z.looseObject({ contentAccess: z.string(), sources: z.record(z.string(), z.boolean()) }), changed: z.array(z.string()), appliesOnNextGeneration: z.boolean() }),
   review: z.looseObject({ reportId: z.string().optional(), version: z.number().optional(), eventId: z.string().optional(), reviewState: z.string().optional(), ...noReportOut }),
   export: z.looseObject({ reportId: z.string().optional(), url: z.string().optional(), expiresAt: z.string().optional(), slideIds: z.array(z.string()).nullable().optional(), ...noReportOut }),
+  edit: z.looseObject({ reportId: z.string().optional(), version: z.number().optional(), changed: z.boolean().optional(), message: z.string().optional(), ...noReportOut }),
+  patch: z.looseObject({ accepted: z.boolean().optional(), reportId: z.string().optional(), version: z.number().optional(), operations: z.number().optional(), warnings: z.array(z.string()).optional(), ...noReportOut }),
   delete: z.looseObject({ deleted: z.boolean(), reports: z.number().optional(), preferences: z.boolean().optional(), jobsForgotten: z.number().optional() }),
   generate: z.looseObject({ generated: z.boolean().optional(), started: z.boolean().optional(), alreadyRunning: z.boolean().optional(), job: jobOut.optional(), reportId: z.string().optional(), generateUrl: z.string().optional(), reason: z.string().optional(), ...consentOut }),
   startGeneration: z.looseObject({ started: z.boolean(), alreadyRunning: z.boolean().optional(), job: jobOut.optional(), generateUrl: z.string().optional(), ...consentOut }),
@@ -756,7 +761,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     name: "delete_my_data",
     title: "Delete my WorkWrapped data",
     description:
-      "Permanently delete the user's stored WorkWrapped data: one report (pass reportId) or everything including preferences (omit reportId). Use only when the user explicitly asks to delete their WorkWrapped data, and set confirm to true only after the user has confirmed. This cannot be undone. It never touches the user's emails, chats, meetings or files.",
+      "Delete the user's stored WorkWrapped data: one report (pass reportId) or everything (omit reportId): every report, their preferences and exports (the whole /WorkWrapped folder in their OneDrive, which keeps it in their recycle bin for a while) and any build in progress. Use only when the user explicitly asks to delete their WorkWrapped data, and set confirm to true only after the user has confirmed. It never touches the user's emails, chats, meetings or files.",
     inputSchema: z.object({
       reportId: z.string().min(1).max(200).optional().describe("Delete only this report. Omit to delete everything."),
       confirm: z.boolean().describe("Must be true, after the user explicitly confirmed the deletion."),
@@ -783,7 +788,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       const jobsForgotten = await jobs.forget(identityKey(ctx.identity));
       const result = await ledger.deleteAll();
       return textResult(
-        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}${jobsForgotten ? ", and stopped any build in progress" : ""}. Your Microsoft 365 content was not touched.`,
+        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}${jobsForgotten ? ", and stopped any build in progress" : ""}.${store.kind === "onedrive" ? " The whole /WorkWrapped folder is in your OneDrive recycle bin for a while." : ""} Your Microsoft 365 content was not touched.`,
         { deleted: true, ...result, jobsForgotten },
       );
     },
@@ -846,7 +851,162 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     },
   });
 
-  // 13-15 ----------------------------------------------------------- server builds (Copilot add-on)
+  // 13 --------------------------------------------------------------- projects
+  /** Persist a changed report (version bumped) and return the refreshed player payload. */
+  async function saveAndRespond(ledger: UserLedger, ctx: ToolContext, previousVersion: number, next: WrappedReport, message: string, extra: Record<string, unknown> = {}): Promise<CallToolResult> {
+    const stamped: WrappedReport = { ...next, version: Math.max(next.version, previousVersion + 1), updatedAt: now().toISOString() };
+    await ledger.saveReport(stamped);
+    const prefs = await prefsOf(ledger, ctx);
+    return textResult(message, { reportId: stamped.reportId, version: stamped.version, changed: true, message, ...extra }, { [PLAYER_META_KEY]: playerPayload(stamped, prefs) });
+  }
+
+  def({
+    name: "edit_projects",
+    title: "Rename, merge or hide WorkWrapped projects",
+    description:
+      "Change how projects appear in the user's WorkWrapped: rename one, merge several into one, hide one, or show a hidden one again. Shares are recalculated from the same activity; no number is invented. Use when the user says a project is wrongly named, split in two or irrelevant. Identify projects by projectId (from get_project_details or get_wrapped_report).",
+    inputSchema: z.object({
+      reportId: reportIdArg,
+      action: z.enum(["rename", "merge", "hide", "unhide"]),
+      projectId: z.string().min(1).max(200).describe("Project to rename, hide or unhide, or the project to merge into."),
+      name: z.string().min(2).max(80).optional().describe("New name (rename)."),
+      mergeProjectIds: z.array(z.string().min(1).max(200)).min(1).max(10).optional().describe("Projects to merge into projectId (merge)."),
+    }),
+    outputSchema: OUT.edit,
+    annotations: WRITE,
+    handler: async ({ reportId, action, projectId, name, mergeProjectIds }, ctx) => {
+      const ledger = ledgerOf(ctx);
+      const loaded = await loadReport(ledger, reportId);
+      if ("result" in loaded) return loaded.result;
+      const { report } = loaded;
+      const target = report.projects.find((p) => p.id === projectId);
+      if (!target) return errorResult("That project isn't in your WorkWrapped.", { projectId });
+      const opts = { now: now().toISOString(), planSlides: (r: Omit<WrappedReport, "slides">) => planSlides(r) };
+      let next: WrappedReport;
+      let message: string;
+      try {
+        switch (action) {
+          case "rename":
+            if (!name) return errorResult("Give the new name.", { projectId });
+            next = renameProject(report, projectId, name, opts);
+            message = `Renamed "${target.name}" to "${name}".`;
+            break;
+          case "merge": {
+            const sources = (mergeProjectIds ?? []).filter((id) => id !== projectId);
+            if (!sources.length) return errorResult("Name at least one other project to merge in.", { projectId });
+            const unknown = sources.filter((id) => !report.projects.some((p) => p.id === id));
+            if (unknown.length) return errorResult(`Unknown project id(s): ${unknown.join(", ")}.`, { projectId });
+            next = mergeProjects(report, sources, projectId, opts);
+            message = `Merged ${sources.length} project${sources.length === 1 ? "" : "s"} into "${target.name}".`;
+            break;
+          }
+          case "hide":
+            next = hideProject(report, projectId, opts);
+            message = `Hid "${target.name}" from your WorkWrapped.`;
+            break;
+          case "unhide":
+            next = unhideProject(report, projectId, opts);
+            message = `"${target.name}" is back in your WorkWrapped.`;
+            break;
+        }
+      } catch (err) {
+        return errorResult(`That change couldn't be made: ${(err as Error).message}`, { projectId });
+      }
+      return saveAndRespond(ledger, ctx, report.version, next, message, { action, projectId });
+    },
+  });
+
+  // 14 --------------------------------------------------------------- people
+  def({
+    name: "exclude_person",
+    title: "Hide a person from WorkWrapped",
+    description:
+      "Hide a person from the user's WorkWrapped (collaboration circle, top and new connections), or show them again. Future builds skip them entirely. Identify them by the id or name shown in the story. Use when the user doesn't want someone to appear.",
+    inputSchema: z.object({
+      reportId: reportIdArg,
+      person: z.string().min(1).max(200).describe("Collaborator id or display name."),
+      exclude: z.boolean().default(true).describe("false to show the person again."),
+    }),
+    outputSchema: OUT.edit,
+    annotations: WRITE,
+    handler: async ({ reportId, person, exclude }, ctx) => {
+      const ledger = ledgerOf(ctx);
+      const loaded = await loadReport(ledger, reportId);
+      if ("result" in loaded) return loaded.result;
+      const { report } = loaded;
+      const needle = person.trim().toLowerCase();
+      const match = report.collaborators.find((c) => c.id.toLowerCase() === needle || c.displayName.toLowerCase() === needle || c.email?.toLowerCase() === needle);
+      if (!match) return errorResult("I couldn't find that person among your collaborators.", { person });
+      const prefs = await prefsOf(ledger, ctx);
+      const keys = [match.id, match.displayName, ...(match.email ? [match.email] : [])];
+      const next = mergePreferences(prefs, exclude ? { excludePeople: keys } : { includePeople: keys });
+      await ledger.savePreferences(next);
+      const message = exclude ? `${match.displayName} is hidden from your WorkWrapped and will be skipped next time.` : `${match.displayName} can appear in your WorkWrapped again.`;
+      return textResult(message, { reportId: report.reportId, version: report.version, changed: true, message }, { [PLAYER_META_KEY]: playerPayload(report, next) });
+    },
+  });
+
+  // 15 --------------------------------------------------------------- validated wording patch
+  def({
+    name: "apply_story_patch",
+    title: "Apply a WorkWrapped wording change",
+    description:
+      "Apply wording you (Copilot) wrote for the user's WorkWrapped, only after the user asks for it: set narration (intro, year summary, a project story, looking ahead), rename a project, update an event's wording, or reject an event, citing evidence ids from the report. The patch is validated against the report: numbers can never change and nothing can be added. A rejected patch changes nothing and returns the reasons.",
+    inputSchema: z.object({
+      reportId: reportIdArg,
+      operations: z
+        .array(z.record(z.string(), z.unknown()))
+        .min(1)
+        .max(20)
+        .describe("Operations: set-narrative {section,text,refId?}, rename-project {projectId,name,rationale}, update-event {eventId,changes,rationale}, reject-event {eventId,reason}."),
+    }),
+    outputSchema: OUT.patch,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    handler: async ({ reportId, operations }, ctx) => {
+      const ledger = ledgerOf(ctx);
+      const loaded = await loadReport(ledger, reportId);
+      if ("result" in loaded) return loaded.result;
+      const { report } = loaded;
+      const allowed = ["set-narrative", "rename-project", "update-event", "reject-event"];
+      if (operations.some((o) => !allowed.includes(String(o.op)))) {
+        return errorResult("Only set-narrative, rename-project, update-event and reject-event are allowed. Adding highlights or changing numbers isn't.", { accepted: false });
+      }
+      const stamp = now().toISOString();
+      const patch = {
+        schemaVersion: "1.0.0",
+        patchId: stableId("patch", report.reportId, String(report.version), stamp),
+        reportId: report.reportId,
+        basedOnVersion: report.version,
+        provider: "copilot-orchestrator",
+        createdAt: stamp,
+        operations: operations.map((o) => (o.op === "update-event" || o.op === "rename-project" ? { rationale: "Requested by the user in Copilot", ...o } : o)),
+      };
+      const validation = validatePatch(report, patch);
+      if (!validation.ok) return errorResult(`The change was rejected, so nothing changed: ${validation.errors.slice(0, 6).join("; ")}`, { accepted: false, errors: validation.errors });
+      // Event updates may only touch wording, never dates, scores or quantities.
+      const wordingOnly = new Set(["title", "description", "personalContribution", "documentedOutcome", "businessImpact"]);
+      for (const op of validation.patch.operations) {
+        if (op.op === "update-event" && Object.keys(op.changes).some((k) => !wordingOnly.has(k))) {
+          return errorResult("Event updates may change wording only (title, description, contribution, outcome, impact).", { accepted: false });
+        }
+      }
+      let next = applyPatch(report, validation.patch, { now });
+      const plan = await planner();
+      const slides = plan ? await plan(next) : undefined;
+      if (slides) next = { ...next, slides };
+      const stamped: WrappedReport = { ...next, updatedAt: now().toISOString() };
+      await ledger.saveReport(stamped);
+      const prefs = await prefsOf(ledger, ctx);
+      const n = validation.patch.operations.length;
+      return textResult(
+        `Applied ${n} wording change${n === 1 ? "" : "s"}. Your WorkWrapped is now version ${stamped.version}.`,
+        { accepted: true, reportId: stamped.reportId, version: stamped.version, operations: n, warnings: validation.warnings },
+        { [PLAYER_META_KEY]: playerPayload(stamped, prefs) },
+      );
+    },
+  });
+
+  // 16-18 ----------------------------------------------------------- server builds (Copilot add-on)
   if (!config.serverBuilds) return tools;
 
   def({

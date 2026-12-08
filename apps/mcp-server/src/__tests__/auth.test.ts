@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK, type JWTVerifyGetKey } from "jose";
 import { credentialLogLine, loadConfig, type ServerConfig } from "../config";
-import { createEntraTokenVerifier } from "../auth/entra";
+import { createEntraTokenVerifier, describeRejectedToken } from "../auth/entra";
 import { clearOboCache, ConsentRequiredError, createJobTokenProvider, createOboTokenProvider, qualifyScopes, SignInExpiredError } from "../auth/obo";
 import { clientAuthFields, credentialStatus, CredentialUnavailableError, managedIdentityAssertion } from "../auth/credential";
 import { createIdentityResolver } from "../identity";
@@ -69,6 +69,34 @@ describe("config", () => {
 
 describe("Entra token verifier", () => {
   const verifier = () => createEntraTokenVerifier(entraConfig().entra!, { jwks });
+
+  it("logs only routing claims for a rejected token: never the token, user id or name", async () => {
+    const t = await token({}, { aud: "api://someone-else" });
+    const line = describeRejectedToken(t);
+    expect(line).toContain("aud=api://someone-else");
+    expect(line).toContain("azp=copilot-app");
+    expect(line).toContain(`tid=${TENANT}`);
+    expect(line).toContain("scp=access_as_user");
+    expect(line).toContain("iss=https://login.microsoftonline.com/");
+    expect(line).not.toContain(OID);
+    expect(line).not.toContain("Alice");
+    expect(line).not.toContain(t.split(".")[2]!);
+    expect(describeRejectedToken("garbage")).toBe("not a JWT");
+  });
+
+  it("writes the routing claims of a rejected token to the server log", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const t = await token({ scp: "User.Read" });
+      await expect(verifier().verifyAccessToken(t)).rejects.toThrow();
+      const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+      expect(logged).toMatch(/\[auth\] rejected .*scp=User\.Read/);
+      expect(logged).not.toContain(OID);
+      expect(logged).not.toContain(t);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   it("accepts a valid delegated token and resolves the user from oid", async () => {
     const info = await verifier().verifyAccessToken(await token());

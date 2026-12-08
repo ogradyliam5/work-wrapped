@@ -39,8 +39,10 @@ export interface UserLedger {
   deleteReport(reportId?: string): Promise<number>;
   loadPreferences(): Promise<UserPreferences | undefined>;
   savePreferences(preferences: UserPreferences): Promise<void>;
-  /** Remove every report and preference for the user. */
+  /** Remove every report and preference for the user (on OneDrive: the whole /WorkWrapped folder, to the recycle bin). */
   deleteAll(): Promise<{ reports: number; preferences: boolean }>;
+  /** Save a file the person chose to export to /WorkWrapped/exports (OneDrive only). */
+  saveExport?(fileName: string, html: string): Promise<{ name: string; webUrl?: string }>;
 }
 
 export interface LedgerStore {

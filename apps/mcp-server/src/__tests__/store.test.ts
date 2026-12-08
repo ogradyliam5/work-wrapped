@@ -107,3 +107,34 @@ describe("LedgerStore implementations", () => {
   });
 });
 
+
+describe("OneDrive ledger (the person's own /WorkWrapped folder)", () => {
+  it("deleting everything removes the whole /WorkWrapped folder, exports included, to the recycle bin", async () => {
+    const { fakeGraph, json, graphError } = await import("@workwrapped/graph/testing/fake-graph");
+    const { OneDriveLedgerAdapter } = await import("../onedrive-store");
+    const { loadConfig } = await import("../config");
+    let folder = true;
+    const g = fakeGraph([
+      ["/me/drive/root:/WorkWrapped/index.json", () => (folder ? json({ id: "i", "@microsoft.graph.downloadUrl": "https://contoso-my.sharepoint.com/dl/index" }) : graphError(404, "itemNotFound"))],
+      [/^\/dl\/index/, () => ({ status: 200, body: JSON.stringify({ schemaVersion: "1", reports: [{ reportId: "rpt_1", savedAt: "2026-12-01T00:00:00Z" }] }) })],
+      ["/me/drive/root:/WorkWrapped/preferences.json", () => graphError(404, "itemNotFound")],
+      [/^DELETE \/me\/drive\/root:\/WorkWrapped$/, () => (folder ? ((folder = false), { status: 204 }) : graphError(404, "itemNotFound"))],
+    ]);
+    const config = loadConfig({ WW_AUTH: "entra", WW_ENTRA_TENANT_ID: "t", WW_ENTRA_CLIENT_ID: "c", WW_LINK_SECRET: "x".repeat(40) });
+    const adapter = new OneDriveLedgerAdapter(config.entra!, () => ({ getToken: async () => "token" }), g.fetch);
+    const ledger = adapter.forUser({ userId: "u", tenantId: "t", source: "entra" });
+    expect(await ledger.deleteAll()).toEqual({ reports: 1, preferences: false });
+    expect(g.calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/me/drive/root:/WorkWrapped"]);
+    expect(folder).toBe(false);
+  });
+
+  it("saves an export to /WorkWrapped/exports in the person's OneDrive", async () => {
+    const { fakeGraph, json } = await import("@workwrapped/graph/testing/fake-graph");
+    const { OneDriveLedgerAdapter } = await import("../onedrive-store");
+    const { loadConfig } = await import("../config");
+    const g = fakeGraph([[/^PUT \/me\/drive\/root:\/WorkWrapped\/exports\//, (r) => json({ id: "x", name: /exports\/([^/:]+):\/content/.exec(r.path)![1], webUrl: "https://contoso-my.sharepoint.com/x" }, 201)]]);
+    const config = loadConfig({ WW_AUTH: "entra", WW_ENTRA_TENANT_ID: "t", WW_ENTRA_CLIENT_ID: "c", WW_LINK_SECRET: "x".repeat(40) });
+    const ledger = new OneDriveLedgerAdapter(config.entra!, () => ({ getToken: async () => "token" }), g.fetch).forUser({ userId: "u", tenantId: "t", source: "entra" });
+    expect(await ledger.saveExport?.("highlights.html", "<html></html>")).toMatchObject({ name: "highlights.html", webUrl: "https://contoso-my.sharepoint.com/x" });
+  });
+});

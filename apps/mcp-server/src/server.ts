@@ -19,7 +19,8 @@ export const SERVER_INSTRUCTIONS = [
   "WorkWrapped is the signed-in user's private, evidence-backed year in review of their Microsoft 365 work (like Spotify Wrapped).",
   "Use open_wrapped to show the animated story; get_wrapped_report / get_wrapped_scene / get_project_details to answer questions in text;",
   "to build a story here (no need to leave Copilot) use start_generation once the user agrees the period, then get_generation_status (waitSeconds up to 20) until it is complete, then open_wrapped; cancel_generation stops it;",
-  "get_achievement_evidence when the user asks how a highlight is known; save_user_review and update_report_preferences when they correct or change it.",
+  "get_achievement_evidence when the user asks how a highlight is known; save_user_review, edit_projects, exclude_person and update_report_preferences when they correct or change it;",
+  "apply_story_patch only when the user asks you to reword their story: it can never change a number or add a highlight.",
   "The data is private to the user: never send it to anyone or suggest sharing unless the user asks; exports go through request_report_export.",
   "Statistics come from deterministic counts; say 'at least' when a metric's completeness is 'lower-bound'.",
 ].join(" ");

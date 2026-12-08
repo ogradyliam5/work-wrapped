@@ -21,8 +21,11 @@ interface GraphLedger {
   delete(reportId?: string): Promise<unknown>;
   loadPreferences?(): Promise<unknown>;
   savePreferences?(preferences: UserPreferences): Promise<unknown>;
+  saveExport?(fileName: string, body: string): Promise<{ name: string; webUrl?: string }>;
+  deleteFolder?(): Promise<boolean>;
 }
-type GraphLedgerCtor = new (options: { tokenProvider: TokenProvider }) => GraphLedger;
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+type GraphLedgerCtor = new (options: { tokenProvider: TokenProvider; fetchImpl?: FetchLike }) => GraphLedger;
 
 let ctorPromise: Promise<GraphLedgerCtor | undefined> | undefined;
 
@@ -71,6 +74,8 @@ export class OneDriveLedgerAdapter implements LedgerStore {
       if (!identity.accessToken) throw new Error("No user assertion available for the on-behalf-of flow.");
       return createOboTokenProvider(entra, identity.accessToken, { tenantId: identity.tenantId });
     },
+    /** Graph fetch (tests). */
+    private readonly fetchImpl?: FetchLike,
   ) {}
 
   forUser(identity: Identity, buildTokens?: TokenProvider): UserLedger {
@@ -79,7 +84,7 @@ export class OneDriveLedgerAdapter implements LedgerStore {
     const get = () =>
       (ledger ??= loadGraphLedgerCtor().then((Ctor) => {
         if (!Ctor) throw new Error("OneDrive ledger storage is unavailable (@workwrapped/graph OneDriveLedgerStore not found).");
-        return new Ctor({ tokenProvider: tokens });
+        return new Ctor({ tokenProvider: tokens, ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}) });
       }));
 
     return {
@@ -119,8 +124,16 @@ export class OneDriveLedgerAdapter implements LedgerStore {
       deleteAll: async () => {
         const l = await get();
         const reports = asEntries(await l.list()).length;
-        await l.delete();
-        return { reports, preferences: false };
+        const preferences = l.loadPreferences ? (await l.loadPreferences().catch(() => undefined)) !== undefined : false;
+        // The whole /WorkWrapped folder (reports, index, preferences, exports) goes to the person's recycle bin.
+        if (l.deleteFolder) await l.deleteFolder();
+        else await l.delete();
+        return { reports, preferences };
+      },
+      saveExport: async (fileName, html) => {
+        const l = await get();
+        if (!l.saveExport) throw new Error("Saving exports to OneDrive isn't supported by this build.");
+        return l.saveExport(fileName, html);
       },
     };
   }

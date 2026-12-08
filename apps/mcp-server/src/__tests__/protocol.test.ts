@@ -13,8 +13,11 @@ import { buildMinimalReport } from "../minimal-report";
 import { testConfig } from "./helpers";
 
 const EXPECTED_TOOLS = [
+  "apply_story_patch",
   "cancel_generation",
   "delete_my_data",
+  "edit_projects",
+  "exclude_person",
   "generate_wrapped",
   "get_achievement_evidence",
   "get_coverage_summary",
@@ -101,6 +104,9 @@ describe("MCP protocol (in-memory transport)", () => {
       save_user_review: { eventId: "evt_cert", action: "accept" },
       delete_my_data: { confirm: false },
       cancel_generation: {},
+      edit_projects: { action: "hide", projectId: "prj_cloud" },
+      exclude_person: { person: "Jo Okafor" },
+      apply_story_patch: { operations: [{ op: "set-narrative", section: "year-summary", text: "A steady year." }] },
       get_wrapped_scene: { scene: "summary" },
     };
     for (const name of EXPECTED_TOOLS) {

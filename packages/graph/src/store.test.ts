@@ -120,4 +120,38 @@ describe("OneDriveLedgerStore", () => {
     await expect(store.save({ ...report("bad"), version: -1 })).rejects.toThrow();
     await expect(store.save(report("../escape"))).rejects.toThrow(/Unsafe report id/);
   });
+
+  it("saves an export under /WorkWrapped/exports, creating the folders, and refuses unsafe names", async () => {
+    const files = new Map<string, string>();
+    const folders = new Set<string>();
+    const g = fakeGraph([
+      [
+        /^PUT \/me\/drive\/root:\/WorkWrapped\/exports\/[^/:]+:\/content$/,
+        (r) => {
+          if (!folders.has("WorkWrapped/exports")) return graphError(404, "itemNotFound");
+          const name = /exports\/([^/:]+):\/content/.exec(r.path)![1]!;
+          files.set(name, String(r.body));
+          return json({ id: "x", name, webUrl: `https://contoso-my.sharepoint.com/personal/me/Documents/WorkWrapped/exports/${encodeURIComponent(name)}` }, 201);
+        },
+      ],
+      ["/me/drive/root/children", (r) => (r.method === "POST" ? (folders.add("WorkWrapped"), json({ id: "f" }, 201)) : undefined)],
+      ["/me/drive/root:/WorkWrapped:/children", (r) => (r.method === "POST" ? (folders.add("WorkWrapped/exports"), json({ id: "e" }, 201)) : undefined)],
+    ]);
+    const store = new OneDriveLedgerStore({ tokenProvider: fakeTokens(), fetchImpl: g.fetch, sleep: noSleep });
+    const saved = await store.saveExport("WorkWrapped 2026 highlights.html", "<html></html>");
+    expect(saved).toMatchObject({ name: "WorkWrapped 2026 highlights.html", webUrl: expect.stringContaining("/exports/") });
+    expect(files.get("WorkWrapped 2026 highlights.html")).toBe("<html></html>");
+    await expect(store.saveExport("../escape.html", "x")).rejects.toThrow(/Unsafe/);
+  });
+
+  it("deletes the whole /WorkWrapped folder (to the recycle bin), and says when there was nothing", async () => {
+    let exists = true;
+    const g = fakeGraph([
+      [/^DELETE \/me\/drive\/root:\/WorkWrapped$/, () => (exists ? ((exists = false), { status: 204 }) : graphError(404, "itemNotFound"))],
+    ]);
+    const store = new OneDriveLedgerStore({ tokenProvider: fakeTokens(), fetchImpl: g.fetch, sleep: noSleep });
+    expect(await store.deleteFolder()).toBe(true);
+    expect(await store.deleteFolder()).toBe(false);
+    expect(g.calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/me/drive/root:/WorkWrapped", "/me/drive/root:/WorkWrapped"]);
+  });
 });

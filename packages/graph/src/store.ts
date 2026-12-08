@@ -187,6 +187,48 @@ export class OneDriveLedgerStore {
     return removed;
   }
 
+  /**
+   * Save a file the person chose to export (for example a portable HTML of selected scenes) to
+   * /WorkWrapped/exports in their own OneDrive, creating the folders on first use. Returns its name and link.
+   */
+  async saveExport(fileName: string, body: string, contentType = "text/html; charset=utf-8"): Promise<{ name: string; webUrl?: string }> {
+    if (!/^[A-Za-z0-9 ._()-]{1,120}$/.test(fileName) || fileName.includes("..")) throw new Error("Unsafe export file name.");
+    const path = `/me/drive/root:/${encodeURIComponent(this.folder)}/exports/${encodeURIComponent(fileName)}:/content`;
+    const put = () => this.client.request<{ name?: string; webUrl?: string }>(path, { scopes: this.scopes, method: "PUT", body, headers: { "Content-Type": contentType } });
+    let item: { name?: string; webUrl?: string };
+    try {
+      item = await put();
+    } catch (e) {
+      if (!(e instanceof GraphError) || (e.status !== 404 && e.code !== "itemNotFound")) throw e;
+      await this.ensureFolder();
+      try {
+        await this.client.request(`/me/drive/root:/${encodeURIComponent(this.folder)}:/children`, {
+          scopes: this.scopes,
+          method: "POST",
+          body: { name: "exports", folder: {}, "@microsoft.graph.conflictBehavior": "fail" },
+        });
+      } catch (err) {
+        if (!(err instanceof GraphError) || err.status !== 409) throw err;
+      }
+      item = await put();
+    }
+    return { name: item.name ?? fileName, ...(item.webUrl ? { webUrl: item.webUrl } : {}) };
+  }
+
+  /**
+   * Delete the whole /WorkWrapped folder: reports, index, preferences and exports. OneDrive keeps it in
+   * the person's recycle bin (Graph DELETE semantics). Returns false when there was nothing to delete.
+   */
+  async deleteFolder(): Promise<boolean> {
+    try {
+      await this.client.request(`/me/drive/root:/${encodeURIComponent(this.folder)}`, { scopes: this.scopes, method: "DELETE" });
+      return true;
+    } catch (e) {
+      if (e instanceof GraphError && e.status === 404) return false;
+      throw e;
+    }
+  }
+
   /** The user's WorkWrapped preferences (/WorkWrapped/preferences.json), shared by the web app and the agent. */
   async loadPreferences(): Promise<UserPreferences | undefined> {
     const raw = await this.readJson("preferences.json");
