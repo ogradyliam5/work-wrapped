@@ -30,10 +30,12 @@ const CAPTURE = ["intro", "year-in-motion", "meeting-marathon", "circle", "top-p
 /** How long each scene stays on screen, in ms; the last is held longer, so the loop ends on a finished card. */
 const EACH_MS = 1600;
 const LAST_MS = 2400;
-/** Phone frame (CSS px) and the GIF's width (px). */
+/** Phone frame (CSS px) and the GIF's width (px). Playwright records video at the page's CSS size
+ *  whatever the device scale factor: a larger recording size only pads each frame with grey, so the
+ *  recording is the phone's own size and the GIF isn't scaled up. */
 const PHONE = { width: 390, height: 844 };
-const GIF_WIDTH = 432;
-const GIF_FPS = 15;
+const GIF_WIDTH = PHONE.width;
+const GIF_FPS = 12;
 const GIF_LIMIT = 8 * 1024 * 1024;
 
 type Entry = [IDBValidKey, unknown];
@@ -91,7 +93,7 @@ async function main() {
       reducedMotion: "no-preference",
       locale: "en-GB",
       timezoneId: "Europe/Dublin",
-      recordVideo: { dir: scratch, size: { width: PHONE.width * 2, height: PHONE.height * 2 } },
+      recordVideo: { dir: scratch, size: PHONE },
     });
     const page = await phone.newPage();
     const recordingStarted = Date.now();
