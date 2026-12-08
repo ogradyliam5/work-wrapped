@@ -1,4 +1,4 @@
-import type { ReportingPeriod, UserPreferences } from "@workwrapped/schema";
+import type { UserPreferences } from "@workwrapped/schema";
 
 export const config = {
   clientId: import.meta.env.VITE_WW_CLIENT_ID?.trim() || "",
@@ -50,31 +50,6 @@ export const signInAvailable = () => config.clientId.length > 0;
 
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-}
-
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-export type PeriodKind = ReportingPeriod["kind"];
-
-/** Default: the current calendar year, ending today if the year is incomplete. */
-export function makePeriod(kind: PeriodKind, opts: { timeZone: string; today?: Date; start?: string; end?: string; year?: number }): ReportingPeriod {
-  const today = opts.today ?? new Date();
-  if (kind === "calendar-year") {
-    const year = opts.year ?? today.getFullYear();
-    const yearEnd = `${year}-12-31`;
-    const end = iso(today) < yearEnd ? iso(today) : yearEnd;
-    return { kind, start: `${year}-01-01`, end, timeZone: opts.timeZone, label: String(year) };
-  }
-  if (kind === "rolling-12-months") {
-    const start = new Date(today);
-    start.setFullYear(start.getFullYear() - 1);
-    start.setDate(start.getDate() + 1);
-    const fmt = (d: Date) => d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
-    return { kind, start: iso(start), end: iso(today), timeZone: opts.timeZone, label: `${fmt(start)} – ${fmt(today)}` };
-  }
-  const start = opts.start ?? `${today.getFullYear()}-01-01`;
-  const end = opts.end ?? iso(today);
-  return { kind, start, end, timeZone: opts.timeZone, label: `${start} – ${end}` };
 }
 
 export const SOURCE_INFO: Record<keyof UserPreferences["sources"], { label: string; why: string; permission: string; default: boolean }> = {

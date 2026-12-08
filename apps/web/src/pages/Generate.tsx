@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { generateReport, type Progress } from "../lib/engine";
-import { browserTimeZone, makePeriod } from "../lib/config";
+import { resolvePeriodChoice } from "@workwrapped/pipeline/period";
 import { PENDING_KEY, type PendingRun } from "./Setup";
 import { go } from "../router";
 
@@ -30,10 +30,14 @@ export function Generate() {
     const pending = JSON.parse(raw) as PendingRun;
     setSource(pending.source);
     controller.current = new AbortController();
-    const period = makePeriod(pending.periodKind, { timeZone: browserTimeZone(), start: pending.customStart, end: pending.customEnd, year: pending.year });
+    const period = resolvePeriodChoice(pending.period ?? {});
+    if (!period.ok) {
+      setError(period.error);
+      return;
+    }
     generateReport({
       source: pending.source,
-      period,
+      period: period.period,
       preferences: pending.preferences,
       syncToOneDrive: pending.syncToOneDrive,
       signal: controller.current.signal,

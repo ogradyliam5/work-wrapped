@@ -183,6 +183,9 @@ importers:
       '@workwrapped/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@workwrapped/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
       '@workwrapped/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -282,6 +285,24 @@ importers:
       '@workwrapped/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/pipeline:
+    dependencies:
+      '@workwrapped/analytics':
+        specifier: workspace:*
+        version: link:../analytics
+      '@workwrapped/demo-data':
+        specifier: workspace:*
+        version: link:../demo-data
+      '@workwrapped/graph':
+        specifier: workspace:*
+        version: link:../graph
+      '@workwrapped/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@workwrapped/story':
+        specifier: workspace:*
+        version: link:../story
 
   packages/providers:
     dependencies:

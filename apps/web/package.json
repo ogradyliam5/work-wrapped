@@ -18,6 +18,7 @@
     "@workwrapped/demo-data": "workspace:*",
     "@workwrapped/export": "workspace:*",
     "@workwrapped/graph": "workspace:*",
+    "@workwrapped/pipeline": "workspace:*",
     "@workwrapped/providers": "workspace:*",
     "@workwrapped/schema": "workspace:*",
     "@workwrapped/story": "workspace:*",

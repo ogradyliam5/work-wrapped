@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { UserPreferences } from "@workwrapped/schema";
 import { PageHead } from "../components/Brand";
-import { browserTimeZone, config, makePeriod, SOURCE_INFO, type PeriodKind } from "../lib/config";
+import { periodPresets, resolvePeriodChoice, type PeriodRequest } from "@workwrapped/pipeline/period";
+import { browserTimeZone, SOURCE_INFO } from "../lib/config";
 import { defaultPreferences } from "../lib/preferences";
 import { loadPreferences, savePreferences } from "../lib/store";
 import { go } from "../router";
 
 export interface PendingRun {
   source: "demo" | "graph";
-  periodKind: PeriodKind;
-  customStart?: string;
-  customEnd?: string;
-  year?: number;
+  /** What the person chose; resolved again (with validation) when generation starts. */
+  period: PeriodRequest;
   preferences: UserPreferences;
   syncToOneDrive: boolean;
 }
@@ -19,9 +18,11 @@ export const PENDING_KEY = "ww:pending-run";
 
 export function Setup({ source, year }: { source: "demo" | "graph"; year?: number }) {
   const [prefs, setPrefs] = useState<UserPreferences>(defaultPreferences());
-  const [periodKind, setPeriodKind] = useState<PeriodKind>("calendar-year");
-  const [customStart, setCustomStart] = useState(`${new Date().getFullYear()}-01-01`);
-  const [customEnd, setCustomEnd] = useState(new Date().toISOString().slice(0, 10));
+  const presets = useMemo(() => periodPresets(), []);
+  const [choice, setChoice] = useState<string>(() => presets.find((p) => p.request.year === year)?.id ?? (year ? "custom" : "this-year"));
+  const [customStart, setCustomStart] = useState(`${year ?? new Date().getFullYear()}-01-01`);
+  const [customEnd, setCustomEnd] = useState(year ? `${year}-12-31` : new Date().toISOString().slice(0, 10));
+  const [customName, setCustomName] = useState("");
   const [sync, setSync] = useState(true);
   const [excluded, setExcluded] = useState("");
   const [error, setError] = useState<string>();
@@ -33,14 +34,19 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
     loadPreferences().then((p) => p && setPrefs(p)).catch(() => undefined);
   }, []);
 
-  const period = useMemo(
-    () => makePeriod(periodKind, { timeZone: browserTimeZone(), start: customStart, end: customEnd, year }),
-    [periodKind, customStart, customEnd],
+  const request: PeriodRequest = useMemo(
+    () => (choice === "custom" ? { from: customStart, to: customEnd, ...(customName.trim() ? { name: customName } : {}) } : (presets.find((p) => p.id === choice)?.request ?? {})),
+    [choice, customStart, customEnd, customName, presets],
   );
+  const resolved = useMemo(() => resolvePeriodChoice(request), [request]);
   const toggle = (k: keyof UserPreferences["sources"]) => setPrefs((p) => ({ ...p, sources: { ...p.sources, [k]: !p.sources[k] } }));
 
   async function start() {
     setError(undefined);
+    if (!resolved.ok) {
+      setError(resolved.error);
+      return;
+    }
     setBusy(true);
     const preferences: UserPreferences = {
       ...prefs,
@@ -49,7 +55,7 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
     try {
       await savePreferences(preferences);
       // Saved first: a same-tab sign-in leaves this page and comes back to #/generate.
-      const pending: PendingRun = { source, periodKind, customStart, customEnd, year, preferences, syncToOneDrive: sync };
+      const pending: PendingRun = { source, period: request, preferences, syncToOneDrive: sync };
       sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
       if (source === "graph") {
         // Sign-in and Graph code load only for real-data runs, never for the sample year.
@@ -89,20 +95,14 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
         <fieldset>
           <legend>Which period?</legend>
           <div className="choice-row" role="radiogroup">
-            {(
-              [
-                ["calendar-year", `This year so far`],
-                ["rolling-12-months", "Last 12 months"],
-                ["custom", "Custom dates"],
-              ] as const
-            ).map(([k, label]) => (
-              <label className="choice" key={k}>
-                <input type="radio" name="period" checked={periodKind === k} onChange={() => setPeriodKind(k)} />
+            {[...presets.map((p) => [p.id, p.label, p.detail] as const), ["custom", "Custom dates", "Any dates, up to two years"] as const].map(([id, label, detail]) => (
+              <label className="choice" key={id} title={detail}>
+                <input type="radio" name="period" checked={choice === id} onChange={() => setChoice(id)} />
                 <span>{label}</span>
               </label>
             ))}
           </div>
-          {periodKind === "custom" && (
+          {choice === "custom" && (
             <div className="actions">
               <label>
                 From <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
@@ -110,10 +110,14 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
               <label>
                 To <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
               </label>
+              <label>
+                Name it (optional){" "}
+                <input type="text" maxLength={60} value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder="Promotion period" />
+              </label>
             </div>
           )}
-          <p style={{ color: "var(--ink-soft)", margin: "10px 0 0" }}>
-            {period.start} to {period.end}, in your time zone ({period.timeZone}).
+          <p style={{ color: resolved.ok ? "var(--ink-soft)" : "var(--danger, #b00020)", margin: "10px 0 0" }} role={resolved.ok ? undefined : "alert"}>
+            {resolved.ok ? `${resolved.period.label}: ${resolved.period.start} to ${resolved.period.end}, in your time zone (${browserTimeZone()}).` : resolved.error}
           </p>
         </fieldset>
 
@@ -187,7 +191,7 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
           </p>
         )}
         <div className="actions">
-          <button className="btn btn-primary" onClick={start} disabled={(busy && !signingIn) || !Object.values(prefs.sources).some(Boolean)}>
+          <button className="btn btn-primary" onClick={start} disabled={(busy && !signingIn) || !resolved.ok || !Object.values(prefs.sources).some(Boolean)}>
             {source === "demo" ? "Generate the sample Wrapped" : "Sign in and generate my Wrapped"}
           </button>
           <a className="btn btn-quiet" href="#/">

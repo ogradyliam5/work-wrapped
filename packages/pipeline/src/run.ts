@@ -1,0 +1,132 @@
+import { analyse } from "@workwrapped/analytics";
+import type { FetchLike, TokenProvider } from "@workwrapped/graph";
+import type { Dataset, SourceType, UserPreferences, WrappedReport } from "@workwrapped/schema";
+import { toReportingPeriod, type PeriodChoice } from "./period";
+
+/** What the user chose before generation starts. */
+export interface GenerationSettings {
+  /** The period to cover: a calendar year, the last N months, or any dates the person picks. */
+  period: PeriodChoice;
+  /** "metadata-only" never reads bodies or previews; "metadata-and-snippets" reads short previews only. */
+  contentAccess: UserPreferences["contentAccess"];
+  /** Sources the user turned on for this run. */
+  sources: SourceType[];
+}
+
+export type GenerationStage = "queued" | "connecting" | "acquiring" | "analysing" | "saving" | "complete" | "failed" | "cancelled";
+
+export interface GenerationProgress {
+  stage: GenerationStage;
+  percent: number;
+  message: string;
+  /** Records counted so far per source label (numbers only, never content). */
+  counts?: Record<string, number>;
+}
+
+export interface PipelineOptions {
+  settings: GenerationSettings;
+  preferences: UserPreferences;
+  /** Delegated Graph tokens for the signed-in user (on-behalf-of). Omit only for demo runs. */
+  tokenProvider?: TokenProvider;
+  /** Synthetic data instead of Graph (dev/test only). */
+  demo?: boolean;
+  signal?: AbortSignal;
+  onProgress: (p: GenerationProgress) => void;
+  now?: () => Date;
+  fetchImpl?: FetchLike;
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  "mail-sent": "Emails sent",
+  "mail-received": "Emails received",
+  calendar: "Meetings",
+  "teams-chat": "Chat messages",
+  "teams-channel": "Channel posts",
+  files: "Files",
+  planner: "Planner tasks",
+  todo: "To Do tasks",
+};
+
+export function countBySource(d: Dataset): Record<string, number> {
+  return {
+    "Emails sent": d.mail.filter((m) => m.direction === "sent").length,
+    "Emails received": d.mail.filter((m) => m.direction === "received").length,
+    Meetings: d.meetings.length,
+    "Chat messages": d.chats.length,
+    "Channel posts": d.channelMessages.length,
+    Files: d.files.length,
+    Tasks: d.tasks.length,
+  };
+}
+
+/**
+ * Build a report for one user, entirely in memory:
+ * Graph acquisition (delegated, metadata-first) -> deterministic analytics + story plan.
+ * The raw dataset is dropped when this function returns; only the structured ledger is kept,
+ * and the caller saves it to the user's own OneDrive.
+ */
+export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport> {
+  const { settings, signal, onProgress } = opts;
+  const now = opts.now ?? (() => new Date());
+  const preferences: UserPreferences = {
+    ...opts.preferences,
+    contentAccess: settings.contentAccess,
+    sources: Object.fromEntries(Object.keys(opts.preferences.sources).map((s) => [s, settings.sources.includes(s as SourceType)])) as UserPreferences["sources"],
+  };
+
+  let dataset: Dataset;
+  if (opts.demo) {
+    onProgress({ stage: "acquiring", percent: 10, message: "Building a synthetic sample period" });
+    // Honour the chosen sources even for synthetic data: unselected sources are dropped.
+    // Loaded on demand, so a browser run of the sample year never downloads the Graph client and vice versa.
+    const { generateDemoDataset } = await import("@workwrapped/demo-data");
+    const all = generateDemoDataset({ contentAccess: preferences.contentAccess });
+    const on = (s: SourceType) => settings.sources.includes(s);
+    dataset = {
+      ...all,
+      // The synthetic year honours the chosen period, so custom periods can be tried without real data.
+      period: toReportingPeriod(settings.period, all.period.timeZone),
+      mail:all.mail.filter((m) => on(m.direction === "sent" ? "mail-sent" : "mail-received")),
+      meetings: on("calendar") ? all.meetings : [],
+      chats: on("teams-chat") ? all.chats : [],
+      channelMessages: on("teams-channel") ? all.channelMessages : [],
+      files: on("files") ? all.files : [],
+      tasks: all.tasks.filter((t) => on(t.source === "todo" ? "todo" : "planner")),
+      coverage: all.coverage.filter((c) => on(c.source)),
+    };
+  } else {
+    if (!opts.tokenProvider) throw new Error("A delegated token provider is required.");
+    onProgress({ stage: "connecting", percent: 3, message: "Connecting to Microsoft 365 as you" });
+    const { acquireDataset, resolveUser } = await import("@workwrapped/graph");
+    const user = await resolveUser(opts.tokenProvider, { fetchImpl: opts.fetchImpl, signal });
+    signal?.throwIfAborted();
+    const period = toReportingPeriod(settings.period, user.timeZone);
+    const counts: Record<string, number> = {};
+    const result = await acquireDataset({
+      tokenProvider: opts.tokenProvider,
+      user,
+      period,
+      preferences,
+      signal,
+      ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+      now,
+      onProgress: (p) => {
+        if (p.source) counts[SOURCE_LABELS[p.source] ?? p.source] = p.recordsRetrieved;
+        onProgress({
+          stage: "acquiring",
+          percent: Math.round(Math.min(70, 5 + p.percent * 0.65)),
+          message: p.message ?? `Reading ${SOURCE_LABELS[p.source ?? ""] ?? "Microsoft 365"} (${p.recordsRetrieved.toLocaleString("en-GB")} so far)`,
+          counts: { ...counts },
+        });
+      },
+    });
+    dataset = result.dataset;
+  }
+  signal?.throwIfAborted();
+  onProgress({ stage: "analysing", percent: 75, message: "Finding projects, milestones and collaborators", counts: countBySource(dataset) });
+  // Yield so progress is observable before the CPU-bound step.
+  await new Promise((r) => setTimeout(r, 0));
+  const report = analyse(dataset, { preferences, mode: "analytics", now: now().toISOString() });
+  signal?.throwIfAborted();
+  return report;
+}
