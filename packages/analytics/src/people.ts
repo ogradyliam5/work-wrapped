@@ -1,4 +1,4 @@
-import { stableId, type Person, type PersonKind, type User } from "@workwrapped/schema";
+import { classifyParticipant, isNonPersonKind, meAliasMatcher, normaliseAddress, participantLabel, stableId, type Person, type PersonKind, type User } from "@workwrapped/schema";
 import { foldDiacritics, rawTokens } from "./text";
 
 /** A resolved participant. `key` is the stable identity used across sources. */
@@ -10,7 +10,7 @@ export interface PersonRef {
   email?: string;
   kind: PersonKind;
   isMe: boolean;
-  /** Bots, services, groups, distribution lists and automated senders. */
+  /** Bots, services, groups, distribution lists, brands/organisations, test accounts and automated senders. */
   nonPerson: boolean;
   /** Distribution list / group (subset of nonPerson). */
   isGroup: boolean;
@@ -18,16 +18,11 @@ export interface PersonRef {
   excluded: boolean;
 }
 
-const BOT_LOCAL =
-  /(?:^|[._+-])(?:no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|newsletters?|news|mailer-daemon|postmaster|bounces?|automated|automailer|daemon|digest|system|robot|bot|helpdesk-noreply)(?:$|[._+-])/i;
-const GROUP_LOCAL = /^(?:all[-_.]|everyone|staff[-_.]|dl[-_.])|[-_.](?:guild|dl|list|all|everyone|group)$/i;
-const BOT_DOMAIN = /^(?:notifications?|noreply|no-reply|mailer|bounce|alerts?)\./i;
-
-/** Heuristic: is this address a bot/service/group rather than a person? */
+/** Heuristic: is this address alone a bot/service or a group rather than a person? (Shared rules: `classifyParticipant`.) */
 export function classifyAddress(email: string | undefined): { bot: boolean; group: boolean } {
   if (!email) return { bot: false, group: false };
-  const [local = "", domain = ""] = email.toLowerCase().split("@");
-  return { bot: BOT_LOCAL.test(local) || BOT_DOMAIN.test(domain), group: GROUP_LOCAL.test(local) };
+  const { kind } = classifyParticipant({ email });
+  return { bot: kind === "bot" || kind === "service" || kind === "organisation", group: kind === "group" };
 }
 
 export function domainOf(email: string | undefined): string | undefined {
@@ -49,7 +44,8 @@ export class PeopleIndex {
   private readonly byKey = new Map<string, PersonRef>();
   private readonly alias = new Map<string, string>();
   private readonly excludedMatchers: string[];
-  private readonly meEmail?: string;
+  /** Your id, mail and aliases, your full display name, and unnamed addresses carrying your first name and surname. */
+  private readonly matchesMe: (p: { id?: string | null; email?: string | null; name?: string | null }) => boolean;
   /** Lower-case name tokens of everyone seen (used to keep names out of project/theme keywords). */
   readonly nameTokens = new Set<string>();
 
@@ -57,7 +53,7 @@ export class PeopleIndex {
     private readonly user: User,
     excludedPeople: readonly string[] = [],
   ) {
-    this.meEmail = user.mail?.toLowerCase();
+    this.matchesMe = meAliasMatcher(user);
     this.excludedMatchers = excludedPeople.map((x) => x.trim().toLowerCase()).filter(Boolean);
     for (const t of rawTokens(user.displayName)) this.nameTokens.add(t);
   }
@@ -65,13 +61,12 @@ export class PeopleIndex {
   isMe(p: Person | undefined): boolean {
     if (!p) return false;
     if (p.isMe) return true;
-    if (p.id && p.id === this.user.id) return true;
-    const e = p.email?.toLowerCase();
-    return !!e && !!this.meEmail && e === this.meEmail;
+    return this.matchesMe(p);
   }
 
   resolve(p: Person): PersonRef {
-    const email = p.email?.trim().toLowerCase() || undefined;
+    // Guest UPNs (x_domain.tld#EXT#@tenant) resolve to, and are shown as, the address they stand for.
+    const email = normaliseAddress(p.email) || undefined;
     const idKey = p.id ? `id:${p.id}` : undefined;
     const emailKey = email ? `em:${email}` : undefined;
     const nameKey = `nm:${foldDiacritics(p.name).toLowerCase().trim()}`;
@@ -85,16 +80,21 @@ export class PeopleIndex {
     }
     const key = emailKey ?? idKey ?? nameKey;
     const me = this.isMe(p);
-    const addr = classifyAddress(email);
-    const kind: PersonKind = p.kind ?? "person";
-    const isGroup = kind === "group" || addr.group;
-    const nonPerson = kind === "bot" || kind === "service" || isGroup || addr.bot;
+    // Re-check every participant with the shared rules, so datasets stored before a rule existed benefit too.
+    // A stored non-person kind (Teams application, room, explicit fixture) is kept.
+    const stored: PersonKind = p.kind ?? "person";
+    const verdict = classifyParticipant({ name: p.name, email: p.email });
+    const kind: PersonKind = isNonPersonKind(stored) || verdict.kind === "person" ? stored : verdict.kind;
+    const isGroup = kind === "group";
+    const nonPerson = isNonPersonKind(kind);
+    const name = participantLabel({ name: p.name, email: p.email }) ?? p.name;
     const lowerName = p.name.toLowerCase();
-    const excluded = this.excludedMatchers.some((m) => m === email || m === p.id?.toLowerCase() || m === lowerName);
+    const rawEmail = p.email?.trim().toLowerCase();
+    const excluded = this.excludedMatchers.some((m) => m === email || m === rawEmail || m === p.id?.toLowerCase() || m === lowerName || m === name.toLowerCase());
     const ref: PersonRef = {
       key,
       id: p.id ?? stableId("person", email ?? nameKey),
-      name: p.name,
+      name,
       email,
       kind,
       isMe: me,
@@ -107,7 +107,7 @@ export class PeopleIndex {
     if (idKey) this.alias.set(idKey, key);
     if (emailKey) this.alias.set(emailKey, key);
     if (!idKey && !emailKey) this.alias.set(nameKey, key);
-    if (!ref.nonPerson) for (const t of rawTokens(p.name)) this.nameTokens.add(t);
+    if (!ref.nonPerson) for (const t of rawTokens(name)) this.nameTokens.add(t);
     return ref;
   }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Metric } from "@workwrapped/schema";
+import { generateDemoDataset } from "@workwrapped/demo-data";
 import { computeMetrics } from "./metrics";
 import { chat, dataset, file, mail, ME, meeting, person, task } from "./test/builders";
 
@@ -82,7 +83,7 @@ describe("computeMetrics", () => {
     const ms = computeMetrics(ds);
     expect(get(ms, "files.touched")?.value).toBe(2);
     expect(get(ms, "files.touched")?.completeness).toBe("lower-bound");
-    expect(get(ms, "files.touched")?.definition).toMatch(/At least/);
+    expect(get(ms, "files.touched")?.definition).toMatch(/Microsoft Search, which can miss a few/);
     expect(get(ms, "files.created")?.value).toBe(1);
     expect(get(ms, "tasks.completed")?.value).toBe(1);
   });
@@ -130,7 +131,7 @@ describe("computeMetrics", () => {
 
     for (const m of [byLocation, byType, sites]) {
       expect(m.completeness).toBe("lower-bound");
-      expect(m.definition).toMatch(/lower bounds/);
+      expect(m.definition).toMatch(/Microsoft Search/);
       expect(m.sources).toEqual(["files"]);
       expect(() => Metric.parse(m)).not.toThrow();
       expect(JSON.stringify(m)).not.toMatch(/Secret/);
@@ -171,7 +172,7 @@ describe("computeMetrics", () => {
     const files = [file({ name: "a.docx", created: "2026-04-01T10:00:00Z" }), file({ name: "b.xlsx", created: "2026-04-02T10:00:00Z", site: "Atlas" })];
     const ms = computeMetrics(dataset({ files }));
     expect(get(ms, "files.byType")?.completeness).toBe("complete");
-    expect(get(ms, "files.byType")?.definition).not.toMatch(/lower bound/);
+    expect(get(ms, "files.byType")?.definition).not.toMatch(/Search/);
     expect(get(ms, "files.topSites")?.value).toBe(1);
     const denied = computeMetrics(dataset({ files, coverage: { files: { status: "denied" } } }));
     for (const id of ["files.touched", "files.byLocation", "files.byType", "files.topSites", "files.madeWithAi", "cowork.tasks"]) expect(get(denied, id), id).toBeUndefined();
@@ -182,6 +183,23 @@ describe("computeMetrics", () => {
     const ms = computeMetrics(ds);
     expect(get(ms, "meetings.count")).toBeUndefined();
     expect(get(ms, "collaborators.total")?.completeness).toBe("partial");
+  });
+
+  it("does not treat a source the person chose not to include as missing data", () => {
+    const ds = dataset({ mail: [mail({ at: "2026-02-02T10:00:00Z", subject: "Hi", to: [sarah] })] });
+    const sources = { "mail-sent": true, "mail-received": true, calendar: true, "teams-chat": true, "teams-channel": false, files: true, planner: true, todo: true, transcript: false };
+    const ms = computeMetrics(ds, { preferences: { sources } });
+    expect(get(ms, "collaborators.total")?.completeness).not.toBe("partial");
+  });
+
+  it("marks no metric partial or lower-bound because optional sources are off", () => {
+    const ds = generateDemoDataset();
+    const sources = { "mail-sent": true, "mail-received": true, calendar: false, "teams-chat": false, "teams-channel": false, files: false, planner: false, todo: false, transcript: false };
+    const ms = computeMetrics(ds, { preferences: { sources } });
+    const mailMetrics = ms.filter((m) => m.sources.length > 0 && m.sources.every((s) => s === "mail-sent" || s === "mail-received"));
+    expect(mailMetrics.length).toBeGreaterThan(0);
+    for (const m of mailMetrics) expect(m.completeness, m.id).toBe("complete");
+    expect(get(ms, "collaborators.total")?.completeness).toBe("complete");
   });
 
   it("derives activity units by month, weekday and peaks", () => {

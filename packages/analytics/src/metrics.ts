@@ -24,11 +24,9 @@ export function completenessFor(ctx: AnalysisContext, sources: readonly SourceTy
   let lower = !!opts.searchBased;
   for (const s of sources) {
     const c = ctx.coverage.get(s);
-    const enabled = ctx.prefs.sources[s] !== false;
-    if (!enabled) {
-      partial = true;
-      continue;
-    }
+    // A source the person chose not to include isn't missing data: the story covers what they
+    // picked, and "How we counted" lists the sources. Only sources that failed count as gaps.
+    if (ctx.prefs.sources[s] === false || c?.status === "not-requested") continue;
     if (!c) {
       anyUsable = true;
       continue;
@@ -438,7 +436,7 @@ function buildMetrics(ctx: AnalysisContext): Metric[] {
     label: "Files created",
     value: created.length,
     unit: "count",
-    definition: `${lb ? "At least this many" : "Number of"} files you created in OneDrive, SharePoint or Teams during the period.${lb ? " File results come from search, which is not exhaustive, so this is a lower bound and never an exact total." : ""}`,
+    definition: `Files you created in OneDrive, SharePoint or Teams during the period.${lb ? " Found through Microsoft Search, which can miss a few, so the real number may be slightly higher." : ""}`,
     calculation: "count(distinct files where createdByMe and createdAt in period)",
     sources: ["files"],
     completeness: filesCompleteness,
@@ -450,7 +448,7 @@ function buildMetrics(ctx: AnalysisContext): Metric[] {
     label: "Files you created or worked on",
     value: touched.length,
     unit: "count",
-    definition: `${lb ? "At least this many" : "Number of"} distinct files you created during the period or whose most recent modification in the period was yours. Only the last modifier is visible, so earlier edits to files someone else changed later are not counted.${lb ? " File results come from search, which is not exhaustive, so this is a lower bound and never an exact total." : ""}`,
+    definition: `Distinct files you created during the period or whose most recent modification in the period was yours. Only the last modifier is visible, so earlier edits to files someone else changed later are not counted.${lb ? " Found through Microsoft Search, which can miss a few, so the real number may be slightly higher." : ""}`,
     calculation: "count(distinct files where (lastModifiedByMe and modifiedAt in period) or (createdByMe and createdAt in period))",
     sources: ["files"],
     completeness: filesCompleteness,
@@ -458,7 +456,7 @@ function buildMetrics(ctx: AnalysisContext): Metric[] {
     valueLabel: `${modified.length} last modified by you`,
   });
   // Breakdowns of the same `touched` set. Site names may be shown; file names never are.
-  const lbSet = lb ? " File results come from search, which is not exhaustive, so these counts are lower bounds." : "";
+  const lbSet = lb ? " Found through Microsoft Search, which can miss a few." : "";
   const byLocation: Record<string, number> = Object.fromEntries(FileLocation.options.map((l) => [l, 0]));
   const byType: Record<string, number> = Object.fromEntries(FileFamily.options.map((f) => [f, 0]));
   const siteCounts = new Map<string, number>();
@@ -524,7 +522,7 @@ function buildMetrics(ctx: AnalysisContext): Metric[] {
     label: "Cowork tasks",
     value: coworkTasks.size,
     unit: "count",
-    definition: `Distinct Cowork tasks (task folders in your OneDrive) with files created or changed during the period. A count of pieces of work, not a measure of productivity.${lb ? " File results come from search, which is not exhaustive, so this is a lower bound." : ""}`,
+    definition: `Distinct Cowork tasks (task folders in your OneDrive) with files created or changed during the period. A count of pieces of work, not a measure of productivity.${lb ? " Found through Microsoft Search, which can miss a few." : ""}`,
     calculation: "count(distinct coworkTask among files with createdAt or modifiedAt in period)",
     sources: ["files"],
     completeness: filesCompleteness,

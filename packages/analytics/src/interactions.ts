@@ -81,11 +81,15 @@ export function collectInteractions(ctx: AnalysisContext): Interaction[] {
     // ---- Mail ----
     const convSenders = new Map<string, Set<string>>();
     const convMine = new Set<string>();
+    /** Everyone you've written to (any retained mail): inbound mail is collaboration only with them. */
+    const wroteTo = new Set<string>();
     for (const m of ctx.allRecords.mail) {
       const ck = conversationKey(m);
       const from = people.resolve(m.from);
-      if (from.isMe || m.direction === "sent") convMine.add(ck);
-      else {
+      if (from.isMe || m.direction === "sent") {
+        convMine.add(ck);
+        for (const p of [...m.to, ...m.cc]) wroteTo.add(people.resolve(p).key);
+      } else {
         let s = convSenders.get(ck);
         if (!s) convSenders.set(ck, (s = new Set()));
         s.add(from.key);
@@ -115,7 +119,9 @@ export function collectInteractions(ctx: AnalysisContext): Interaction[] {
         const meOnTo = to.some((r) => r.isMe);
         const meAny = meOnTo || cc.some((r) => r.isMe);
         const shared = convMine.has(ck) && meAny && recipientCount <= LARGE_CONTEXT;
-        const direct = !hasGroup && ((meOnTo && recipientCount <= SMALL_THREAD_RECIPIENTS) || shared);
+        // Being on the To line is direct only with someone you've also written to; otherwise
+        // newsletters, notetakers and cold mail would rank as the people you worked with.
+        const direct = !hasGroup && ((meOnTo && recipientCount <= SMALL_THREAD_RECIPIENTS && wroteTo.has(from.key)) || shared);
         push(from, ms, "mail", m.id, direct, seen);
         for (const r of [...to, ...cc]) if (!r.isMe) push(r, ms, "mail", m.id, false, seen);
       }

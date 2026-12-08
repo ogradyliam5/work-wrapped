@@ -27,6 +27,65 @@ describe("direct interaction rules", () => {
     expect(ids(collaborators)).toEqual(["Ann", "Bob", "Cat"]);
   });
 
+  it("inbound-only mail isn't collaboration until you've written to the sender at least once", () => {
+    const loom = person("loom", { email: "hello@loom.example", name: "Loom" });
+    const ds = dataset({
+      mail: [
+        // A notetaker or newsletter addressed only to you: never answered, so not a collaborator.
+        mail({ at: "2026-02-02T10:00:00Z", subject: "Your weekly recap", from: loom, to: [ME] }),
+        // Ann writes to you; you wrote to her in an unrelated thread, so it counts.
+        mail({ at: "2026-02-03T10:00:00Z", subject: "Question", from: a, to: [ME] }),
+        mail({ at: "2026-02-09T10:00:00Z", subject: "Other topic", to: [a], conversationId: "other" }),
+      ],
+    });
+    expect(ids(buildCollaboration(ds).collaborators)).toEqual(["Ann"]);
+  });
+
+  it("treats your other accounts (same display name as you) as you, not as a collaborator", () => {
+    const alias = person("niamh-personal", { email: "niamh.k@gmail.example", name: "Niamh Kelly" });
+    const ds = dataset({
+      mail: [
+        mail({ at: "2026-02-02T10:00:00Z", subject: "note to self", to: [alias] }),
+        mail({ at: "2026-02-02T11:00:00Z", subject: "Plan", to: [b] }),
+      ],
+    });
+    expect(ids(buildCollaboration(ds).collaborators)).toEqual(["Bob"]);
+  });
+
+  it("never counts apps, notetakers, brands, test accounts or your own other accounts as collaborators", () => {
+    const upn = "niamhkelly7_example.org#ext#@niamhkelly7example.onmicrosoft.com";
+    const fakes = [
+      { name: "Microsoft Power Automate", email: "flow-noreply@microsoft.com" },
+      { name: "Microsoft Power Automate" },
+      { name: "Fireflies.ai Notetaker Niamh", email: "fred@fireflies.ai" },
+      { name: "Fireflies.ai", email: "hello@fireflies.ai" },
+      { name: "Microsoft", email: "microsoft@email.microsoft.com" },
+      { name: "Loom", email: "hello@loom.com" },
+      { name: "Test User", email: "testuser1@contoso.com" },
+      // Your own guest identity (personal account), an unnamed address with your first name + surname,
+      // and another work address listed in your aliases
+      { name: upn, email: upn },
+      { name: "kelly.niamh@otherco.com", email: "kelly.niamh@otherco.com" },
+      { name: "niamh@otherco.ie", email: "niamh@otherco.ie" },
+    ].map((x, i) => ({ id: `fake-${i}`, kind: "person" as const, ...x }));
+    const real = [
+      person("siobhan", { email: "siobhan.byrne@contoso.com", name: "Siobhan Byrne" }),
+      person("satya", { email: "satyan@microsoft.com", name: "Satya Nadella" }),
+      person("sam", { email: "sam.test-smith@contoso.com", name: "Sam Test-Smith" }),
+      person("adele", { email: "AdeleV@contoso.com", name: "Adele Vance" }),
+      person("priya", { email: "priya@fabrikam.io", name: "Priya Shah" }),
+    ];
+    const ds = dataset({
+      meetings: [...fakes, ...real].map((x, i) => meeting({ start: `2026-03-${String(i + 2).padStart(2, "0")}T09:00:00Z`, subject: `1:1 ${i}`, attendees: [x] })),
+      mail: [...fakes, ...real].map((x, i) => mail({ at: `2026-04-${String(i + 2).padStart(2, "0")}T09:00:00Z`, subject: `note ${i}`, to: [x] })),
+    });
+    ds.user.aliases = ["niamh.kelly@contoso.com", "niamh@otherco.ie"];
+    const { collaborators } = buildCollaboration(ds);
+    expect(collaborators.map((x) => x.displayName).sort()).toEqual(["Adele Vance", "Priya Shah", "Sam Test-Smith", "Satya Nadella", "Siobhan Byrne"]);
+    expect(collaborators.some((x) => /#ext#/i.test(`${x.displayName} ${x.email ?? ""}`))).toBe(false);
+    expect(computeMetrics(ds).find((m) => m.id === "collaborators.total")?.value).toBe(5);
+  });
+
   it("replies in a shared thread are direct even when the thread is wider than 6", () => {
     const ds = dataset({
       mail: [
