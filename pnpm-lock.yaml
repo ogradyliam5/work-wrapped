@@ -104,6 +104,9 @@ importers:
       '@workwrapped/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@workwrapped/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
       '@workwrapped/providers':
         specifier: workspace:*
         version: link:../../packages/providers

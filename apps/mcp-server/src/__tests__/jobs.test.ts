@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { JobFailure, JobManager, type JobTask } from "../generation/jobs";
+
+const deferred = <T = void>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+describe("JobManager", () => {
+  it("starts a job and reports it complete with the report id", async () => {
+    const jobs = new JobManager();
+    const { state, existing } = await jobs.start("t:u1", async () => ({ reportId: "rpt_1" }));
+    expect(existing).toBe(false);
+    expect(state).toMatchObject({ stage: "queued", percent: 0 });
+    expect(state.jobId).toMatch(/^job_/);
+    const done = await jobs.waitForChange("t:u1", state.jobId, 1000);
+    expect(done).toMatchObject({ stage: "complete", percent: 100, reportId: "rpt_1" });
+  });
+
+  it("never reports progress going backwards or 100% before completion", async () => {
+    const jobs = new JobManager();
+    const gate = deferred();
+    const { state } = await jobs.start("t:u1", async ({ onProgress }) => {
+      onProgress({ stage: "acquiring", percent: 40, message: "a" });
+      onProgress({ stage: "acquiring", percent: 20, message: "b" });
+      onProgress({ stage: "analysing", percent: 100, message: "c", counts: { Meetings: 3 } });
+      await gate.promise;
+      return { reportId: "rpt_1" };
+    });
+    await tick();
+    expect(await jobs.get("t:u1", state.jobId)).toMatchObject({ stage: "analysing", percent: 99, counts: { Meetings: 3 } });
+    gate.resolve();
+    expect(await jobs.waitForChange("t:u1", state.jobId, 1000)).toMatchObject({ stage: "complete", percent: 100 });
+  });
+
+  it("keeps one active job per person: a second start returns the running job and says so", async () => {
+    const jobs = new JobManager({ maxConcurrent: 2 });
+    const gate = deferred();
+    let runs = 0;
+    const task: JobTask = async () => {
+      runs++;
+      await gate.promise;
+      return { reportId: "r" };
+    };
+    const first = await jobs.start("t:u1", task);
+    const second = await jobs.start("t:u1", task);
+    expect(second.existing).toBe(true);
+    expect(second.state.jobId).toBe(first.state.jobId);
+    // Another person is not deduplicated against the first.
+    const other = await jobs.start("t:u2", task);
+    expect(other.existing).toBe(false);
+    await tick();
+    expect(runs).toBe(2);
+    gate.resolve();
+  });
+
+  it("queues beyond maxConcurrent (default 1) and runs in order", async () => {
+    const jobs = new JobManager();
+    const a = deferred();
+    const first = (await jobs.start("t:u1", async () => (await a.promise, { reportId: "r1" }))).state;
+    const second = (await jobs.start("t:u2", async () => ({ reportId: "r2" }))).state;
+    await tick();
+    expect(await jobs.get("t:u2", second.jobId)).toMatchObject({ stage: "queued", message: expect.stringMatching(/Waiting for a free slot/) });
+    expect(jobs.activeCount).toBe(1);
+    a.resolve();
+    await jobs.waitForChange("t:u1", first.jobId, 1000);
+    await tick();
+    expect((await jobs.get("t:u2", second.jobId))?.stage).toBe("complete");
+  });
+
+  it("cancels a running job through its AbortSignal", async () => {
+    const jobs = new JobManager();
+    let seen: AbortSignal | undefined;
+    const { state } = await jobs.start("t:u1", ({ signal }) => {
+      seen = signal;
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+    });
+    await tick();
+    const cancelling = await jobs.cancel("t:u1");
+    expect(cancelling?.jobId).toBe(state.jobId);
+    expect(seen?.aborted).toBe(true);
+    const done = await jobs.waitForChange("t:u1", state.jobId, 1000);
+    expect(done).toMatchObject({ stage: "cancelled", error: { code: "cancelled" } });
+  });
+
+  it("cancels a queued job straight away without ever running it", async () => {
+    const jobs = new JobManager({ maxConcurrent: 1 });
+    const a = deferred();
+    await jobs.start("t:u1", async () => (await a.promise, { reportId: "r1" }));
+    let ran = false;
+    const queued = (await jobs.start("t:u2", async () => ((ran = true), { reportId: "r2" }))).state;
+    expect((await jobs.cancel("t:u2", queued.jobId))?.stage).toBe("cancelled");
+    a.resolve();
+    await tick();
+    expect(ran).toBe(false);
+  });
+
+  it("maps failures to safe messages and keeps consent scopes", async () => {
+    const jobs = new JobManager({ maxConcurrent: 2 });
+    const failed = (await jobs.start("t:u1", async () => {
+      throw new Error("secret internals: token=abc");
+    })).state;
+    const f = await jobs.waitForChange("t:u1", failed.jobId, 1000);
+    expect(f?.stage).toBe("failed");
+    expect(JSON.stringify(f)).not.toContain("token=abc");
+    const consent = (await jobs.start("t:u2", async () => {
+      throw new JobFailure("consent_required", "Need permission", ["https://graph.microsoft.com/User.Read"]);
+    })).state;
+    const c = await jobs.waitForChange("t:u2", consent.jobId, 1000);
+    expect(c?.error).toMatchObject({ code: "consent_required", scopes: ["https://graph.microsoft.com/User.Read"] });
+  });
+
+  it("holds only progress in job state: no settings, content or tokens", async () => {
+    const jobs = new JobManager();
+    const { state } = await jobs.start("t:u1", async ({ onProgress }) => {
+      onProgress({ stage: "acquiring", percent: 10, message: "Reading Meetings (3 so far)", counts: { Meetings: 3 } });
+      return { reportId: "r" };
+    });
+    const done = await jobs.waitForChange("t:u1", state.jobId, 1000);
+    expect(Object.keys(done ?? {}).sort()).toEqual(["completedAt", "counts", "jobId", "message", "percent", "reportId", "stage", "startedAt", "updatedAt"]);
+  });
+
+  it("only lets a person see their own jobs", async () => {
+    const jobs = new JobManager();
+    const { state } = await jobs.start("t:u1", async () => ({ reportId: "r" }));
+    expect(await jobs.get("t:u2", state.jobId)).toBeUndefined();
+    expect(await jobs.cancel("t:u2", state.jobId)).toBeUndefined();
+  });
+
+  it("expires finished jobs after the TTL and forgets a user's jobs on request", async () => {
+    let now = new Date("2026-12-06T12:00:00Z");
+    const jobs = new JobManager({ ttlMs: 60_000, now: () => now });
+    const s = (await jobs.start("t:u1", async () => ({ reportId: "r" }))).state;
+    await jobs.waitForChange("t:u1", s.jobId, 1000);
+    expect(await jobs.get("t:u1")).toBeDefined();
+    now = new Date(now.getTime() + 61_000);
+    expect(await jobs.get("t:u1")).toBeUndefined();
+    const gate = deferred();
+    let signal: AbortSignal | undefined;
+    await jobs.start("t:u1", async (ctx) => ((signal = ctx.signal), await gate.promise, { reportId: "r" }));
+    await tick();
+    expect(await jobs.forget("t:u1")).toBe(1);
+    expect(signal?.aborted).toBe(true);
+    expect(await jobs.get("t:u1")).toBeUndefined();
+    gate.resolve();
+  });
+});

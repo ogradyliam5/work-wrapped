@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK, type JWTVerifyGetKey } from "jose";
 import { credentialLogLine, loadConfig, type ServerConfig } from "../config";
 import { createEntraTokenVerifier } from "../auth/entra";
-import { clearOboCache, ConsentRequiredError, createOboTokenProvider, qualifyScopes } from "../auth/obo";
+import { clearOboCache, ConsentRequiredError, createJobTokenProvider, createOboTokenProvider, qualifyScopes, SignInExpiredError } from "../auth/obo";
 import { clientAuthFields, credentialStatus, CredentialUnavailableError, managedIdentityAssertion } from "../auth/credential";
 import { createIdentityResolver } from "../identity";
 import { createHttpApp } from "../server";
@@ -340,5 +340,72 @@ describe("credential configuration", () => {
     expect(secret).not.toContain("super-secret-value");
     expect(credentialLogLine(entraConfig())).toMatch(/none/i);
     expect(credentialLogLine(loadConfig({ WW_AUTH: "dev" }))).toBe("");
+  });
+});
+
+describe("job token provider (renewable, per build)", () => {
+  const entra = () => entraConfig({ WW_ENTRA_CLIENT_SECRET: "s3cret" }).entra!;
+  function endpoint(replies: Array<Record<string, unknown> & { status?: number }>) {
+    const bodies: URLSearchParams[] = [];
+    const f = (async (_url: string, init: RequestInit) => {
+      bodies.push(new URLSearchParams(String(init.body)));
+      const { status = 200, ...body } = replies.shift() ?? { error: "unexpected" };
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+    return { f, bodies };
+  }
+
+  it("covers every scope it was granted with one token and asks for offline_access", async () => {
+    const { f, bodies } = endpoint([{ access_token: "t1", refresh_token: "r1", expires_in: 3600, scope: "https://graph.microsoft.com/User.Read https://graph.microsoft.com/Calendars.ReadBasic offline_access" }]);
+    const p = createJobTokenProvider(entra(), "assertion", { fetch: f });
+    expect(await p.getToken(["User.Read", "Calendars.ReadBasic"])).toBe("t1");
+    expect(await p.getToken(["Calendars.ReadBasic"])).toBe("t1");
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.get("scope")?.split(" ")).toContain("offline_access");
+  });
+
+  it("keeps a consent refusal for a new scope as ConsentRequiredError, not an expired sign-in", async () => {
+    let expired = 0;
+    const { f } = endpoint([
+      { access_token: "t1", refresh_token: "r1", expires_in: 3600, scope: "https://graph.microsoft.com/User.Read" },
+      { status: 400, error: "invalid_grant", error_codes: [65001] },
+    ]);
+    const p = createJobTokenProvider(entra(), "assertion", { fetch: f, onExpired: () => expired++ });
+    await p.getToken(["User.Read"]);
+    await expect(p.getToken(["ChannelMessage.Read.All"])).rejects.toBeInstanceOf(ConsentRequiredError);
+    expect(p.expired).toBe(false);
+    expect(expired).toBe(0);
+  });
+
+  it("uses and rotates the refresh token, then reports an expired sign-in when renewal is refused", async () => {
+    let now = 1_000_000;
+    let expired = 0;
+    const { f, bodies } = endpoint([
+      { access_token: "t1", refresh_token: "r1", expires_in: 3600, scope: "https://graph.microsoft.com/User.Read" },
+      { access_token: "t2", refresh_token: "r2", expires_in: 3600, scope: "https://graph.microsoft.com/User.Read" },
+      { status: 400, error: "interaction_required", error_codes: [50078] },
+    ]);
+    const p = createJobTokenProvider(entra(), "assertion", { fetch: f, now: () => now, onExpired: () => expired++ });
+    expect(await p.getToken(["User.Read"])).toBe("t1");
+    now += 3600_000;
+    expect(await p.getToken(["User.Read"])).toBe("t2");
+    expect(bodies[1]?.get("grant_type")).toBe("refresh_token");
+    expect(bodies[1]?.get("refresh_token")).toBe("r1");
+    now += 3600_000;
+    await expect(p.getToken(["User.Read"])).rejects.toBeInstanceOf(SignInExpiredError);
+    expect(bodies[2]?.get("refresh_token")).toBe("r2");
+    expect(p.expired).toBe(true);
+    expect(expired).toBe(1);
+  });
+
+  it("forgets its tokens when the build ends", async () => {
+    const { f, bodies } = endpoint([
+      { access_token: "t1", refresh_token: "r1", expires_in: 3600, scope: "https://graph.microsoft.com/User.Read" },
+    ]);
+    const p = createJobTokenProvider(entra(), "assertion", { fetch: f });
+    await p.getToken(["User.Read"]);
+    p.dispose();
+    await expect(p.getToken(["User.Read"])).rejects.toThrow(/ended/);
+    expect(bodies).toHaveLength(1);
   });
 });

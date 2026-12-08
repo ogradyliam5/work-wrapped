@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join, resolve } from "node:path";
 import { UserPreferences, WrappedReport } from "@workwrapped/schema";
 import type { Identity } from "./identity";
+import type { TokenProvider } from "./auth/obo";
 
 /**
  * Per-user ledger persistence.
@@ -44,7 +45,11 @@ export interface UserLedger {
 
 export interface LedgerStore {
   readonly kind: string;
-  forUser(identity: Identity): UserLedger;
+  /**
+   * The caller's ledger. `tokens` overrides how a Graph-backed store authenticates (a server build
+   * saves with its own renewable tokens); stores without Graph ignore it.
+   */
+  forUser(identity: Identity, tokens?: TokenProvider): UserLedger;
 }
 
 export function toListEntry(report: WrappedReport): ReportListEntry {

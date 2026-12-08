@@ -73,8 +73,8 @@ export class OneDriveLedgerAdapter implements LedgerStore {
     },
   ) {}
 
-  forUser(identity: Identity): UserLedger {
-    const tokens = this.makeTokenProvider(identity);
+  forUser(identity: Identity, buildTokens?: TokenProvider): UserLedger {
+    const tokens = buildTokens ?? this.makeTokenProvider(identity);
     let ledger: Promise<GraphLedger> | undefined;
     const get = () =>
       (ledger ??= loadGraphLedgerCtor().then((Ctor) => {
