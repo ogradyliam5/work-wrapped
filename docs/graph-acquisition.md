@@ -45,6 +45,12 @@ new OneDriveLedgerStore({ tokenProvider, fetchImpl? }).save/load/list/delete
 - **`$batch`:** at most 20 requests per batch; relative URLs without a version prefix. The outer batch returns 200 even when inner requests are throttled, so each inner 429/503/504 is retried using its own `Retry-After` ([json-batching](https://learn.microsoft.com/graph/json-batching), [throttling](https://learn.microsoft.com/graph/throttling)).
 - **Retries:** 429, 503 and 504 honour `Retry-After`, given in seconds or as an HTTP date. Without it, capped exponential backoff with jitter is used. Default: 5 retries.
 - **Concurrency:** sources run with bounded concurrency (default 4).
+- **Mail, month by month.**
+  - Sent and received mail are read in monthly slices, with month boundaries in the person's time zone and clamped to the period.
+  - Up to 4 slices are read at once, and each pages through its own `$filter`.
+  - A record is kept only when it falls inside its slice.
+  - The checkpoint is `{ "v": 1, "slices": { "<slice start>": "<next page>" | "done" } }`, so a cancelled run resumes without re-reading finished months.
+- **Mailbox lane:** across every source, at most 4 requests to the mailbox (`/me/messages`, `/me/mailFolders`, `/me/calendarView`, `/me/events`, `/me/calendar`, `/me/mailboxSettings`) are in flight at once, as Outlook allows. A slot is released before any retry wait.
 - **No fixed caps; a reading ceiling instead.**
   - Mail, calendar, chats, channels and tasks have no count caps by default (`Infinity`), so a heavy mailbox is read in full.
   - One ceiling bounds the whole run: `maxDurationMs`, 30 minutes by default. A source still paging when it passes stops, notes "Stopped after 30 minutes of reading…", and is marked `partial`, so its numbers read "at least".

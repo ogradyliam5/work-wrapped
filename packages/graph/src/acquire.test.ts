@@ -1,6 +1,7 @@
-import { Dataset, type ReportingPeriod } from "@workwrapped/schema";
+import { Dataset, zonedEndExclusive, zonedStartOfDay, type ReportingPeriod } from "@workwrapped/schema";
 import { describe, expect, it } from "vitest";
 import { acquireDataset, AcquisitionAbortedError } from "./acquire";
+import { mailSlices } from "./sources/mail";
 import { scopesFor } from "./scopes";
 import { type FakeRequest, fakeGraph, fakeTokens, graphError, type Handler, json, noSleep } from "./testing/fake-graph";
 import { calendarEvent, chatMessage, driveItemHit, ME, plannerTask, prefs, receivedMessage, sentMessage, systemEventMessage, todoTask } from "./testing/fixtures";
@@ -125,8 +126,11 @@ describe("acquireDataset", () => {
     const g = tenant();
     const summer: ReportingPeriod = { kind: "custom", start: "2026-04-01", end: "2026-09-30", timeZone: "Europe/Dublin", label: "Summer" };
     await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: summer, preferences: prefs({ sources: { "mail-sent": true, calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
-    const sent = g.calls.find((c) => c.path.startsWith("/me/mailFolders/sentitems/messages")) as FakeRequest;
-    expect(sent.path).toContain("sentDateTime ge 2026-03-31T23:00:00Z and sentDateTime lt 2026-09-30T23:00:00Z");
+    // Mail is read month by month (in the user's zone); together the slices cover the DST-correct period.
+    const filters = g.calls.filter((c) => c.path.startsWith("/me/mailFolders/sentitems/messages") && c.url.searchParams.get("$filter")).map((c) => c.url.searchParams.get("$filter")!);
+    expect(filters).toContain("sentDateTime ge 2026-03-31T23:00:00Z and sentDateTime lt 2026-04-30T23:00:00Z");
+    expect(filters).toContain("sentDateTime ge 2026-08-31T23:00:00Z and sentDateTime lt 2026-09-30T23:00:00Z");
+    expect(filters).toHaveLength(6);
     const cal = g.calls.find((c) => c.path.startsWith("/me/calendarView")) as FakeRequest;
     expect(cal.url.searchParams.get("startDateTime")).toBe("2026-03-31T23:00:00.000Z");
     expect(cal.url.searchParams.get("endDateTime")).toBe("2026-09-30T23:00:00.000Z");
@@ -186,24 +190,29 @@ describe("acquireDataset", () => {
       [
         "/me/mailFolders/sentitems/messages",
         (r) => {
-          if (r.url.searchParams.get("$skiptoken") === "p2") ctrl.abort(); // cancel while page 2 is requested
+          // Cancel while the June slice asks for its second page; earlier slices have finished by then.
+          if (r.url.searchParams.get("$skiptoken") === "p2" && g.calls.filter((c) => c.url.searchParams.get("$skiptoken") === "p2").length >= 6) ctrl.abort();
           return undefined;
         },
       ],
     ]);
     const only = prefs({ sources: { "mail-sent": true } as never });
-    const err = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g.fetch, sleep: noSleep, signal: ctrl.signal }).catch((e: unknown) => e);
+    const err = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g.fetch, sleep: noSleep, signal: ctrl.signal, limits: { concurrency: 1 } }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AcquisitionAbortedError);
     const partial = (err as AcquisitionAbortedError).partial;
     const cp = partial.checkpoints.find((c) => c.source === "mail-sent");
-    expect(cp).toMatchObject({ done: false, pages: 1 });
-    expect(cp?.cursor).toContain("$skiptoken=p2");
-    expect(partial.dataset.mail.map((m) => m.id)).toEqual(["s1", "s2"]);
+    expect(cp?.done).toBe(false);
+    const state = JSON.parse(cp!.cursor!) as { v: number; slices: Record<string, string> };
+    expect(state.v).toBe(1);
+    const doneSlices = Object.values(state.slices).filter((v) => v === "done").length;
+    expect(doneSlices).toBeGreaterThan(0);
 
     const g2 = tenant();
     const { dataset, checkpoints } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: only, fetchImpl: g2.fetch, sleep: noSleep, checkpoints: partial.checkpoints, resumeFrom: partial.dataset });
-    expect(dataset.mail.map((m) => m.id)).toEqual(["s1", "s2", "s3"]);
-    expect(g2.paths().filter((p) => p.includes("sentitems/messages"))).toEqual([`GET /me/mailFolders/sentitems/messages?$skiptoken=p2`]);
+    expect(dataset.mail.map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
+    // Finished slices are not read again.
+    const reread = g2.calls.filter((c) => c.path.startsWith("/me/mailFolders/sentitems/messages") && c.url.searchParams.get("$filter")).length;
+    expect(reread).toBe(12 - doneSlices - Object.values(state.slices).filter((v) => v !== "done").length);
     expect(checkpoints.find((c) => c.source === "mail-sent")?.done).toBe(true);
 
     // A further run with all checkpoints done makes no Graph calls for that source.
@@ -317,6 +326,45 @@ describe("acquireDataset", () => {
     const cov = dataset.coverage.find((c) => c.source === "mail-sent");
     expect(cov?.status).toBe("partial");
     expect(cov?.notes.some((n) => /^Stopped after \d+ minutes? of reading/.test(n))).toBe(true);
+  });
+
+  it("reads mail in monthly slices with each slice's own date filter", async () => {
+    const g = tenant();
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    const filters = new Set(g.calls.filter((c) => c.path.startsWith("/me/mailFolders/sentitems/messages") && c.url.searchParams.get("$filter")).map((c) => c.url.searchParams.get("$filter")));
+    expect(filters.size).toBe(12);
+    expect(filters).toContain("sentDateTime ge 2026-01-01T00:00:00Z and sentDateTime lt 2026-02-01T00:00:00Z");
+    expect(filters).toContain("sentDateTime ge 2026-05-31T23:00:00Z and sentDateTime lt 2026-06-30T23:00:00Z");
+    expect(dataset.mail.filter((m) => m.direction === "sent").map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("reads a partial month as one slice with the period's own bounds", () => {
+    const start = zonedStartOfDay("2026-03-10", "Europe/Dublin");
+    const end = zonedEndExclusive("2026-03-31", "Europe/Dublin");
+    const slices = mailSlices(start, end, "Europe/Dublin");
+    expect(slices).toHaveLength(1);
+    expect(slices[0]!.start.toISOString()).toBe(start.toISOString());
+    expect(slices[0]!.end.toISOString()).toBe(end.toISOString());
+  });
+
+  it("retries a throttled slice without losing or duplicating mail", async () => {
+    let throttled = false;
+    const g = tenant([
+      [
+        "/me/mailFolders/sentitems/messages",
+        (r) => {
+          if (!throttled && (r.url.searchParams.get("$filter") ?? "").includes("ge 2026-05-31T23:00:00Z")) {
+            throttled = true;
+            return graphError(429, "TooManyRequests", "Slow down", { "Retry-After": "0" });
+          }
+          return undefined;
+        },
+      ],
+    ]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    expect(throttled).toBe(true);
+    expect(dataset.mail.map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
+    expect(dataset.coverage.find((c) => c.source === "mail-sent")?.status).toBe("complete");
   });
 });
 

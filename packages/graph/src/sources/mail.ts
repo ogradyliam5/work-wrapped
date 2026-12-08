@@ -1,9 +1,9 @@
 import type { Message } from "@microsoft/microsoft-graph-types";
-import type { MailRecord, User } from "@workwrapped/schema";
+import { localParts, zonedStartOfDay, type MailRecord, type User } from "@workwrapped/schema";
 import { batchItemError } from "../client";
 import { personFromRecipient } from "../people";
 import { truncate } from "../util";
-import { ceilingNote, odataDate, query, type SourceContext, type SourceOutcome } from "./context";
+import { ceilingNote, odataDate, parseCursor, query, type SourceContext, type SourceOutcome } from "./context";
 
 /**
  * Mail.ReadBasic covers every property selected here; bodyPreview is added (and Mail.Read
@@ -58,16 +58,51 @@ function select(snippets: boolean): string {
   return (snippets ? [...MAIL_SELECT, "bodyPreview"] : MAIL_SELECT).join(",");
 }
 
-/** GET /me/mailFolders/sentitems/messages filtered on sentDateTime within the period. */
+/** One month of the period: mail is read slice by slice, several at once, within the mailbox lane. */
+export interface MailSlice {
+  start: Date;
+  end: Date;
+  /** Stable key for the checkpoint: the slice start as an ISO instant. */
+  key: string;
+}
+
+/**
+ * Split [start, end) into calendar months in the person's time zone, clamped to the period. A period
+ * inside one month is a single slice with exactly the period's bounds.
+ */
+export function mailSlices(start: Date, end: Date, timeZone: string): MailSlice[] {
+  const out: MailSlice[] = [];
+  let s = start;
+  while (s < end) {
+    const p = localParts(s, timeZone);
+    const year = p.month === 12 ? p.year + 1 : p.year;
+    const month = p.month === 12 ? 1 : p.month + 1;
+    const next = zonedStartOfDay(`${year}-${String(month).padStart(2, "0")}-01`, timeZone);
+    const e = next < end ? next : end;
+    out.push({ start: s, end: e, key: s.toISOString() });
+    s = e;
+  }
+  return out;
+}
+
+/** Checkpoint state for sliced mail: each slice's next page, or "done". */
+interface MailCursor {
+  v: 1;
+  slices: Record<string, string>;
+}
+
+/** Slices read at once (the client's mailbox lane bounds the requests across all sources). */
+const SLICE_CONCURRENCY = 4;
+
+/** GET /me/mailFolders/sentitems/messages filtered on sentDateTime, one slice per month. */
 export async function fetchSentMail(ctx: SourceContext): Promise<SourceOutcome> {
-  const start =
-    ctx.checkpoint.cursor ??
+  const url = (sl: MailSlice) =>
     `/me/mailFolders/sentitems/messages${query({
-      $filter: `sentDateTime ge ${odataDate(ctx.start)} and sentDateTime lt ${odataDate(ctx.end)}`,
+      $filter: `sentDateTime ge ${odataDate(sl.start)} and sentDateTime lt ${odataDate(sl.end)}`,
       $select: select(ctx.snippets),
       $top: ctx.limits.mailPageSize,
     })}`;
-  return pageMessages(ctx, start, "sent", () => true);
+  return readSlices(ctx, url, "sent", () => true);
 }
 
 /**
@@ -78,14 +113,13 @@ export async function fetchSentMail(ctx: SourceContext): Promise<SourceOutcome> 
  */
 export async function fetchReceivedMail(ctx: SourceContext): Promise<SourceOutcome> {
   const excluded = await resolveExcludedFolderIds(ctx);
-  const start =
-    ctx.checkpoint.cursor ??
+  const url = (sl: MailSlice) =>
     `/me/messages${query({
-      $filter: `receivedDateTime ge ${odataDate(ctx.start)} and receivedDateTime lt ${odataDate(ctx.end)} and isDraft eq false`,
+      $filter: `receivedDateTime ge ${odataDate(sl.start)} and receivedDateTime lt ${odataDate(sl.end)} and isDraft eq false`,
       $select: select(ctx.snippets),
       $top: ctx.limits.mailPageSize,
     })}`;
-  return pageMessages(ctx, start, "received", (m) => !(m.parentFolderId && excluded.has(m.parentFolderId)));
+  return readSlices(ctx, url, "received", (m) => !(m.parentFolderId && excluded.has(m.parentFolderId)));
 }
 
 const EXCLUDED_FOLDERS = ["sentitems", "drafts", "outbox", "junkemail"] as const;
@@ -104,31 +138,59 @@ async function resolveExcludedFolderIds(ctx: SourceContext): Promise<Set<string>
   return ids;
 }
 
-async function pageMessages(ctx: SourceContext, start: string, direction: "sent" | "received", keep: (m: Message) => boolean): Promise<SourceOutcome> {
+/**
+ * Read every month of the period, up to SLICE_CONCURRENCY at once. Each slice pages through its own
+ * filter; its records are kept only when they fall inside the slice (Graph's filter already does
+ * this; it also keeps any overlap from being counted twice). The checkpoint records each slice's
+ * next page, so a cancelled run resumes without re-reading finished months.
+ */
+async function readSlices(ctx: SourceContext, url: (sl: MailSlice) => string, direction: "sent" | "received", keep: (m: Message) => boolean): Promise<SourceOutcome> {
+  const prior = parseCursor<MailCursor>(ctx.checkpoint.cursor);
+  const state: MailCursor = prior?.v === 1 && prior.slices ? prior : { v: 1, slices: {} };
+  const slices = mailSlices(ctx.start, ctx.end, ctx.period.timeZone).filter((sl) => state.slices[sl.key] !== "done");
   let count = 0;
   let truncated = false;
-  for await (const page of ctx.client.pages<Message>(start, ctx.scopes)) {
-    const records: MailRecord[] = [];
-    for (const raw of page.items) {
-      if (!keep(raw)) continue;
-      const rec = normaliseMessage(raw, direction, ctx.user, ctx.snippets);
-      if (!rec) continue;
-      if (direction === "received" && rec.from.isMe) continue;
-      records.push(rec);
+  let stop = false;
+
+  const readSlice = async (sl: MailSlice): Promise<void> => {
+    const from = sl.start.getTime();
+    const to = sl.end.getTime();
+    for await (const page of ctx.client.pages<Message>(state.slices[sl.key] ?? url(sl), ctx.scopes)) {
+      const records: MailRecord[] = [];
+      for (const raw of page.items) {
+        if (!keep(raw)) continue;
+        const rec = normaliseMessage(raw, direction, ctx.user, ctx.snippets);
+        if (!rec) continue;
+        const t = Date.parse(rec.sentAt);
+        if (t < from || t >= to) continue;
+        if (direction === "received" && rec.from.isMe) continue;
+        records.push(rec);
+      }
+      state.slices[sl.key] = page.nextLink ?? "done";
+      ctx.checkpoint.cursor = JSON.stringify(state);
+      ctx.emit(records);
+      count += records.length;
+      if (stop) return;
+      if (page.nextLink && count >= ctx.limits.maxMailMessages) {
+        truncated = stop = true;
+        ctx.note(`Stopped after ${count} messages (limit maxMailMessages).`);
+        return;
+      }
+      if (page.nextLink && ctx.timeUp()) {
+        truncated = stop = true;
+        ctx.note(ceilingNote(ctx.limits));
+        return;
+      }
     }
-    ctx.checkpoint.cursor = page.nextLink;
-    ctx.emit(records);
-    count += records.length;
-    if (page.nextLink && count >= ctx.limits.maxMailMessages) {
-      truncated = true;
-      ctx.note(`Stopped after ${count} messages (limit maxMailMessages).`);
-      break;
-    }
-    if (page.nextLink && ctx.timeUp()) {
-      truncated = true;
-      ctx.note(ceilingNote(ctx.limits));
-      break;
-    }
-  }
+    state.slices[sl.key] = "done";
+    ctx.checkpoint.cursor = JSON.stringify(state);
+  };
+
+  // A small pool: each worker takes the next unread month until none are left or the run must stop.
+  let nextIndex = 0;
+  const worker = async (): Promise<void> => {
+    while (!stop && nextIndex < slices.length) await readSlice(slices[nextIndex++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(SLICE_CONCURRENCY, slices.length) }, worker));
   return { count, truncated, partial: false, exhaustive: !truncated };
 }
