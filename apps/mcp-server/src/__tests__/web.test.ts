@@ -315,6 +315,19 @@ describe("the hosted service (WW_HOSTED=on, workwrapped-hosted)", () => {
     });
   });
 
+  it("puts an operator name or contact address with $ replacement patterns ($&, $', $`, $$) in as written", async () => {
+    const name = "Cash $& Carry $' Co $` and $$";
+    const contact = "https://operator.example/$&/$'/$$";
+    await withServer({ WW_OPERATOR_NAME: name, WW_OPERATOR_CONTACT_URL: contact }, async (base) => {
+      for (const page of ["privacy.html", "terms.html"]) {
+        const html = await (await fetch(`${base}/${page}`)).text();
+        expect(html, page).toContain("Cash $&amp; Carry $&#39; Co $` and $$");
+        expect(html, page).toContain('href="https://operator.example/$&amp;/$&#39;/$$"');
+        expect(html, page).not.toMatch(/data-ww-/);
+      }
+    });
+  });
+
   it("says on the privacy page who runs the service, what it and Azure App Service log, and how to reach the operator", async () => {
     await withServer({}, async (base) => {
       const html = await (await fetch(`${base}/privacy.html`)).text();

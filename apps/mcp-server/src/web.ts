@@ -81,6 +81,8 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]!)
  * The privacy and terms pages as the hosted service serves them: the parts that say "your organisation runs
  * this" (data-ww-self-hosted) go, the hosted wording (data-ww-hosted, hidden in the file) shows, and the
  * operator's name and contact link fill their places. An organisation's own deployment serves the files as they are.
+ * The name and address go in through replacer functions, never as replacement strings, so a "$&" or "$'" in them
+ * stays as written instead of being expanded.
  */
 export function hostedPage(html: string, operator: ServerConfig["operator"]): string {
   const name = escapeHtml(operator?.name ?? "the operator named on the WorkWrapped home page");
@@ -88,7 +90,7 @@ export function hostedPage(html: string, operator: ServerConfig["operator"]): st
   return html
     .replace(/[ \t]*<(\w+)\b[^>]*\sdata-ww-self-hosted\b[^>]*>[\s\S]*?<\/\1>(\r?\n)?/g, "")
     .replace(/ data-ww-hosted hidden/g, "")
-    .replace(/<span data-ww-operator><\/span>/g, name)
+    .replace(/<span data-ww-operator><\/span>/g, () => name)
     .replace(/<a data-ww-contact>([\s\S]*?)<\/a>/g, (_whole, text: string) => (contact ? `<a href="${escapeHtml(contact)}">${text}</a>` : ""));
 }
 
