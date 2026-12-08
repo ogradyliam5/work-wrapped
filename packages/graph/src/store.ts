@@ -7,6 +7,9 @@ export interface LedgerIndexEntry {
   reportId: string;
   version: number;
   periodLabel: string;
+  /** Inclusive period dates (absent in indexes written before custom periods). */
+  periodStart?: string;
+  periodEnd?: string;
   generatedAt: string;
   savedAt: string;
 }
@@ -117,6 +120,8 @@ export class OneDriveLedgerStore {
       reportId: valid.reportId,
       version: valid.version,
       periodLabel: valid.period.label,
+      periodStart: valid.period.start,
+      periodEnd: valid.period.end,
       generatedAt: valid.generatedAt,
       savedAt: this.now().toISOString(),
     };

@@ -221,4 +221,48 @@ describe("acquireDataset", () => {
     const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), period: YEAR, preferences: prefs({ sources: { calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
     expect(dataset.user).toMatchObject({ id: ME.id, firstName: "Megan", timeZone: "Europe/London", locale: "en-IE", homeDomains: ["contoso.com"] });
   });
+
+  it("records the user's other addresses (UPN, otherMails, SMTP proxy addresses) as aliases", async () => {
+    const g = tenant([
+      [
+        "/me",
+        (r) =>
+          r.path.startsWith("/me?")
+            ? json({
+                id: ME.id,
+                displayName: "Megan Bowen",
+                givenName: "Megan",
+                mail: "MeganB@contoso.com",
+                userPrincipalName: "megan_fabrikam.com#EXT#@contoso.onmicrosoft.com",
+                otherMails: ["megan.bowen@example.org", "MeganB@contoso.com"],
+                proxyAddresses: ["SMTP:MeganB@contoso.com", "smtp:megan@contoso.ie", "X500:/o=ExchangeLabs/cn=Recipients/cn=megan", "SIP:meganb@contoso.com"],
+              })
+            : undefined,
+      ],
+      ["/me/mailboxSettings", () => json({ timeZone: "GMT Standard Time", language: { locale: "en-IE" } })],
+    ]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), period: YEAR, preferences: prefs({ sources: { calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    const me = g.calls.find((c) => c.path.startsWith("/me?")) as FakeRequest;
+    expect(me.url.searchParams.get("$select")?.split(",")).toEqual(expect.arrayContaining(["otherMails", "proxyAddresses"]));
+    expect([...(dataset.user.aliases ?? [])].sort()).toEqual(
+      ["meganb@contoso.com", "megan_fabrikam.com#ext#@contoso.onmicrosoft.com", "megan@fabrikam.com", "megan.bowen@example.org", "megan@contoso.ie"].sort(),
+    );
+  });
+
+  it("treats a chat you no longer have access to as complete, with a note", async () => {
+    const g = tenant([[/^\/chats\/chatB\/messages/, () => graphError(403, "Forbidden", "You no longer have access to this chat")]]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "teams-chat": true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    const cov = dataset.coverage.find((c) => c.source === "teams-chat");
+    expect(cov?.status).toBe("complete");
+    expect(cov?.notes.filter((n) => /no longer have access/.test(n))).toHaveLength(1);
+  });
+
+  it("still resolves the user when otherMails and proxyAddresses are missing", async () => {
+    const g = tenant([
+      ["/me", (r) => (r.path.startsWith("/me?") ? json({ id: ME.id, displayName: "Megan Bowen", givenName: "Megan", mail: "MeganB@contoso.com", userPrincipalName: "Megan.Bowen@contoso.com" }) : undefined)],
+      ["/me/mailboxSettings", () => json({ timeZone: "GMT Standard Time", language: { locale: "en-IE" } })],
+    ]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), period: YEAR, preferences: prefs({ sources: { calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    expect([...(dataset.user.aliases ?? [])].sort()).toEqual(["megan.bowen@contoso.com", "meganb@contoso.com"]);
+  });
 });

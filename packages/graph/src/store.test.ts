@@ -86,6 +86,7 @@ describe("OneDriveLedgerStore", () => {
     expect(latest?.version).toBe(3);
     expect((await store.load("r-2025"))?.reportId).toBe("r-2025");
     expect((await store.list()).map((e) => e.reportId)).toEqual(["r-2026", "r-2025"]);
+    for (const e of await store.list()) expect(e).toMatchObject({ periodStart: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), periodEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
     // Downloads use the pre-authenticated URL and never carry the bearer token.
     const download = g.calls.find((c) => c.url.hostname === "contoso-my.sharepoint.com");

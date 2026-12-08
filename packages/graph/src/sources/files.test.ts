@@ -146,4 +146,23 @@ describe("fetchFiles", () => {
     expect(froms.sort((a, b) => a - b)).toEqual([0, 500, 1000]);
     expect(dataset.files).toHaveLength(1200);
   });
+
+  it("keeps files complete when search hits its cap", async () => {
+    const g = fakeGraph([
+      [
+        "/search/query",
+        (r: FakeRequest) => {
+          const req = (r.body as { requests: Array<{ from: number; size: number }> }).requests[0]!;
+          const hits = Array.from({ length: Math.max(0, Math.min(req.size, 1200 - req.from)) }, (_, i) => hit(item(`f${req.from + i}`, `Doc ${req.from + i}.docx`, "Projects")));
+          return searchReply(hits, 1200, req.from + hits.length < 1200);
+        },
+      ],
+    ]);
+    const sources = { "mail-sent": false, "mail-received": false, calendar: false, "teams-chat": false, "teams-channel": false, files: true, planner: false, todo: false, transcript: false };
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources }), fetchImpl: g.fetch, sleep: noSleep, limits: { maxFiles: 500 }, now: () => new Date("2026-12-06T00:00:00Z") });
+    const cov = dataset.coverage.find((c) => c.source === "files");
+    expect(cov).toMatchObject({ status: "complete", exhaustive: false });
+    expect(cov?.notes.some((n) => /^Search results capped at/.test(n))).toBe(true);
+  });
 });
+

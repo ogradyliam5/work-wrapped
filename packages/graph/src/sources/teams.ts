@@ -150,8 +150,11 @@ export async function fetchChats(ctx: SourceContext): Promise<SourceOutcome> {
     for (const r of responses) {
       const chatId = r.id;
       if (r.status !== 200) {
-        partial = true;
-        ctx.note(`Chat ${shortId(chatId)}: messages unavailable (HTTP ${r.status}).`);
+        // A chat you've lost access to (left a meeting chat, external chat removed) isn't missing
+        // data: it's no longer yours to read. Only other failures make the source partial.
+        const noAccess = r.status === 403 || r.status === 404;
+        if (!noAccess) partial = true;
+        ctx.note(noAccess ? `Chat ${shortId(chatId)}: you no longer have access to its messages (HTTP ${r.status}).` : `Chat ${shortId(chatId)}: messages unavailable (HTTP ${r.status}).`);
         state.next[chatId] = null;
         continue;
       }

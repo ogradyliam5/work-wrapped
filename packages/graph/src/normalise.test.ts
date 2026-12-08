@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPerson } from "./people";
+import { classifyPerson, makePerson, personFromIdentitySet, personFromRecipient } from "./people";
 import { normaliseEvent } from "./sources/calendar";
 import { normaliseDriveItem } from "./sources/files";
 import { normaliseMessage } from "./sources/mail";
@@ -101,8 +101,37 @@ describe("people heuristics", () => {
     [{ email: "AdeleV@contoso.com", name: "Adele Vance" }, "person"],
     [{ email: "nora.allen@contoso.com", name: "Nora Allen" }, "person"],
     [{ name: "Workflows", isApplication: true }, "bot"],
+    // Real-world senders that used to surface as collaborators
+    [{ name: "Microsoft Power Automate", email: "flow-noreply@microsoft.com" }, "bot"],
+    [{ name: "Fireflies.ai Notetaker Niamh", email: "fred@fireflies.ai" }, "bot"],
+    [{ name: "Fireflies.ai", email: "hello@fireflies.ai" }, "organisation"],
+    [{ name: "Loom", email: "hello@loom.com" }, "organisation"],
+    [{ name: "Test User", email: "testuser1@contoso.com" }, "service"],
+    // Real people stay people
+    [{ name: "Siobhan Byrne", email: "siobhan.byrne@contoso.com" }, "person"],
+    [{ name: "Satya Nadella", email: "satyan@microsoft.com" }, "person"],
+    [{ name: "Sam Test-Smith", email: "sam.test-smith@contoso.com" }, "person"],
+    [{ name: "Priya Shah", email: "priya@fabrikam.io" }, "person"],
+    [{}, "unknown"],
   ])("%o -> %s", (input, kind) => {
     expect(classifyPerson(input)).toBe(kind);
+  });
+
+  it("stores guest UPNs as the address they stand for, never the raw #EXT# string", () => {
+    const upn = "adele_fabrikam.com#EXT#@contoso.onmicrosoft.com";
+    expect(personFromRecipient(ME, { emailAddress: { name: upn, address: upn } })).toEqual({ name: "adele@fabrikam.com", email: "adele@fabrikam.com", kind: "person" });
+    expect(personFromRecipient(ME, { emailAddress: { name: "Adele Vance", address: upn } })).toMatchObject({ name: "Adele Vance", email: "adele@fabrikam.com" });
+  });
+
+  it("marks the user's own other accounts as me: aliases, guest identity, full display name", () => {
+    const user = { ...ME, displayName: "Aoife O'Brien", firstName: "Aoife", mail: "aoife@aoifeobrien.example", aliases: ["aoife@otherco.ie"] };
+    const upn = "obrienaoife9_example.org#ext#@obrienaoife9example.onmicrosoft.com";
+    expect(personFromRecipient(user, { emailAddress: { name: upn, address: upn } })).toMatchObject({ name: "obrienaoife9@example.org", isMe: true, kind: "person" });
+    expect(personFromRecipient(user, { emailAddress: { name: "aoife@otherco.ie", address: "aoife@otherco.ie" } }).isMe).toBe(true);
+    expect(personFromRecipient(user, { emailAddress: { name: "Aoife O'Brien", address: "aoife.personal@outlook.com" } }).isMe).toBe(true);
+    expect(personFromIdentitySet(user, { user: { id: "someone-else", displayName: "Aoife O'Brien" } }).isMe).toBe(true);
+    expect(personFromRecipient(user, { emailAddress: { name: "aoife@elsewhere.ie", address: "aoife@elsewhere.ie" } }).isMe).toBeUndefined();
+    expect(makePerson(user, { name: "Aoife Bot", isApplication: true, id: "app" }).isMe).toBeUndefined();
   });
 });
 
