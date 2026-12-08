@@ -260,6 +260,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    align-items: flex-start;
     pointer-events: none;
     color: rgb(255 255 255 / 0.86);
     font-size: 14px;
@@ -276,6 +277,17 @@
   .ww-aside__brand .ww-glyph {
     width: 26px;
     height: 26px;
+  }
+  /* While a panel is open the card moves aside, into the brand's corner on smaller windows: the
+     brand steps back (the card's own top bar carries the glyph). */
+  .ww-aside__brand {
+    transition: opacity 0.3s;
+  }
+  .ww-root--panel .ww-aside__brand {
+    opacity: 0;
+  }
+  .ww-reduced .ww-aside__brand {
+    transition: none;
   }
   /* One hint per line: a narrow column that stays clear of the card when a panel moves it aside. */
   .ww-aside__hint {

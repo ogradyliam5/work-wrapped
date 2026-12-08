@@ -46,3 +46,29 @@ test("desktop: 'How we counted' opens beside the card", async ({ page }, info) =
 
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test.describe("a small desktop window", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test("the card moving aside for the panel never runs into the brand or the keyboard hints", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the desktop frame needs a wide window");
+    await page.goto("/");
+    await page.getByRole("link", { name: "Try it with a sample year" }).click();
+    await page.getByRole("button", { name: "Generate the sample Wrapped" }).click();
+    await page.waitForURL(/#\/wrapped\//, { timeout: 30_000 });
+    await page.keyboard.press("Space");
+    await page.getByRole("button", { name: "How we counted" }).click();
+    await expect(page.getByRole("region", { name: "How we counted" })).toBeVisible();
+    await page.waitForTimeout(600);
+
+    const card = (await page.locator(".ww-stage").boundingBox())!;
+    for (const selector of [".ww-aside__brand", ".ww-aside__hint > *"]) {
+      for (const el of await page.locator(selector).all()) {
+        if (Number(await el.evaluate((e) => getComputedStyle(e).opacity)) < 0.05) continue;
+        const box = (await el.boundingBox())!;
+        const overlaps = box.x < card.x + card.width && card.x < box.x + box.width && box.y < card.y + card.height && card.y < box.y + box.height;
+        expect(overlaps, `${selector} ${JSON.stringify(box)} overlaps the card ${JSON.stringify(card)}`).toBe(false);
+      }
+    }
+  });
+});
