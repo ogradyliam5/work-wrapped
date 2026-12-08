@@ -121,9 +121,19 @@ export function mountWebApp(app: Express, config: ServerConfig, webRoot: string 
   if (!webRoot || !existsSync(join(webRoot, "index.html"))) return;
 
   if (config.hosted) {
-    app.get(["/privacy.html", "/terms.html"], (req, res, next) => {
-      const file = join(webRoot, req.path.slice(1));
-      if (!existsSync(file)) return next();
+    // express.static decodes and normalises the path before it looks for a file, so /%70rivacy.html, //privacy.html
+    // or /assets/..%2Fprivacy.html would reach the raw file. Resolve the path the same way and compare files instead.
+    const hostedPages = new Map(["privacy.html", "terms.html"].map((name) => [join(webRoot, name).toLowerCase(), join(webRoot, name)]));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      let path: string;
+      try {
+        path = decodeURIComponent(req.path);
+      } catch {
+        return next(); // express.static answers 400
+      }
+      const file = hostedPages.get(join(webRoot, path).replace(/[\\/]+$/, "").toLowerCase());
+      if (!file || !existsSync(file)) return next();
       res.setHeader("Cache-Control", "no-cache");
       res.type("html").send(hostedPage(readFileSync(file, "utf8"), config.operator));
     });

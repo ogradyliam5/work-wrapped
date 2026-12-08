@@ -315,6 +315,19 @@ describe("the hosted service (WW_HOSTED=on, workwrapped-hosted)", () => {
     });
   });
 
+  it("serves the hosted privacy and terms pages however the path is spelled, never the files as they are", async () => {
+    await withServer({}, async (base) => {
+      // express.static decodes and normalises the path, so each of these would otherwise reach the raw file.
+      for (const path of ["/%70rivacy.html", "/privacy%2Ehtml", "/%74erms.html", "//privacy.html", "/assets/..%2Fprivacy.html", "/PRIVACY.HTML"]) {
+        const res = await fetch(`${base}${path}`);
+        expect(res.status, path).toBe(200);
+        const html = await res.text();
+        expect(html, path).toContain("Example &lt;Operator&gt; &amp; Co");
+        expect(html, path).not.toMatch(/data-ww-/);
+      }
+    });
+  });
+
   it("puts an operator name or contact address with $ replacement patterns ($&, $', $`, $$) in as written", async () => {
     const name = "Cash $& Carry $' Co $` and $$";
     const contact = "https://operator.example/$&/$'/$$";
