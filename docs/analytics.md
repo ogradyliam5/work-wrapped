@@ -1,4 +1,4 @@
-# WorkWrapped Version 0 — the deterministic analytics engine
+# The analytics engine
 
 `@workwrapped/analytics` turns a normalised `Dataset` (Microsoft 365 metadata, optional snippets) into a
 complete, schema-valid `WrappedReport`. It makes **no LLM calls, uses no embeddings, no network and no
@@ -50,8 +50,8 @@ research ≤ 8 — **targets and caps, never quotas**.
 ## Pipeline
 
 1. **Context** — preferences (source toggles, content access, excluded people/keywords, after-hours),
-   period bounds in the user's zone, identity resolution (id/email aliases, bot/group detection, external
-   via `homeDomains`).
+   period bounds in the user's zone, identity resolution (id/email aliases, the shared participant rules
+   in [Who counts as a person](#who-counts-as-a-person), external via `homeDomains`).
 2. **Metrics** — see [metrics.md](metrics.md).
 3. **Projects** (no embeddings)
    - *Documents*: one per normalised mail subject (RE/FW/[tags]/ticket refs/numbers stripped), meeting
@@ -145,6 +145,35 @@ research ≤ 8 — **targets and caps, never quotas**.
    month.
 10. **Slides** — `planSlides` from `@workwrapped/story` (failures fall back to `[]`). The narrative is
     left empty for the story templates and AI providers.
+
+## Who counts as a person
+
+One classifier decides who can be a collaborator: `classifyParticipant` in
+`packages/schema/src/participants.ts`. Acquisition (`@workwrapped/graph`) stamps each `Person.kind` with
+it, and analysis re-checks every participant with the same rules, so a dataset stored before a rule
+existed still benefits. It is deliberately conservative: a participant stays a person unless the
+address or display name clearly says otherwise.
+
+| Kind | Recognised by |
+|---|---|
+| `bot` | Teams application identities; automated addresses (no-reply, notifications, mailer-daemon and the like) and automated subdomains; Microsoft service mailboxes; AI meeting notetakers and recorders (by name, vendor or domain); mail sent "via" a product |
+| `service` | Service mailboxes, and placeholder or test accounts |
+| `group` | Distribution lists and group addresses (`all-*`, `*-guild`), and list names without an address |
+| `organisation` | Role and shared mailboxes (sales@, support@) unless the display name is a person's; brand and organisation names |
+| `person` | Everyone else |
+
+- **Whole domains are never blocked.** Real people work at microsoft.com and github.com, so the rules
+  match the shape of the address's local part or the display name instead. An address that spells its
+  display name ("pedro.sales" for Pedro Sales) is a person even when a word in it looks like a role.
+- **The person's own other accounts are not collaborators.** `meAliasMatcher` recognises their id,
+  mail and aliases (`otherMails`, `proxyAddresses`, guest UPNs decoded), a sender with their full
+  display name, and, for a participant without a real display name, an address whose local part
+  contains both their first name and surname.
+- **Guests read as people.** Guest UPNs (`...#EXT#@...`) are decoded to the original address, which is
+  what the story shows, never the raw `#EXT#` string.
+- Non-people are kept out of every people metric and scene (circle, connections, new connections, the
+  summary). Automated mail is still read, compactly, because certification and milestone mail often
+  comes from no-reply senders.
 
 ## Results on the synthetic demo year (`generateDemoDataset()`, 9,803 records)
 

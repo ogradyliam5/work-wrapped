@@ -1,6 +1,6 @@
 # Microsoft 365 Agents Toolkit project for the WorkWrapped declarative agent.
 # Lifecycle: provision -> (sideload for dev) -> publish to the org catalog (admin approval).
-# Nothing here has been run. See docs/platform-deployment.md (steps marked BLOCKER need sign-in or admin approval).
+# Nothing here has been run. The deployed server builds the same agent into /teams-app.zip; see docs/deployment.md (The Copilot add-on).
 # yaml-language-server: $schema=https://aka.ms/m365-agents-toolkits/v1.9/yaml.schema.json
 version: v1.9
 

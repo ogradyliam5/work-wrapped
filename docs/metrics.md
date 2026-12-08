@@ -1,7 +1,7 @@
 # WorkWrapped metrics — definitions
 
 Every number in a WorkWrapped report is a `Metric` produced by `computeMetrics()` in
-`@workwrapped/analytics` (Version 0, deterministic). Each metric carries its own plain-language
+`@workwrapped/analytics` (deterministic). Each metric carries its own plain-language
 `definition`, a `calculation`, the `sources` it depends on, a `completeness` flag and, where useful, a
 `breakdown`. This page is the reference for all of them.
 
@@ -14,8 +14,14 @@ Every number in a WorkWrapped report is a `Metric` produced by `computeMetrics()
 - **Honest completeness.**
   - `complete` — every source was enumerated exhaustively.
   - `lower-bound` — a source is partial, search-based (`exhaustive: false`, `fromSearch`) or has a
-    retention gap; the true value can only be higher. UI copy says "at least".
-  - `partial` — one of several contributing sources is disabled, denied or unavailable.
+    retention gap; the true value can only be higher.
+  - `partial` — one of several contributing sources was denied, unavailable or failed. A source the
+    person turned off isn't a gap: the story covers what they picked, and "How we counted" lists it.
+  - `partial` and `lower-bound` read differently in the story. "At least" is only for a real gap: a
+    source that stopped partway (the 30-minute reading ceiling), lost history to retention, or was
+    refused. A count that is a lower bound only because it comes from search (files) is exact as far
+    as search goes, so it isn't marked "at least": the files scene says once that "Files are found
+    through Microsoft Search, which can miss a few, so the real number may be slightly higher".
   - A metric whose only source is unavailable is **omitted**, never reported as zero.
 - **Exclusions.** Drafts are ignored. Disabled sources (preferences) are ignored. When no explicit
   `preferences.sources` are passed, every source present in the dataset is used (acquisition already
@@ -31,8 +37,9 @@ individually. Duplicates are removed by id and by `iCalUId + start`.
 you organised or accepted (incl. tentatively), one file you last modified (or created, if someone else
 modified it last), or one task you completed. Activity units describe *rhythm*, not productivity.
 
-**Direct interaction** (collaboration) — with a real person (never bots, services, no-reply/notification/
-newsletter/mailer-daemon addresses, `all-*` / `*-guild` lists, groups or people you excluded):
+**Direct interaction** (collaboration) — with a real person, as decided by the shared participant rules
+([analytics.md](analytics.md#who-counts-as-a-person)): never bots, meeting notetakers, services, role or
+shared mailboxes, lists, organisations, test accounts, your own other accounts, or people you excluded:
 - 1:1 mail (either direction) and being on the **To** line of a small thread (≤ 6 recipients);
   Cc-only does not count;
 - replies in a mail thread you took part in (≤ 15 recipients);
@@ -65,7 +72,7 @@ Anything addressed to a distribution list, and meetings over 15 people, are neve
 | `activity.byWeekday` | count | Activity units by weekday name (`Monday` … `Sunday`). | as above | combined |
 | `activity.peakMonth` | month | Month number (1–12) with the most units; `valueLabel` e.g. "May 2026". Ties: earliest. | as above | combined |
 | `activity.peakWeekday` | weekday | 0 = Sunday … 6 = Saturday; `valueLabel` e.g. "Tuesday". | as above | combined |
-| `files.created` | count | Distinct files you created in the period. "At least" when search-based. | files | lower-bound if search |
+| `files.created` | count | Distinct files you created in the period. Search-based, so it can miss a few. | files | lower-bound if search |
 | `files.touched` | count | Distinct files you created in the period or whose latest modification in the period was yours. Only the last modifier is visible. `valueLabel` gives the last-modified-by-you count. Breakdown: month. | files | lower-bound if search |
 | `files.byLocation` | count | The `files.touched` set by location. Breakdown keyed `onedrive` / `sharepoint` / `teams` / `unknown` (all four, zero-filled). | files | lower-bound if search |
 | `files.byType` | count | The `files.touched` set by file family (see below). Breakdown keyed `word` / `excel` / `powerpoint` / `pdf` / `onenote` / `loop` / `visio` / `image` / `video` / `other` (all ten, zero-filled). | files | lower-bound if search |
@@ -105,7 +112,8 @@ and the presentation engine all read it from there. Extensions are matched case-
 - **New collaborators** depend on retention: someone you worked with before your retained data begins,
   but not in its first 30 days, can appear as new. People only ever Cc'd or seen in large meetings during
   the baseline still count as "seen".
-- **Files** come from search and expose only the last modifier, so file counts are lower bounds.
+- **Files** come from search and expose only the last modifier, so file counts are lower bounds. Search
+  can miss a few; the story says so in a footnote instead of marking every number.
 - **Copilot Chat and Cowork files** are recognised only by where those tools save files ("Microsoft
   Copilot Chat Files" in the OneDrive root; `Documents/Cowork/Tasks/<task>`). A file moved out of those
   folders is no longer recognised, and a file someone put there by hand is counted.

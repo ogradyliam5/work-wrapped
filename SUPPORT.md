@@ -48,12 +48,12 @@ way.
 - [README](README.md): what WorkWrapped is and the quick start.
 - [Contributing](CONTRIBUTING.md): setup, the dev loop and the product rules.
 - [Architecture](docs/architecture.md): how the pieces fit together.
-- [Deployment](docs/platform-deployment.md): deploying the web app, MCP server and agents to your own
-  tenant.
+- [Deployment](docs/deployment.md): deploying WorkWrapped to your own tenant, the tiers, the Copilot
+  add-on, updating and removing it.
 - [Microsoft Graph acquisition](docs/graph-acquisition.md): which data is read, with which permissions.
 - [Metrics](docs/metrics.md) and [story](docs/story.md): what every number and scene means.
-- [Providers](docs/providers.md) and [costs](docs/costs.md): the optional AI providers and what they
-  cost.
+- [Providers](docs/providers.md) and [costs](docs/costs.md): how Copilot's wording changes are
+  checked, and what WorkWrapped costs to run.
 - [MCP Apps](docs/mcp-apps.md): the MCP server, its tools and its configuration.
 - [Capability matrix](docs/capability-matrix.md): what each Microsoft 365 host supports.
 

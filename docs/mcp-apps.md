@@ -10,7 +10,7 @@ uses, saves the story to their own OneDrive and keeps nothing but build progress
 [Server builds](#server-builds-copilot-add-on)).
 
 ```
- Microsoft 365 Copilot / Copilot Studio            WorkWrapped MCP server (stateless, Streamable HTTP)
+ Microsoft 365 Copilot                             WorkWrapped MCP server (stateless, Streamable HTTP)
  ┌──────────────────────────────┐   POST /mcp      ┌──────────────────────────────────────────────┐
  │ orchestrator ── tools/call ──┼─────────────────▶│ bearer check (Entra JWKS, aud, scp, tid)     │
  │                              │   Bearer token    │ identity = oid ─▶ store.forUser(identity)    │
@@ -142,7 +142,7 @@ Sources:
    (`#/report/{id}[?slide=…]`, `#/generate`, `#/export/{id}?t=…`); the web app signs the user in with
    their own Entra identity, so the link alone grants nothing.
 3. **Adaptive Card summary** — `get_wrapped_report` returns a v1.5 card in
-   `_meta["workwrapped/adaptiveCard"]` for card-capable channels (e.g. a Copilot Studio topic in Teams).
+   `_meta["workwrapped/adaptiveCard"]` for card-capable channels.
 4. **Portable HTML** — from the export page the user can download a self-contained offline file
    (`@workwrapped/export`) containing only the slides they selected.
 
@@ -244,7 +244,7 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 | `WW_MAX_CONCURRENT_JOBS_TOTAL` | – | builds at once across all instances (needs `WW_JOB_TABLE_URL`) |
 | `WW_ENTRA_AUDIENCES` | `api://<clientId>,<clientId>` | add the Copilot SSO Application ID URI |
 | `WW_ENTRA_ALLOWED_TENANTS` / `WW_ENTRA_REQUIRED_SCOPE` | home tenant / `access_as_user` | |
-| `WW_ENTRA_ALLOWED_CLIENT_APPS` | any | e.g. Copilot token store + Copilot Studio connector app |
+| `WW_ENTRA_ALLOWED_CLIENT_APPS` | any | the WorkWrapped registration and, with the add-on, Copilot's token store (`ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b`) |
 | `WW_GRAPH_SCOPES` | `https://graph.microsoft.com/Files.ReadWrite` | OBO scopes for the ledger (same `/WorkWrapped` folder the web app writes) |
 
 ## Run locally
@@ -297,26 +297,6 @@ to `WW_AUTH=entra` before connecting a real tenant.
 3. Sideload, open https://m365.cloud.microsoft/chat, pick the agent, ask "show me my WorkWrapped".
    `-developer on` shows tool calls if the widget doesn't appear.
 
-## Connect from Copilot Studio (OAuth 2.0, manual)
-
-1. **API app** (`WorkWrapped MCP API`): Expose an API → `api://<api-client-id>`, scope `access_as_user`;
-   for OBO add a federated credential for the server's user-assigned managed identity (a client secret
-   only for local development) and the delegated Graph permissions the server reads, grant consent.
-2. **Connector client app** (`WorkWrapped Copilot Studio`): Web platform, client secret, API
-   permission `api://<api-client-id>/access_as_user` (grant consent).
-3. Copilot Studio → agent → **Tools → Add a tool → New tool → Model Context Protocol**: name
-   "WorkWrapped", a clear description (the orchestrator uses it), URL `https://<host>/mcp`.
-4. Authentication **OAuth 2.0 → Manual** (Entra ID has no dynamic client registration):
-   Client ID/secret of the connector app; Authorization URL
-   `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize`; Token URL template and Refresh URL
-   `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`; Scopes
-   `api://<api-client-id>/access_as_user offline_access`.
-5. Create, copy the **callback URL** into the connector app's Web redirect URIs, then **Create a new
-   connection** → sign in → **Add to agent**. Generative orchestration must be on.
-6. Optionally set `WW_ENTRA_ALLOWED_CLIENT_APPS` to the connector app id (and the token store id).
-7. Test in Microsoft Copilot or the Copilot Studio preview chat (MCP Apps aren't rendered in Teams or
-   web chat; users there get the text + deep link).
-
 ## Hosting and cost
 
 MCP hosting cost and model consumption are **separate bills**. The server makes no LLM calls; it costs
@@ -330,23 +310,19 @@ data rides in `_meta`).
 | Azure Container Apps (consumption) | Stateless HTTP container, scale to zero | Per-second vCPU/GiB + requests with a monthly free grant per subscription; needs a container image (not provided). |
 | Azure Functions / other serverless | Possible (stateless) | Per-execution; not validated for this server |
 
-Model consumption: Copilot Studio bills agent features in Copilot Credits (e.g. agent action 5,
-generative answer 2, tenant graph grounding 10); for users licensed for Microsoft 365 Copilot using the
-agent under their own identity these are **no charge** (fair use). Other users are metered.
-[Billing rates](https://learn.microsoft.com/microsoft-copilot-studio/requirements-messages-management) ·
+Model consumption: the declarative agent and its MCP tools run in Microsoft 365 Copilot for people with
+a Microsoft 365 Copilot licence, under their own identity; the server adds no AI cost of its own.
+[MCP apps in declarative agents](https://learn.microsoft.com/microsoft-365/copilot/extensibility/plugin-mcp-apps) ·
 [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing)
 
 ## Known gaps
 
 * `@azure/msal-node` isn't a dependency of the server; OBO and the refresh-token renewal are the
   equivalent raw token requests.
-* `#/connect` grants consent through the web app's own registration; the on-behalf-of exchange is made
-  by the API registration. Until the deployment (Part 4) makes them one registration, or lists the web
-  app in the API's `knownClientApplications`, consent may have to be granted by an administrator.
 * A build on another instance can't be cancelled from this one (the reply says so).
 * OneDrive preference storage depends on `OneDriveLedgerStore` exposing `loadPreferences`/`savePreferences`.
 * Web-app routes `#/report/:id`, `#/generate`, `#/export/:id?t=`, `#/settings` and the export-token check
   (`POST /api/export/verify`) must be implemented by `apps/web`.
-* Not yet tested in a live Copilot tenant (no deployment in this phase); verified with the SDK client,
-  HTTP tests and the local AppBridge host.
+* Not yet tested in a live Copilot tenant; verified with the SDK client, HTTP tests and the local
+  AppBridge host.
 * No rate limiting in-process (put Azure Front Door/APIM or `express-rate-limit` in front).

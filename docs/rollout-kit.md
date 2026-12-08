@@ -3,14 +3,20 @@
 Everything you need to share WorkWrapped with staff once it's deployed
 ([deployment.md](deployment.md)): a checklist, an announcement you can paste into Teams or email,
 answers to the questions people will ask, and what to tell your works council or data protection
-officer.
+officer. There are no invitation campaigns to set up: you tell people it's there, and each person
+starts their own story when they want to.
 
 ## Before you announce it
 
-- [ ] Generate your own Wrapped from the deployed site, and play it on a phone.
-- [ ] Decide whether to grant admin consent for the optional sources (Teams channels, meeting
-      transcripts, the Copilot Chat API). Without it, people still get the full Analytics version.
-- [ ] Upload the Teams app package and pin it for a pilot group with a setup policy.
+- [ ] Grant admin consent with the `adminConsentUrl` from the deployment's outputs. Without it, staff
+      see "Need admin approval" when they sign in.
+- [ ] Generate your own story from the deployed site, and play it on a phone and on a laptop.
+- [ ] Upload the Teams app (`https://<your app>/teams-app.zip`) and pin it for a pilot group with a
+      setup policy.
+- [ ] If you deployed the Copilot add-on: finish its single sign-on step, upload the Teams app again,
+      and check **Agents** in the Microsoft 365 admin center so the right people can use it.
+- [ ] Check the tier suits your headcount ([costs.md](costs.md)). Free pauses for the rest of the day
+      once its daily quota is used.
 - [ ] Ask two or three people outside IT to try it and tell you what confused them.
 - [ ] Share the "How WorkWrapped handles your data" answers below with your data protection officer
       and, where you have one, your works council.
@@ -29,10 +35,13 @@ Paste into a Teams post, Viva Engage or an email. Replace the bracketed parts.
 > It's private to you. It runs in your browser with your own sign-in, nobody else (including IT and
 > your manager) can see your story, and you decide whether to share any of it.
 >
-> Open it from the **WorkWrapped** app in Teams, or at [your web address]. It takes about a minute to
-> build.
+> Open it from the **WorkWrapped** app in Teams, or at [your web address]. It takes a minute or two
+> to build; a very busy mailbox can take longer.
 >
 > Questions? [Your contact or channel]
+
+If you deployed the Copilot add-on, add: "If you use Microsoft 365 Copilot, you can also ask
+WorkWrapped for your story in Copilot chat."
 
 ## Questions people will ask
 
@@ -46,15 +55,19 @@ What you choose on the setup page: email subjects, senders and dates; your calen
 chats; files you created or edited; Planner and To Do tasks. "Short previews" adds the first few
 lines Outlook already shows in your inbox. It never downloads full message bodies or attachments.
 
-**Is this measuring my productivity?**
-No. There are no scores, no rankings and no comparisons with anyone else. It counts things like
-meetings and messages only to tell your story, and says so plainly ("scheduled", "at least"), never
-"productive".
+**Which dates does it cover?**
+You choose: this year so far, last year, the last 12 or 6 months, or any dates up to two years with a
+name of your own, such as "Promotion period".
+
+**Is this keeping tabs on me?**
+No. Nobody else sees your story, and it isn't compared with anyone else's. It counts things like
+meetings and messages only to tell your story, and says plainly what each number means: meetings are
+"scheduled", never "attended".
 
 **Does it use AI?**
-The standard version uses plain calculations. If your organisation has switched on the Copilot
-option, Microsoft 365 Copilot can improve wording and project names, but it can't change any
-numbers or invent achievements. Deeper AI research is a separate button you'd have to press.
+No, not to build your story: it uses plain calculations. If your organisation has switched on the
+Copilot add-on and you ask Copilot to reword your story, Copilot can change the wording and project
+names, but it can't change any numbers or invent achievements.
 
 **Something's wrong in my story.**
 Open your report, then confirm, edit or hide any highlight, rename or merge projects, or pick a
@@ -76,10 +89,10 @@ A summary for data protection officers and works councils. The details are in
 | Question | Answer |
 |---|---|
 | Lawful scope | Each person processes their own data, with their own delegated permissions, on their own device. |
-| Central collection | None. No server stores or receives anyone's mailbox, calendar, chat or file content. |
+| Central collection | None. No server stores anyone's mailbox, calendar, chat or file content. With the optional Copilot add-on, your own App Service builds a person's story in memory when they ask for it in Copilot, saves it to their OneDrive and drops the data; it keeps only build progress (stage and counts). |
 | Admin access | Admins deploy the app. They can't open, generate or read anyone's report. |
 | Storage | The person's browser (IndexedDB) and, optionally, their own OneDrive folder `/WorkWrapped`. |
-| AI processing | Optional. Microsoft 365 Copilot runs inside your tenant's Copilot boundary; AI can only propose wording changes that are validated before use. |
+| AI processing | Optional, and only when the person asks Copilot to reword their story. Microsoft 365 Copilot runs inside your tenant's Copilot boundary; its changes are wording only and are validated before use. |
 | Retention | Controlled by the person; deleting the OneDrive folder and the browser data removes it. |
-| Monitoring | Not possible: there is no reporting across people, no aggregation and no ranking. |
-| Third parties | None. The app talks only to Microsoft Entra ID, Microsoft Graph and, if used, your own WorkWrapped MCP server. |
+| Reporting across people | None: there is no aggregation, no comparison between people and no admin view. |
+| Third parties | None. The app talks only to Microsoft Entra ID, Microsoft Graph and your own WorkWrapped App Service. |

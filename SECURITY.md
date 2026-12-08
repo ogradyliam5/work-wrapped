@@ -99,8 +99,8 @@ Vulnerabilities in the code in this repository, including:
   exceed its authority.
 - Requesting Graph permissions beyond those documented, or reading data the user did not choose to
   include.
-- Starting a paid (premium) AI run without the user's explicit confirmation, or bypassing the budget
-  ceiling or the single-premium rule.
+- A server build keeping a token, or any mail, chat, calendar or file content, beyond the build.
+- An administrator, or whoever runs the subscription, being able to read someone's story or data.
 - Secrets or tenant-specific identifiers committed to the repository.
 - Vulnerable dependencies, where the vulnerable code can actually be reached in WorkWrapped.
 

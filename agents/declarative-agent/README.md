@@ -1,12 +1,14 @@
 # WorkWrapped declarative agent (Microsoft 365 Agents Toolkit)
 
-Alternative route to show the **interactive WorkWrapped player (MCP App)** inside Microsoft 365 Copilot.
+The agent that shows the **interactive WorkWrapped player (MCP App)** inside Microsoft 365 Copilot. A
+deployment's server builds it into `/teams-app.zip` from its own settings once the Copilot add-on's single
+sign-on step is done ([deployment guide](../../docs/deployment.md#the-copilot-add-on)); this folder is for
+developing it with the Agents Toolkit.
+
 MCP Apps are documented for declarative agents with an MCP plugin in Microsoft 365 Copilot
 ([plugin-mcp-apps](https://learn.microsoft.com/microsoft-365/copilot/extensibility/plugin-mcp-apps)) and
 announced GA in Copilot Chat in March 2026
-([devblog](https://devblogs.microsoft.com/microsoft365dev/mcp-apps-now-available-in-copilot-chat/)), whereas the
-standard-harness Copilot Studio agent has no documented MCP Apps support (Teams and web chat explicitly not
-supported even for Copilot-harness agents).
+([devblog](https://devblogs.microsoft.com/microsoft365dev/mcp-apps-now-available-in-copilot-chat/)).
 
 Licensing: declarative agents are included with a Microsoft 365 Copilot licence ("No action is needed to enable
 agents for Microsoft 365 Copilot (Premium)") - [manage-agents-copilot-chat](https://learn.microsoft.com/copilot/manage/manage-agents-copilot-chat).

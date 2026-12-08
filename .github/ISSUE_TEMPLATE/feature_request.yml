@@ -37,9 +37,10 @@ body:
         - Story and scenes
         - Microsoft Graph data sources
         - Web app
-        - MCP server or MCP App (Microsoft 365 Copilot)
-        - Copilot Studio agents, Teams or flows
-        - AI providers (Copilot, premium research)
+        - Copilot add-on or MCP App (Microsoft 365 Copilot)
+        - Teams app
+        - Deployment (Deploy to Azure, Cloud Shell, tiers)
+        - Copilot wording patches
         - Export and sharing
         - CLI
         - Documentation

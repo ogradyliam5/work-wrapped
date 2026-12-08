@@ -1,19 +1,21 @@
 # Story planner (`@workwrapped/story`)
 
 The story planner turns a `WrappedReport` into an ordered list of `WrappedSlide`s. It is
-deterministic and uses no AI. Every processing mode (analytics-only, Copilot-enriched,
-premium) goes through the same planner. Validated AI narrative is used when it is present,
-and the template copy is written to stand on its own when it isn't.
+deterministic and uses no AI. Every story goes through the same planner, whether it was built
+in the browser or on the server, and whether or not Copilot has reworded it. Validated Copilot
+narrative is used when it is present, and the template copy is written to stand on its own when
+it isn't. A story has at most 15 scenes.
 
 ```ts
-import { planSlides, deriveArchetype, lookingAhead, planShareOptions, buildSummaryStats, formatNumber, formatHours } from "@workwrapped/story";
+import { planSlides, periodWords, deriveArchetype, lookingAhead, planShareOptions, buildSummaryStats, formatNumber, formatHours } from "@workwrapped/story";
 
-const slides = planSlides(report, { maxScenes: 18, preferences: { showArchetype: true } });
+const slides = planSlides(report, { preferences: { showArchetype: true } }); // at most 15 scenes
 ```
 
 | Export | Purpose |
 | --- | --- |
 | `planSlides(report, opts?)` | Ordered, validated slides following `SCENE_ORDER`. `opts.maxScenes` caps the count; it defaults to 15 (`DEFAULT_MAX_SCENES`), and `Infinity` plans every scene the data supports. Intro, summary and share are always kept. `opts.preferences` is a `Partial<UserPreferences>`. |
+| `periodWords(period)` | How the story names its period (see [Period wording](#period-wording)). |
 | `deriveArchetype(report)` | Work-style archetype from observable work signals, or `undefined` when they are weak. |
 | `lookingAhead(report)` | Two to four reflective suggestions from the data, phrased as invitations. |
 | `planShareOptions(slides)` | Share options for shareable slides. Nothing that names colleagues is pre-selected. |
@@ -57,6 +59,27 @@ const slides = planSlides(report, { maxScenes: 18, preferences: { showArchetype:
 - **Determinism.** The planner never reads the clock or uses `Math.random`. Copy variants
   are seeded by `reportId|userId|scene|slot`, and palettes by `reportId|period`.
 
+## Period wording
+
+A story covers whatever period the person chose, so no copy says "this year" on its own. `periodWords`
+gives every scene the right words for the period:
+
+| Period | `your` | `title` | `span` | `next` |
+| --- | --- | --- | --- | --- |
+| Calendar year 2026 | your 2026 | 2026 | year | 2027 |
+| The last 12 months | your last 12 months | The last 12 months | year | the year ahead |
+| The last 6 months | your last 6 months | The last 6 months | period | the months ahead |
+| Named: "Promotion period" | your promotion period | Promotion period | period | the months ahead |
+| Named: "Atlas launch" | your Atlas launch | Atlas launch | period | the months ahead |
+| Plain dates, March to August 2026 | your March – August 2026 | March – August 2026 | period | the months ahead |
+
+- A name keeps its own capitals unless its first word is a common word ("Promotion", "Review",
+  "Project", ...), which is lowered so it reads naturally mid-sentence.
+- "Year" wording ("You grew this year, too") is used only for a calendar year or the last 12 months;
+  other periods read "in this period".
+- The Intro and Summary show the year of the period's end in the dot-matrix display, and the
+  report hub's title reads "Niamh's last 12 months", "Niamh's 2026" or "Niamh's Atlas launch".
+
 ## Copy
 
 - Every scene has 3 or more headline phrasings and 3 kicker phrasings. One is chosen per
@@ -64,11 +87,16 @@ const slides = planSlides(report, { maxScenes: 18, preferences: { showArchetype:
   doesn't apply to the data, or that is longer than 60 characters, is skipped. If none
   fits, the headline is cut on a word boundary with "…". Headlines are at most 60
   characters and kickers at most 40.
-- Numbers use `report.user.locale`. When a metric's completeness is `lower-bound` or
-  `partial`, or one of its sources has partial coverage, the number reads "at least N" and
-  the footnote explains why. Estimates read "about N".
-- The files scene and the summary card are the exception: they mark lower bounds with a `+` ("455+")
-  and estimates with `~`, and their footnote says "Figures with a + are lower bounds".
+- Numbers use `report.user.locale`. "At least N" is only for a real gap: a metric whose
+  completeness is `partial`, or one of whose sources has partial coverage (it stopped partway, lost
+  history to retention, or was refused). The footnote then says "Some history wasn't available".
+  Estimates read "about N".
+- A count that is a lower bound only because it comes from search (files) is not marked "at least":
+  the files scene says once, in its footnote, that "Files are found through Microsoft Search, which can
+  miss a few, so the real number may be slightly higher" (or, when search stopped at its cap, how many
+  results it read).
+- The files scene and the summary card mark real-gap lower bounds with a `+` ("455+", rounded down, so
+  11.8 reads "11+") and estimates with `~`, and their footnote says "Figures with a + are lower bounds".
 - Footnotes carry each metric's `definition`, completeness notes, and the definitions of
   any comparisons.
 - Comparisons are approximate and say so:
@@ -126,7 +154,7 @@ not requested, errored, or turned off in preferences.
 | 2 | year-in-motion | Count metrics from mailSent, chatSent, meetingCount, channelPosts, filesTouched and tasksCompleted, each above 0 and from an available source. Received mail is never counted. | fewer than 2 counts | "{N} moments of work in motion", "Your year moved through {N} moments", "{N} emails and meetings". Comparison: "roughly X a working day". |
 | 3 | meeting-marathon | meetingHours (at least 1), meetingCount (at least 1), meetingSeries | calendar coverage unavailable, denied, not requested or errored, or calendar turned off in preferences; or a metric is missing | Every headline says **scheduled**: "{H} of scheduled meetings", "{N} scheduled meetings this year". The footnote says "not a record of attendance". Comparisons are defined in the footnote. |
 | 4 | rhythm | activityByMonth, or else the sum of monthly breakdowns of the count metrics; activityByWeekday (optional) | fewer than 3 active months | "{Month} was your busiest month", "Peak season: {Month}", "{Month} peaked, and {Weekday}s set the pace". The footnote says "not a measure of effort". |
-| 5 | files | filesTouched (the number and its month breakdown), filesByType, filesByLocation, filesTopSites, filesCreated, filesMadeWithAi, coworkTasks | the files source is off (not requested, denied, unavailable, errored or turned off in preferences), or fewer than 5 files | Headline (lower bounds with `+`): "455+ files created or edited", "You created or edited 455+ files", "Your {period} in 455+ files", "455+ files shaped by you". Up to two facts, plus one about AI-made files when there is one: the type fact ("Mostly Word documents" only when one family is a majority; "Word documents first, then Excel spreadsheets" when the top family has 25% or more; never when the top family is other), then the AI fact ("12+ made with Microsoft 365 Copilot", "9 Cowork tasks", "12+ made with Copilot, plus 9 Cowork tasks"), then a seeded choice of where they lived ("All of them lived in OneDrive" at 100%, "Most of them lived in OneDrive" at 50% or more, "SharePoint was their most common home" at 30% or more; never for unknown) or when they peaked ("Your busiest file month was September", needs 3 or more active months), and finally the busiest site (only when it strictly leads, has 2 or more files, and doesn't match a hidden project, an excluded keyword or an excluded person) or new files ("121+ of them were brand new"). File names are never shown. The footnote carries the definitions of what is shown, "File names are never shown", "not a score", "not how productive you were" for AI figures, and the `+` note. |
+| 5 | files | filesTouched (the number and its month breakdown), filesByType, filesByLocation, filesTopSites, filesCreated, filesMadeWithAi, coworkTasks | the files source is off (not requested, denied, unavailable, errored or turned off in preferences), or fewer than 5 files | Headline (a `+` only for a real gap; search-based counts are footnoted instead): "455+ files created or edited", "You created or edited 455+ files", "Your {period} in 455+ files", "455+ files shaped by you". Up to two facts, plus one about AI-made files when there is one: the type fact ("Mostly Word documents" only when one family is a majority; "Word documents first, then Excel spreadsheets" when the top family has 25% or more; never when the top family is other), then the AI fact ("12+ made with Microsoft 365 Copilot", "9 Cowork tasks", "12+ made with Copilot, plus 9 Cowork tasks"), then a seeded choice of where they lived ("All of them lived in OneDrive" at 100%, "Most of them lived in OneDrive" at 50% or more, "SharePoint was their most common home" at 30% or more; never for unknown) or when they peaked ("Your busiest file month was September", needs 3 or more active months), and finally the busiest site (only when it strictly leads, has 2 or more files, and doesn't match a hidden project, an excluded keyword or an excluded person) or new files ("121+ of them were brand new"). File names are never shown. The footnote carries the definitions of what is shown, "File names are never shown", "not a score", "not how productive you were" for AI figures, the search note and, for a real gap, the `+` note. |
 | 6 | circle | collaboratorsTotal (minus excluded people), the top 24 collaborators, graph edges and communities | fewer than 5 people, or fewer than 3 listed | "{N} people in your working world", "You worked directly with {N} people", "{N} people across {C} circles of work" |
 | 7 | connections | Collaborators with 4 or more active months and 10 or more direct interactions. The 5 steadiest are shown alphabetically. | fewer than 3 such people | "Your steadiest collaborators of {period}", "{n} collaborators, month after month". The footnote says "isn't a ranking". |
 | 8 | new-connections | collaboratorsNew (or `isNew`), up to 8 people in order of first month | fewer than 3 new people | "{N} new collaborators joined your story", "You started working with {N} new people" |

@@ -42,7 +42,7 @@ themselves.
 | `pnpm test:watch` | The same in watch mode |
 | `pnpm typecheck` | Type-checks the whole workspace (`tsc --noEmit`) |
 | `pnpm dev:web` | Runs the web app at http://localhost:5173 |
-| `pnpm demo` | Generates a synthetic year with the CLI into `out/demo` (report JSON, Cowork pack, portable HTML) |
+| `pnpm demo` | Generates a synthetic year with the CLI into `out/demo` (report JSON and portable HTML) |
 | `pnpm e2e` | Playwright journeys on desktop and mobile viewports |
 
 ### Demo mode
@@ -53,7 +53,7 @@ machine.
 
 To sign in against a real tenant you need your own Entra app registration. Copy
 `apps/web/.env.example` to `apps/web/.env.local` and fill in your own values; the deployment guide,
-[docs/platform-deployment.md](docs/platform-deployment.md), explains the registration. Never commit
+[docs/deployment.md](docs/deployment.md), explains the registration. Never commit
 `.env.local` or any file with real tenant or client IDs.
 
 ### Build outputs
@@ -93,21 +93,23 @@ ports first. To run the suite against a deployed site, set `E2E_BASE_URL`.
 
 | Path | Role |
 |---|---|
-| `packages/schema` | Versioned contracts (zod): records, ledger, slides, patches, report; shared time and id utilities |
+| `packages/schema` | Versioned contracts (zod): records, ledger, slides, patches, report; the shared participant rules; time and id utilities |
 | `packages/demo-data` | Deterministic synthetic year with planted ground truth and traps |
 | `packages/graph` | Delegated Microsoft Graph acquisition, checkpoints and coverage; the OneDrive ledger store |
-| `packages/analytics` | Version 0 engine: metrics, collaboration, projects, events, ranking of moments |
-| `packages/story` | Deterministic scene planner, copy templates, palettes and archetype |
-| `packages/providers` | Patch validation and application, provider registry and budgets, Copilot API adapters, premium handoffs |
+| `packages/analytics` | The analytics engine: metrics, collaboration, projects, events, ranking of moments |
+| `packages/story` | Deterministic scene planner, period-aware copy, palettes and archetype |
+| `packages/pipeline` | One pipeline from sign-in to story (`runPipeline`), shared by the browser's worker and server builds, and the period rules |
+| `packages/providers` | Validating and applying Copilot's wording patches |
 | `packages/wrapped-ui` | The presentation engine: `WrappedPlayer` and its scenes |
 | `packages/export` | Share bundles and the portable single-file HTML |
-| `apps/web` | Standalone single-page app (static hosting, MSAL sign-in, demo mode) |
-| `apps/mcp-server` | MCP server and the MCP App UI resource for Microsoft 365 Copilot |
+| `apps/web` | The web app (MSAL sign-in, a Web Worker for the pipeline, demo mode) |
+| `apps/mcp-server` | The one server: the web app, `/config.json`, `/teams-app.zip` and the Copilot add-on (MCP server and MCP App) |
 | `apps/cli` | Headless demo, generation, patching, export and benchmark |
-| `agents/` | Copilot Studio agents, Cowork skill, Teams cards, flows, declarative agent and JSON Schemas |
+| `agents/` | The declarative agent for Microsoft 365 Copilot and JSON Schemas |
+| `infra/`, `deploy/` | The Bicep template, the Deploy to Azure form and the Cloud Shell script |
 | `e2e/` | Playwright specs |
-| `scripts/` | JSON Schema export and the Entra app registration script |
-| `docs/` | Architecture, metrics, story, Graph acquisition, providers, MCP Apps, costs, deployment |
+| `scripts/` | JSON Schema export, release preparation, and the README images (`readme-screenshots.ts`, `readme-capture.ts`) |
+| `docs/` | Architecture, metrics, story, Graph acquisition, providers, MCP Apps, costs, deployment, status |
 
 Start with [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
 
@@ -121,37 +123,40 @@ code is. They come from [docs/architecture.md](docs/architecture.md), [docs/anal
 1. **Deterministic first.** Every fact comes from the deterministic analytics engine. The same
    dataset and options always produce the same report. The analytics engine makes no LLM calls, uses
    no embeddings and no network, and the story planner never reads the clock or uses `Math.random`.
-2. **AI providers return validated patches and never change metrics.** `IntelligencePatch` has no
-   metric operations at all. Providers can only update, add or reject events, rename projects and set
-   narrative text, and every operation is validated against ids, evidence and provider authority.
-   Metrics are never AI-generated.
+2. **AI returns validated patches and never changes metrics.** `IntelligencePatch` has no metric
+   operations at all. Copilot can only set narrative text, rename projects and reword or reject events
+   (`apply_story_patch`), and every operation is validated against ids and evidence. Metrics are never
+   AI-generated.
 3. **Never invent achievements.** Every event is backed by evidence records from the user's own data.
    A scene appears only when the data supports it: a sparse year gets a shorter story, not empty or
-   invented slides. Quantities come only from the evidence and are never invented. Uncertainty stays
-   visible: weak-evidence moments are marked as unconfirmed or become research candidates rather than
-   asserted facts.
-4. **No productivity rankings.** WorkWrapped never ranks people's productivity and never treats
-   message volume as productivity. Collaborators are chosen by consistency and shown alphabetically,
-   never ranked.
+   invented slides, and a story has at most 15 scenes. Quantities come only from the evidence and are
+   never invented. Uncertainty stays visible: weak-evidence moments are marked as unconfirmed rather
+   than asserted as facts.
+4. **Nothing that reads as monitoring.** WorkWrapped never ranks people, never scores them and never
+   treats message volume as output; avoid those words in copy. Collaborators are chosen by consistency
+   and shown alphabetically. Only real people count as collaborators: bots, notetakers, role mailboxes,
+   lists, organisations, test accounts and the person's own other accounts never do (the shared rules
+   in `packages/schema/src/participants.ts`).
 5. **Scheduled meeting time is not attendance.** Meeting figures describe what was *scheduled*. Copy
    always says scheduled, never attended.
 6. **Personal reports only under the user's own delegated identity.** Graph is read with the signed-in
    employee's own delegated token, for their own data only. No application permissions, no tenant-wide
-   exports, no metered export APIs. A campaign administrator's identity can never be used to read
-   anyone's data. In the MCP server every tool resolves the caller server-side and no tool accepts a
-   user id.
+   exports, no metered export APIs. An administrator's identity can never be used to read anyone's
+   data, and there is no admin view. In the MCP server every tool resolves the caller server-side and
+   no tool accepts a user id.
 7. **No tokens in rendered UI.** Tokens and configuration never reach the UI. The MCP App only sees
    tool results and server tool responses, and the Graph client only ever sends bearer tokens to
    Microsoft Graph, checking every absolute `nextLink` against that origin.
-8. **No paid AI triggered automatically.** Nothing premium is ever triggered automatically, on a
-   schedule or by a flow. The licence-only runtime never invokes premium providers. There is at most one
-   premium provider per Wrapped, with an explicit cost estimate and ceiling shown before the user
-   confirms.
+8. **No tokens or content at rest on the server, and no metered AI.** A server build holds the
+   person's token and data in memory only, and keeps nothing but build progress (stage and counts).
+   The server proves its identity with a managed identity, never a client secret. WorkWrapped never
+   calls a metered model API, and Copilot rewords a story only when the person asks it to.
 
-Related rules that follow from these: a metric whose only source is unavailable is omitted, never
-reported as zero; partial or search-based counts are shown as lower bounds ("at least"); content is
-metadata-first, and message bodies and attachments are never downloaded; share bundles strip evidence,
-excerpts, links and email addresses; and the user can delete everything.
+Related rules that follow from these: exact numbers win over speed (no fixed caps; mail is read in
+full); a metric whose only source is unavailable is omitted, never reported as zero; "at least" is
+only for real gaps (a source cut short, lost history or a refusal), and search-based file counts get a
+footnote instead; content is metadata-first, and message bodies and attachments are never downloaded;
+share bundles strip evidence, excerpts, links and email addresses; and the user can delete everything.
 
 ## Adding things
 
