@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import { loadConfig, type ServerConfig } from "./config";
+import { credentialLogLine, loadConfig, type ServerConfig } from "./config";
 import { createEntraTokenVerifier } from "./auth/entra";
 import { OneDriveLedgerAdapter } from "./onedrive-store";
 import { createHttpApp } from "./server";
@@ -13,7 +13,8 @@ export * from "./store";
 export * from "./tools";
 export { createHttpApp, createMcpServer, corsMiddleware, PLAYER_TOOL_META, PLAYER_RESOURCE_META, SERVER_INFO } from "./server";
 export { createEntraTokenVerifier } from "./auth/entra";
-export { createOboTokenProvider, ConsentRequiredError } from "./auth/obo";
+export { createOboTokenProvider, ConsentRequiredError, qualifyScopes } from "./auth/obo";
+export { managedIdentityAssertion, clientAuthFields, credentialStatus, CredentialUnavailableError, type ClientCredential } from "./auth/credential";
 export { OneDriveLedgerAdapter } from "./onedrive-store";
 export { buildMinimalReport } from "./minimal-report";
 export { loadDemoReport } from "./demo";
@@ -40,6 +41,8 @@ export async function main(): Promise<void> {
     const ui = (await isPlayerBuilt()) ? "built" : "NOT BUILT (run: pnpm --filter @workwrapped/mcp-server build:app)";
     console.log(`WorkWrapped MCP server on http://${config.host}:${config.port}/mcp`);
     console.log(`  auth=${config.auth} store=${store.kind} public=${config.publicUrl} web=${config.webOrigin} ui=${ui}`);
+    const credential = credentialLogLine(config);
+    if (credential) console.log(credential);
     if (config.auth === "dev") console.log("  DEV MODE: every caller is the fixed dev user. Do not expose this server publicly.");
   });
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { managedIdentityAssertion, type ClientCredential } from "./auth/credential";
 
 /**
  * Server configuration, read from environment variables (see docs/mcp-apps.md).
@@ -11,8 +12,13 @@ export interface EntraConfig {
   /** Home tenant of the app registration (used for OBO and as the default allow-list). */
   tenantId: string;
   clientId: string;
-  /** Only needed for OBO (WW_STORE=onedrive). */
-  clientSecret?: string;
+  /**
+   * How the server authenticates for on-behalf-of: a user-assigned managed identity registered as a
+   * federated credential (WW_MANAGED_IDENTITY_CLIENT_ID, preferred) or, for local development only,
+   * a client secret (WW_ENTRA_CLIENT_SECRET). When both are set the managed identity wins.
+   */
+  credential?: ClientCredential;
+  credentialKind: "managed-identity" | "secret" | "none";
   /** Accepted `aud` values, e.g. api://<clientId> plus the Copilot SSO Application ID URI. */
   audiences: string[];
   /** Tenant (`tid`) allow-list. */
@@ -78,6 +84,27 @@ export function copilotWidgetOrigin(publicUrl: string): string | undefined {
   }
 }
 
+function credentialFrom(env: NodeJS.ProcessEnv): Pick<EntraConfig, "credential" | "credentialKind"> {
+  const miClientId = env.WW_MANAGED_IDENTITY_CLIENT_ID;
+  if (miClientId) return { credentialKind: "managed-identity", credential: { kind: "assertion", getAssertion: managedIdentityAssertion({ clientId: miClientId, env }) } };
+  if (env.WW_ENTRA_CLIENT_SECRET) return { credentialKind: "secret", credential: { kind: "secret", secret: env.WW_ENTRA_CLIENT_SECRET } };
+  return { credentialKind: "none" };
+}
+
+/** Startup log line naming the on-behalf-of credential in use. Never includes a secret or an id. */
+export function credentialLogLine(config: Pick<ServerConfig, "entra">): string {
+  switch (config.entra?.credentialKind) {
+    case undefined:
+      return "";
+    case "managed-identity":
+      return "  on-behalf-of credential: managed identity (federated credential, no secret)";
+    case "secret":
+      return "  on-behalf-of credential: client secret (local development only; use a managed identity in Azure)";
+    default:
+      return "  on-behalf-of credential: none (OneDrive and server builds are unavailable)";
+  }
+}
+
 export const DEV_LINK_SECRET = "workwrapped-dev-link-secret-not-for-production";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -105,7 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     entra = {
       tenantId,
       clientId,
-      clientSecret: env.WW_ENTRA_CLIENT_SECRET || undefined,
+      ...credentialFrom(env),
       audiences: env.WW_ENTRA_AUDIENCES ? list(env.WW_ENTRA_AUDIENCES) : [`api://${clientId}`, clientId],
       allowedTenants: env.WW_ENTRA_ALLOWED_TENANTS ? list(env.WW_ENTRA_ALLOWED_TENANTS) : [tenantId],
       requiredScope: env.WW_ENTRA_REQUIRED_SCOPE ?? "access_as_user",

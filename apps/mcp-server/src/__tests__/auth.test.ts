@@ -1,10 +1,11 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK, type JWTVerifyGetKey } from "jose";
-import { loadConfig, type ServerConfig } from "../config";
+import { credentialLogLine, loadConfig, type ServerConfig } from "../config";
 import { createEntraTokenVerifier } from "../auth/entra";
-import { clearOboCache, ConsentRequiredError, createOboTokenProvider } from "../auth/obo";
+import { clearOboCache, ConsentRequiredError, createOboTokenProvider, qualifyScopes } from "../auth/obo";
+import { clientAuthFields, credentialStatus, CredentialUnavailableError, managedIdentityAssertion } from "../auth/credential";
 import { createIdentityResolver } from "../identity";
 import { createHttpApp } from "../server";
 import { MemoryLedgerStore } from "../store";
@@ -153,6 +154,14 @@ describe("HTTP endpoint in Entra mode", () => {
     expect(json.result.structuredContent).toMatchObject({ hasReport: false, demoAvailable: false });
   });
 
+  it("reports the credential kind on /healthz, never the credential", async () => {
+    const base = await start(entraConfig({ WW_ENTRA_CLIENT_SECRET: "health-secret-value" }));
+    const res = await fetch(`${base}/healthz`);
+    const text = await res.text();
+    expect(JSON.parse(text)).toMatchObject({ credential: "secret", credentialCheck: expect.any(String) });
+    expect(text).not.toContain("health-secret-value");
+  });
+
   it("limits CORS to configured origins", async () => {
     const base = await start();
     const ok = await fetch(`${base}/mcp`, { method: "OPTIONS", headers: { origin: "https://wrapped.example", "access-control-request-method": "POST" } });
@@ -211,5 +220,125 @@ describe("OBO token provider", () => {
 
     const consent = (async () => new Response(JSON.stringify({ error: "interaction_required" }), { status: 400 })) as unknown as typeof fetch;
     await expect(createOboTokenProvider(entra, "other", { fetch: consent }).getToken(["x"])).rejects.toBeInstanceOf(ConsentRequiredError);
+  });
+});
+
+describe("OBO token provider: managed identity and consent", () => {
+  const okFetch = (bodies: URLSearchParams[], signals: (AbortSignal | undefined)[] = []) =>
+    (async (_url: string, init: RequestInit) => {
+      bodies.push(new URLSearchParams(String(init.body)));
+      signals.push(init.signal ?? undefined);
+      return new Response(JSON.stringify({ access_token: "graph-token", expires_in: 3600 }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+  it("qualifies bare Graph scopes", () => {
+    expect(qualifyScopes(["Mail.ReadBasic", "offline_access", "api://x/y"])).toEqual(["api://x/y", "https://graph.microsoft.com/Mail.ReadBasic", "offline_access"]);
+  });
+
+  it.each([65001, 65004, 50076, 50079])("maps Entra error code %i to ConsentRequiredError carrying the scopes", async (code) => {
+    clearOboCache();
+    const entra = entraConfig({ WW_ENTRA_CLIENT_SECRET: "s3cret" }).entra!;
+    const failing = (async () => new Response(JSON.stringify({ error: "invalid_grant", error_codes: [code] }), { status: 400 })) as unknown as typeof fetch;
+    const err = await createOboTokenProvider(entra, `assertion-${code}`, { fetch: failing }).getToken(["Mail.ReadBasic"]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConsentRequiredError);
+    expect((err as ConsentRequiredError).scopes).toEqual(["https://graph.microsoft.com/Mail.ReadBasic"]);
+  });
+
+  it("gives up on a token request after 20 seconds", async () => {
+    clearOboCache();
+    const entra = entraConfig({ WW_ENTRA_CLIENT_SECRET: "s3cret" }).entra!;
+    const bodies: URLSearchParams[] = [];
+    const signals: (AbortSignal | undefined)[] = [];
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      await createOboTokenProvider(entra, "timeout-assertion", { fetch: okFetch(bodies, signals) }).getToken(["User.Read"]);
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+      expect(spy).toHaveBeenCalledWith(20_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("authenticates with a managed-identity federated assertion instead of a secret", async () => {
+    clearOboCache();
+    const msiCalls: string[] = [];
+    const msiFetch = (async (url: URL | string, init: RequestInit) => {
+      msiCalls.push(String(url));
+      expect((init.headers as Record<string, string>)["X-IDENTITY-HEADER"]).toBe("hdr");
+      return new Response(JSON.stringify({ access_token: "mi-assertion", expires_on: String(Math.floor(Date.now() / 1000) + 3600) }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const getAssertion = managedIdentityAssertion({ clientId: "mi-client", env: { IDENTITY_ENDPOINT: "http://127.0.0.1:1/msi/token", IDENTITY_HEADER: "hdr" }, fetch: msiFetch });
+    const entra = { ...entraConfig().entra!, credential: { kind: "assertion" as const, getAssertion }, credentialKind: "managed-identity" as const };
+    const bodies: URLSearchParams[] = [];
+    expect(await createOboTokenProvider(entra, "assertion-1", { fetch: okFetch(bodies) }).getToken(["User.Read"])).toBe("graph-token");
+    expect(await createOboTokenProvider(entra, "assertion-2", { fetch: okFetch(bodies) }).getToken(["User.Read"])).toBe("graph-token");
+    expect(msiCalls).toHaveLength(1); // the assertion is cached
+    expect(msiCalls[0]).toContain("resource=api%3A%2F%2FAzureADTokenExchange");
+    expect(msiCalls[0]).toContain("client_id=mi-client");
+    expect(bodies[0]?.get("client_assertion")).toBe("mi-assertion");
+    expect(bodies[0]?.get("client_assertion_type")).toBe("urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
+    expect(bodies[0]?.has("client_secret")).toBe(false);
+    expect(bodies[0]?.get("scope")).toBe("https://graph.microsoft.com/User.Read");
+  });
+
+  it("falls back to the instance metadata service outside App Service", async () => {
+    const urls: string[] = [];
+    const imds = (async (url: URL | string, init: RequestInit) => {
+      urls.push(String(url));
+      expect((init.headers as Record<string, string>).Metadata).toBe("true");
+      return new Response(JSON.stringify({ access_token: "imds-assertion", expires_in: "3600" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await managedIdentityAssertion({ clientId: "mi-client", env: {}, fetch: imds })()).toBe("imds-assertion");
+    expect(urls[0]).toMatch(/^http:\/\/169\.254\.169\.254\/metadata\/identity\/oauth2\/token\?/);
+  });
+
+  it("reports an unreachable or failing identity endpoint without the token", async () => {
+    const down = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    await expect(managedIdentityAssertion({ env: {}, fetch: down })()).rejects.toBeInstanceOf(CredentialUnavailableError);
+    expect(credentialStatus.state).toBe("failed");
+    const refused = (async () => new Response("{}", { status: 400 })) as unknown as typeof fetch;
+    await expect(managedIdentityAssertion({ env: {}, fetch: refused })()).rejects.toThrow(/400/);
+  });
+
+  it("builds client authentication fields for either credential", async () => {
+    expect(await clientAuthFields({ kind: "secret", secret: "s" })).toEqual({ client_secret: "s" });
+    expect(await clientAuthFields({ kind: "assertion", getAssertion: async () => "a" })).toEqual({
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: "a",
+    });
+  });
+
+  it("refuses the exchange when no credential is configured", async () => {
+    clearOboCache();
+    const entra = entraConfig().entra!;
+    await expect(createOboTokenProvider(entra, "a", { fetch: okFetch([]) }).getToken(["User.Read"])).rejects.toBeInstanceOf(CredentialUnavailableError);
+  });
+});
+
+describe("credential configuration", () => {
+  it("prefers the managed identity over a client secret when both are set", () => {
+    const config = entraConfig({ WW_MANAGED_IDENTITY_CLIENT_ID: "mi-client", WW_ENTRA_CLIENT_SECRET: "ignored-secret" });
+    expect(config.entra?.credentialKind).toBe("managed-identity");
+    expect(config.entra?.credential?.kind).toBe("assertion");
+  });
+
+  it("uses the client secret only as a local-development fallback, and nothing when neither is set", () => {
+    expect(entraConfig({ WW_ENTRA_CLIENT_SECRET: "dev-secret" }).entra?.credentialKind).toBe("secret");
+    expect(entraConfig().entra?.credentialKind).toBe("none");
+  });
+
+  it("logs which credential is in use, never its value", () => {
+    const mi = entraConfig({ WW_MANAGED_IDENTITY_CLIENT_ID: "mi-client-0000", WW_ENTRA_CLIENT_SECRET: "super-secret-value" });
+    const line = credentialLogLine(mi);
+    expect(line).toMatch(/managed identity/i);
+    expect(line).not.toContain("super-secret-value");
+    expect(line).not.toContain("mi-client-0000");
+    const secret = credentialLogLine(entraConfig({ WW_ENTRA_CLIENT_SECRET: "super-secret-value" }));
+    expect(secret).toMatch(/client secret/i);
+    expect(secret).not.toContain("super-secret-value");
+    expect(credentialLogLine(entraConfig())).toMatch(/none/i);
+    expect(credentialLogLine(loadConfig({ WW_AUTH: "dev" }))).toBe("");
   });
 });

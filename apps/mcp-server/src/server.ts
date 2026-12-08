@@ -8,6 +8,7 @@ import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from "@modelcontextprotocol
 import type { ServerConfig } from "./config";
 import { createIdentityResolver, type IdentityResolver } from "./identity";
 import { ConsentRequiredError, createOboTokenProvider } from "./auth/obo";
+import { credentialStatus } from "./auth/credential";
 import { verifyExportToken } from "./links";
 import { createWrappedTools, PLAYER_RESOURCE_URI, runTool, type ServiceDeps, type ToolDefinition } from "./tools";
 import { isPlayerBuilt, loadPlayerHtml, PLAYER_CSP } from "./ui-resource";
@@ -133,7 +134,16 @@ export function createHttpApp({ config, service, verifier }: HttpAppOptions): Ex
   // Liveness/readiness: registered before Host validation so platform probes (which may use the
   // pod IP as Host) succeed. Exposes no user data.
   app.get(["/healthz", "/health"], async (_req, res) => {
-    res.json({ status: "ok", name: SERVER_INFO.name, version: SERVER_INFO.version, auth: config.auth, store: service.store.kind, ui: (await isPlayerBuilt()) ? "built" : "missing" });
+    res.json({
+      status: "ok",
+      name: SERVER_INFO.name,
+      version: SERVER_INFO.version,
+      auth: config.auth,
+      store: service.store.kind,
+      ui: (await isPlayerBuilt()) ? "built" : "missing",
+      // Which on-behalf-of credential is configured and whether the last managed-identity request worked; never the credential.
+      ...(config.entra ? { credential: config.entra.credentialKind, credentialCheck: credentialStatus.state } : {}),
+    });
   });
 
   // DNS-rebinding protection (same behaviour as the SDK's createMcpExpressApp), then body parsing and CORS.
