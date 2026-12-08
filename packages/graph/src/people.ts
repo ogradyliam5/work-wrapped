@@ -37,7 +37,22 @@ export function isMe(user: UserIdentity, p: { id?: string | null; email?: string
   return matcherFor(user)(p);
 }
 
+/**
+ * People already made for a user, by their inputs. A heavy mailbox names the same few hundred people
+ * on hundreds of thousands of messages: sharing one frozen object per person saves most of the memory
+ * those references would take, and the classification work with it.
+ */
+const people = new WeakMap<object, Map<string, Person>>();
+
 export function makePerson(user: UserIdentity, input: PersonInput): Person {
+  let known = people.get(user);
+  if (!known) {
+    known = new Map();
+    people.set(user, known);
+  }
+  const key = `${input.isApplication ? "app" : "user"}|${input.id ?? ""}|${(input.email ?? "").trim().toLowerCase()}|${input.name ?? ""}`;
+  const cached = known.get(key);
+  if (cached) return cached;
   // Guest UPNs (x_domain.tld#EXT#@tenant) are stored and shown as the address they stand for.
   const email = normaliseAddress(input.email) ? participantLabel({ email: input.email }) : undefined;
   const name = participantLabel({ name: input.name, email }) || "Unknown";
@@ -46,6 +61,8 @@ export function makePerson(user: UserIdentity, input: PersonInput): Person {
   if (input.id) person.id = input.id;
   if (email) person.email = email;
   if (me) person.isMe = true;
+  Object.freeze(person);
+  known.set(key, person);
   return person;
 }
 

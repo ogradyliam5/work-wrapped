@@ -148,3 +148,14 @@ describe("helpers", () => {
     expect(stripHtml('<div><at id="0">Adele</at> please review <a href="https://x">this</a></div><attachment id="1"></attachment>')).toBe("Adele please review this");
   });
 });
+
+describe("memory", () => {
+  it("shares one Person object for the same sender across messages", () => {
+    const adele = { name: "Adele Vance", address: "AdeleV@contoso.com" };
+    const a = normaliseMessage(receivedMessage("m-a", "2026-03-30T09:00:00Z", adele) as never, "received", ME, false)!;
+    const b = normaliseMessage(receivedMessage("m-b", "2026-04-02T09:00:00Z", adele) as never, "received", ME, false)!;
+    expect(a.from).toBe(b.from);
+    expect(Object.isFrozen(a.from)).toBe(true);
+  });
+});
+
