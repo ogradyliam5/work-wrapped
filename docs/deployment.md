@@ -172,6 +172,10 @@ Earlier versions used a Static Web App for the web app, a separate App Service a
 ("WorkWrapped Web", "WorkWrapped API", "WorkWrapped Copilot Connector") and a client secret. This version creates one
 new App Service app and one new registration, "WorkWrapped", keyed by `uniqueName`.
 
+The script doesn't keep a 0.x deployment's values (its parameters were different, and its single sign-on URI belongs
+to the old registration): it takes only the region, from the resource group. Pass `-Tier` (0.x's `-Sku` isn't carried
+over) and, with the add-on, finish its [single sign-on step](#the-copilot-add-on) again for the new registration.
+
 The old server app is **not** removed by the upgrade. It keeps running on the same plan, which this version reuses,
 so it shares the plan's capacity (on Free, its 60 CPU minutes a day), and its settings still hold the old client secret
 (`WW_ENTRA_CLIENT_SECRET`). The script finds it and prints a warning with the exact command; once the new deployment
@@ -244,8 +248,9 @@ after the deployment:
 4. Download and upload the Teams app package again. In the Microsoft 365 admin center, check **Agents** so the agent
    is available to the right people.
 
-Keep passing the two values on later deployments; a deployment without them leaves the registration's extra
-Application ID URI out.
+Later deployments must keep the two values: a deployment without them leaves the registration's extra Application
+ID URI out, and Copilot can no longer sign in. The script keeps them by itself, and so does the portal's Redeploy; with
+the Deploy to Azure button, enter them again (see [changing tier](#changing-tier-and-updating)).
 
 ## Security model
 
@@ -268,15 +273,31 @@ Application ID URI out.
 
 ## Changing tier and updating
 
-Deploy again, with the button (choose the new tier) or `./deploy/deploy.ps1 -Tier organisation`. A redeployment:
+Every deployment sets all of the template's values again: the region, the tier, the custom domain, the Copilot
+add-on and its two single sign-on values. A value that isn't given goes back to its default: the region to the
+default one (which Azure refuses for resources that already exist), and the custom domain, the add-on and its single
+sign-on values to off. So:
+
+- **Cloud Shell: pass only what changes**, for example `./deploy/deploy.ps1 -Tier organisation`. The script takes
+  every value you don't pass from the last deployment of this template (its own `workwrapped-<name>` deployment, else
+  the newest one the portal made) and the region from the existing resource group, and prints the values it kept.
+  To turn something off, pass it: `-CopilotAddOn:$false`, `-CustomDomain ""`.
+- **Portal: use Redeploy**, not the button. In the resource group, open **Deployments**, select the last WorkWrapped
+  deployment and choose **Redeploy**: it opens with every value as it was; change the tier and deploy. The Deploy to
+  Azure button starts from the defaults, so with the button you must enter **every** value again (the same region,
+  the custom domain, the Copilot add-on and its two single sign-on values), or the ones you leave out are removed.
+
+A redeployment:
 
 - changes only the plan's size, Always On, autoscale and the Table storage;
 - keeps the same resources, the same app registration (found by `uniqueName`) and its consent;
 - merges the app settings, so a setting you added yourself stays;
 - keeps the export-link key, so links people already have keep working.
 
-To update to a new release, use that release's button (or `git checkout` its tag in Cloud Shell, or pass
-`-ReleaseTag v1.2.0`). The server keeps no user content, so nothing is lost.
+To update to a new release, `git checkout` its tag in Cloud Shell and run the script again (or pass
+`-ReleaseTag v1.2.0`); the values are kept as above. In the portal, use that release's button and enter every value
+again (Redeploy runs the template it was made with, so it doesn't change the release). The server keeps no user
+content, so nothing is lost.
 
 Moving **down** from Organisation leaves its storage account and autoscale setting in place (the server stops using
 them). Delete them in the resource group when you're ready: `az monitor autoscale delete -g <rg> -n autoscale-<name>`
@@ -331,12 +352,16 @@ need a real subscription and tenant to confirm. Each has a fallback.
 
 ## Reference: deploy.ps1 parameters
 
+The defaults are for a first deployment. On a redeployment, `-Tier`, `-Location`, `-CopilotAddOn`, `-CustomDomain` and
+the two single sign-on values you don't pass are kept from the last deployment (the region from the resource group
+if there is none), and the script prints them; see [changing tier](#changing-tier-and-updating).
+
 | Parameter | Default | Purpose |
 |---|---|---|
 | `-Tier` | `free` | `free`, `team` or `organisation` |
 | `-CopilotAddOn` | off | Add WorkWrapped to Microsoft 365 Copilot chat |
 | `-Name` | `workwrapped` | Short name for the resources; any other value also names the registration "WorkWrapped (name)", so several deployments can share a tenant |
-| `-Location` | `westeurope` | Azure region |
+| `-Location` | `westeurope`, or the existing resource group's region | Azure region |
 | `-ResourceGroup` | `rg-<Name>` | Created if missing |
 | `-ReleaseTag` | the release the template names | A tag such as `v1.2.0`, or `latest` |
 | `-Repository` | `ogradyliam5/workwrapped` | Where `-ReleaseTag`'s package comes from (a fork's releases) |

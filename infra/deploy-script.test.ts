@@ -59,6 +59,98 @@ describe("deploy/deploy.ps1", () => {
     expect(code).not.toMatch(/&\s*az ad (app|sp) (delete|create|update)/);
   });
 
+  describe("a redeployment keeps what the admin didn't pass", () => {
+    const defaults = { Tier: "free", Location: "westeurope", CopilotAddOn: false, CustomDomain: "", CopilotSsoApplicationIdUri: "", CopilotAuthConfigId: "" };
+    /** properties.parameters of the last deployment of this template, as az deployment group show returns it. */
+    const lastDeployment = {
+      name: { type: "String", value: "workwrapped" },
+      location: { type: "String", value: "uksouth" },
+      tier: { type: "String", value: "team" },
+      copilotAddOn: { type: "Bool", value: true },
+      packageUrl: { type: "String", value: "https://github.com/o/r/releases/download/v1.0.0/workwrapped-app.zip" },
+      customDomain: { type: "String", value: "wrapped.contoso.example" },
+      copilotSsoApplicationIdUri: { type: "String", value: "api://auth-1111/workwrapped" },
+      copilotAuthConfigId: { type: "String", value: "T_1111" },
+    };
+    interface Case {
+      passed: Record<string, unknown>;
+      previous: unknown;
+      groupLocation: string;
+    }
+    interface Resolved {
+      values: Record<string, unknown>;
+      carried: { Name: string; Value: unknown; From: string }[];
+    }
+    /** Resolve-DeploymentValues for each case: the script's defaults, overridden by what was "passed". */
+    function resolve(...cases: Case[]): Resolved[] {
+      const body = [
+        "$results = foreach ($c in @($env:WW_CASES | ConvertFrom-Json)) {",
+        "  $current = [ordered]@{}",
+        "  foreach ($p in $c.current.PSObject.Properties) { $current[$p.Name] = $p.Value }",
+        "  $r = Resolve-DeploymentValues -Current $current -Passed @($c.passed) -Previous $c.previous -GroupLocation $c.groupLocation",
+        "  [pscustomobject]@{ values = $r.Values; carried = @($r.Carried) }",
+        "}",
+        "ConvertTo-Json -Compress -Depth 6 -InputObject @($results)",
+      ].join("\n");
+      const input = cases.map((c) => ({ current: { ...defaults, ...c.passed }, passed: Object.keys(c.passed), previous: c.previous, groupLocation: c.groupLocation }));
+      return runFunction("Resolve-DeploymentValues", body, { WW_CASES: JSON.stringify(input) }) as Resolved[];
+    }
+
+    it.skipIf(!hasPwsh)("a tier change keeps the region, custom domain, Copilot add-on and its single sign-on values from the last deployment", () => {
+      const [r] = resolve({ passed: { Tier: "organisation" }, previous: lastDeployment, groupLocation: "uksouth" });
+      expect(r!.values).toEqual({
+        Tier: "organisation",
+        Location: "uksouth",
+        CopilotAddOn: true,
+        CustomDomain: "wrapped.contoso.example",
+        CopilotSsoApplicationIdUri: "api://auth-1111/workwrapped",
+        CopilotAuthConfigId: "T_1111",
+      });
+      // Each value carried over is named, so the script can print it.
+      expect(r!.carried.map((c) => c.Name).sort()).toEqual(["CopilotAddOn", "CopilotAuthConfigId", "CopilotSsoApplicationIdUri", "CustomDomain", "Location"]);
+      expect(r!.carried.find((c) => c.Name === "CustomDomain")).toMatchObject({ Value: "wrapped.contoso.example" });
+    });
+
+    it.skipIf(!hasPwsh)("with nothing passed, keeps the tier too; what the admin passes always wins, including -CopilotAddOn:$false and an empty -CustomDomain", () => {
+      const [same, changed] = resolve(
+        { passed: {}, previous: lastDeployment, groupLocation: "uksouth" },
+        { passed: { Location: "uksouth", CopilotAddOn: false, CustomDomain: "" }, previous: lastDeployment, groupLocation: "uksouth" },
+      );
+      expect(same!.values.Tier).toBe("team");
+      expect(changed!.values).toMatchObject({ Tier: "team", CopilotAddOn: false, CustomDomain: "", CopilotSsoApplicationIdUri: "api://auth-1111/workwrapped" });
+      expect(changed!.carried.map((c) => c.Name)).not.toContain("CopilotAddOn");
+      expect(changed!.carried.map((c) => c.Name)).not.toContain("CustomDomain");
+    });
+
+    it.skipIf(!hasPwsh)("takes the region from the existing resource group when there is no earlier deployment of this template", () => {
+      const [rgOnly, fresh, zeroX] = resolve(
+        { passed: {}, previous: null, groupLocation: "northeurope" },
+        { passed: {}, previous: null, groupLocation: "" },
+        // A 0.x deployment had the same name but other parameters; its old single sign-on URI belongs to the old registration.
+        { passed: {}, previous: { name: { value: "workwrapped" }, location: { value: "swedencentral" }, sku: { value: "B1" }, copilotSsoApplicationIdUri: { value: "api://auth-old/x" } }, groupLocation: "northeurope" },
+      );
+      expect(rgOnly!.values).toEqual({ ...defaults, Location: "northeurope" });
+      expect(rgOnly!.carried).toEqual([expect.objectContaining({ Name: "Location", Value: "northeurope" })]);
+      expect(fresh!.values).toEqual(defaults);
+      expect(fresh!.carried).toEqual([]);
+      expect(zeroX!.values).toEqual({ ...defaults, Location: "northeurope" });
+    });
+
+    it("reads the last deployment and the resource group's region, applies the result to every template value and prints what it kept", () => {
+      expect(code).toMatch(/deployment group show -g \$ResourceGroup -n \$DeploymentName --query properties\.parameters/);
+      expect(code).toMatch(/"group", "show", "-n", \$ResourceGroup, "--query", "location"/);
+      expect(code).toMatch(/Resolve-DeploymentValues -Current [^\n]*-Passed @\(\$PSBoundParameters\.Keys\) -Previous \$previous -GroupLocation \$groupLocation/);
+      for (const v of ["Tier", "Location", "CopilotAddOn", "CustomDomain", "CopilotSsoApplicationIdUri", "CopilotAuthConfigId"]) {
+        expect(code, v).toMatch(new RegExp(`\\$${v} = [^\\n]*\\$resolved\\.Values\\.${v}\\b`));
+      }
+      // Resolved before the plan is shown and before the parameters are built.
+      const resolvedAt = code.indexOf("$resolved = Resolve-DeploymentValues");
+      expect(resolvedAt).toBeGreaterThan(0);
+      expect(resolvedAt).toBeLessThan(code.indexOf('Write-Step "Plan"'));
+      expect(code.slice(code.indexOf('Write-Step "Plan"'), code.indexOf("Proceed?"))).toMatch(/\$resolved\.Carried/);
+    });
+  });
+
   describe("upgrading from 0.x", () => {
     it.skipIf(!hasPwsh)("recognises the 0.x server app (<name>-mcp-<6 characters>) among the group's apps, and nothing else", () => {
       const names = ["workwrapped-mcp-a1b2c3", "workwrapped-k3x9q2", "workwrapped-mcp-a1b2c3-staging", "other-mcp-a1b2c3", "workwrapped-mcpabc123", "Workwrapped-mcp-zz99yy"];

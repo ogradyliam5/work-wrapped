@@ -14,7 +14,8 @@
     ./deploy/deploy.ps1 -WhatIf           # see what it would do
     ./deploy/deploy.ps1 -Tier team
 
-  What it does (running it again upgrades in place; nothing is duplicated):
+  What it does (running it again upgrades in place; nothing is duplicated, and every value you don't
+  pass, such as the region, custom domain and Copilot add-on, is kept from the last deployment):
     1. Preflight  - Azure CLI and Bicep, sign-in, tenant, subscription; warns about what a 0.x WorkWrapped
                     left behind (app registrations found by display name, a Static Web App, the old
                     <name>-mcp-* server app with its client secret) and prints the commands to remove
@@ -36,6 +37,10 @@
 
 .EXAMPLE
   ./deploy/deploy.ps1 -Tier organisation -Location uksouth -CopilotAddOn
+
+.EXAMPLE
+  # Change only the size: the region, custom domain and Copilot add-on stay as they are
+  ./deploy/deploy.ps1 -Tier organisation
 
 .EXAMPLE
   # Finish the Copilot add-on with the values the Teams Developer Portal gave (see docs/deployment.md)
@@ -111,6 +116,16 @@ function Invoke-AzJson {
   return $text | ConvertFrom-Json -Depth 50
 }
 
+# Like Invoke-AzJson, but $null (and no error output) when az fails or finds nothing, e.g. a deployment that doesn't exist.
+function Invoke-AzJsonOrNull {
+  $azArgs = @($args)
+  $out = & az @azArgs --only-show-errors -o json 2>$null
+  if ($LASTEXITCODE -ne 0) { return $null }
+  $text = ($out -join "`n").Trim()
+  if (-not $text -or $text -eq "null") { return $null }
+  return $text | ConvertFrom-Json -Depth 50
+}
+
 function Invoke-AzValue {
   param([Parameter(Mandatory)] [string[]] $Arguments, [switch] $AllowFailure)
   $out = & az @Arguments --only-show-errors -o tsv 2>$null
@@ -126,6 +141,49 @@ function Get-Output($Outputs, [string] $Key, $Default = "") {
   $v = $Outputs.$Key.value
   if ($null -eq $v) { return $Default }
   return $v
+}
+
+# What a redeployment keeps. Every template value the admin didn't pass comes from the last deployment of
+# this template (one with a tier parameter: a 0.x deployment's values, such as its single sign-on URI, belong
+# to the old registrations), else the region from the existing resource group, else the script's default.
+# Without this, "-Tier organisation" alone would put the region back to the default (Azure refuses to move
+# resources that exist) and drop the custom domain, the Copilot add-on and its single sign-on values.
+# The package is not kept: the checked-out release's template names its own (or -ReleaseTag does).
+function Resolve-DeploymentValues {
+  param(
+    # Every value as given or defaulted, by script parameter name
+    [Parameter(Mandatory)] [System.Collections.IDictionary] $Current,
+    # The parameters given on the command line
+    [string[]] $Passed = @(),
+    # properties.parameters of the last deployment ({ "tier": { "value": ... }, ... }), or $null
+    $Previous,
+    # The existing resource group's region, or ""
+    [string] $GroupLocation = ""
+  )
+  $templateName = [ordered]@{
+    Tier                       = "tier"
+    Location                   = "location"
+    CopilotAddOn               = "copilotAddOn"
+    CustomDomain               = "customDomain"
+    CopilotSsoApplicationIdUri = "copilotSsoApplicationIdUri"
+    CopilotAuthConfigId        = "copilotAuthConfigId"
+  }
+  $ofThisTemplate = $null -ne $Previous -and $null -ne $Previous.PSObject.Properties["tier"]
+  $values = [ordered]@{}
+  foreach ($key in $Current.Keys) { $values[$key] = $Current[$key] }
+  $carried = @()
+  foreach ($key in $templateName.Keys) {
+    if ($Passed -contains $key) { continue }
+    $last = if ($ofThisTemplate) { $Previous.PSObject.Properties[$templateName[$key]] } else { $null }
+    if ($last -and $null -ne $last.Value -and $last.Value.PSObject.Properties["value"] -and $null -ne $last.Value.value) {
+      $values[$key] = $last.Value.value
+      if ("$($last.Value.value)" -ne "") { $carried += [pscustomobject]@{ Name = $key; Value = $last.Value.value; From = "the last deployment" } }
+    } elseif ($key -eq "Location" -and $GroupLocation) {
+      $values[$key] = $GroupLocation
+      $carried += [pscustomobject]@{ Name = $key; Value = $GroupLocation; From = "the resource group's region" }
+    }
+  }
+  return [pscustomobject]@{ Values = $values; Carried = $carried }
 }
 
 # 0.x ran the server as its own App Service app, <name>-mcp-<6 characters>, on the plan this version reuses.
@@ -232,21 +290,56 @@ if ($rgExists) {
   }
 }
 
+# A redeployment keeps what was set last time (see Resolve-DeploymentValues): the last deployment of this
+# template for this name is the script's own (workwrapped-<name>), else the newest one the portal made.
+$previous = $null
+$groupLocation = ""
+if ($rgExists) {
+  $groupLocation = Invoke-AzValue -Arguments (@("group", "show", "-n", $ResourceGroup, "--query", "location") + $Sub) -AllowFailure
+  $previous = Invoke-AzJsonOrNull deployment group show -g $ResourceGroup -n $DeploymentName --query properties.parameters @Sub
+  if ($null -eq $previous -or $null -eq $previous.PSObject.Properties["tier"]) {
+    $previous = Invoke-AzJsonOrNull deployment group list -g $ResourceGroup --query "sort_by([?properties.parameters.tier && properties.parameters.name.value=='$Name'], &properties.timestamp)[-1].properties.parameters" @Sub
+  }
+}
+$given = [ordered]@{
+  Tier                       = $Tier
+  Location                   = $Location
+  CopilotAddOn               = [bool]$CopilotAddOn
+  CustomDomain               = $CustomDomain
+  CopilotSsoApplicationIdUri = $CopilotSsoApplicationIdUri
+  CopilotAuthConfigId        = $CopilotAuthConfigId
+}
+$resolved = Resolve-DeploymentValues -Current $given -Passed @($PSBoundParameters.Keys) -Previous $previous -GroupLocation $groupLocation
+$Tier = $resolved.Values.Tier
+$Location = $resolved.Values.Location
+$CopilotAddOn = [bool]$resolved.Values.CopilotAddOn
+$CustomDomain = $resolved.Values.CustomDomain
+$CopilotSsoApplicationIdUri = $resolved.Values.CopilotSsoApplicationIdUri
+$CopilotAuthConfigId = $resolved.Values.CopilotAuthConfigId
+
 $packageUrl = ""
 if ($ReleaseTag) {
   $packageUrl = if ($ReleaseTag -eq "latest") { "https://github.com/$Repository/releases/latest/download/workwrapped-app.zip" } else { "https://github.com/$Repository/releases/download/$ReleaseTag/workwrapped-app.zip" }
 }
-if ($CustomDomain -and $Tier -eq "free") { Write-Hint "Custom domains need -Tier team or above; -CustomDomain is ignored on Free." }
-if (($CopilotSsoApplicationIdUri -or $CopilotAuthConfigId) -and -not $CopilotAddOn) { Write-Hint "-CopilotSsoApplicationIdUri and -CopilotAuthConfigId only apply with -CopilotAddOn." }
+if ($CustomDomain -and $Tier -eq "free") { Write-Hint "Custom domains need -Tier team or above; the custom domain ($CustomDomain) is ignored on Free." }
+if (($CopilotSsoApplicationIdUri -or $CopilotAuthConfigId) -and -not $CopilotAddOn) { Write-Hint "The Copilot single sign-on values (-CopilotSsoApplicationIdUri, -CopilotAuthConfigId) only apply with -CopilotAddOn." }
 
 Write-Step "Plan"
 Write-Info "Tenant          $TenantId"
 Write-Info "Subscription    $subName"
-Write-Info "Resource group  $ResourceGroup ($(if ($rgExists) { 'exists' } else { "new, $Location" }))"
+Write-Info "Resource group  $ResourceGroup ($(if ($rgExists) { 'exists' } else { 'new' }))"
+Write-Info "Region          $Location"
 Write-Info "Size            $Tier$(switch ($Tier) { 'free' { ' (App Service F1, no cost)' } 'team' { ' (App Service B1, about $13 a month)' } default { ' (App Service P0v3 with autoscale 1-3, about $60-$180 a month)' } })"
 Write-Info "Copilot add-on  $(if ($CopilotAddOn) { 'on' } else { 'off' })"
 Write-Info "Package         $(if ($packageUrl) { $packageUrl } else { 'the release named in infra/main.bicep' })"
 if ($CustomDomain -and $Tier -ne "free") { Write-Info "Custom domain   $CustomDomain" }
+if (@($resolved.Carried).Count -gt 0) {
+  Write-Info "Kept as they are (not passed this time; pass the parameter to change one):"
+  foreach ($kept in $resolved.Carried) {
+    $shown = if ($kept.Value -is [bool]) { if ($kept.Value) { "on" } else { "off" } } else { $kept.Value }
+    Write-Info ("  -{0,-27} {1}  (from {2})" -f $kept.Name, $shown, $kept.From)
+  }
+}
 
 if (-not $script:IsWhatIf -and -not $Yes -and (Test-Interactive)) {
   $answer = Read-Host "    Proceed? [y/N]"
