@@ -1,4 +1,4 @@
-import { clamp01, stableId, type Dataset, type Evidence, type Project } from "@workwrapped/schema";
+import { appendAll, clamp01, stableId, type Dataset, type Evidence, type Project } from "@workwrapped/schema";
 import { memo, toContext, type AnalysisContext } from "./context";
 import { evidenceFromRecord, recordIndex, recordMs, type AnyRecord } from "./evidence";
 import { countedMeetings } from "./interactions";
@@ -402,7 +402,7 @@ function linkScore(ctx: AnalysisContext, a: Group, b: Group): number | null {
 }
 
 function mergeGroups(into: Group, from: Group) {
-  into.docs.push(...from.docs);
+  appendAll(into.docs, from.docs);
   addInto(into.centroid, from.centroid);
   for (const p of from.participants) into.participants.add(p);
   for (const m of from.months) into.months.add(m);
@@ -655,7 +655,7 @@ function runDiscovery(ctx: AnalysisContext): ProjectDiscovery {
     for (const ref of merge.from) {
       const src = current.find((x) => x !== target && matches(ref, { id: idFor(x.c, x.name), name: x.name }));
       if (!src || !clusters.includes(src.c)) continue;
-      target.c.docs.push(...src.c.docs);
+      appendAll(target.c.docs, src.c.docs);
       for (const a of src.c.anchors) target.c.anchors.add(a);
       clusters = clusters.filter((c) => c !== src.c);
     }
@@ -774,7 +774,7 @@ function runDiscovery(ctx: AnalysisContext): ProjectDiscovery {
     }
     if (last) reps.set(last.id, last);
     const evs = [...reps.values()].slice(0, 6).map((r) => evidenceFromRecord(ctx, r));
-    evidence.push(...evs);
+    appendAll(evidence, evs);
     const codes = [...new Set(x.c.docs.flatMap((d) => [...d.codeLabels.entries()].filter(([k]) => x.c.anchors.has(k)).map(([, v]) => v)))].sort();
     const activeMonths = Object.keys(sortedMonths).length;
     const score = clamp01(0.4 * (recs.length / maxActivity) + 0.25 * (activeMonths / Math.max(1, ctx.months.length)) + 0.2 * (kinds.size / 6) + 0.15 * Math.min(1, people.size / 8));

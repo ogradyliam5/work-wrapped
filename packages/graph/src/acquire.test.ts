@@ -273,5 +273,36 @@ describe("acquireDataset", () => {
     expect(cov?.status).toBe("partial");
     expect(cov?.exhaustive).toBe(false);
   });
+
+  it("carries over a resumed source of 160,000 records", async () => {
+    const me = { name: "Megan Bowen", email: "MeganB@contoso.com", kind: "person" as const, isMe: true };
+    const adele = { name: "Adele Vance", email: "AdeleV@contoso.com", kind: "person" as const };
+    const mail = Array.from({ length: 160_000 }, (_, i) => ({
+      kind: "mail" as const,
+      id: `bulk-${i}`,
+      subject: "Update",
+      sentAt: new Date(Date.UTC(2026, 0, 1) + (i % 300) * 86_400_000).toISOString(),
+      direction: "sent" as const,
+      from: me,
+      to: [adele],
+      cc: [],
+      hasAttachments: false,
+    }));
+    const resumeFrom = Dataset.parse({ user: ME, period: YEAR, acquiredAt: "2026-12-06T00:00:00.000Z", coverage: [], mail, meetings: [], chats: [], channelMessages: [], files: [], tasks: [] });
+    const g = tenant();
+    const { dataset } = await acquireDataset({
+      tokenProvider: fakeTokens(),
+      user: ME,
+      period: YEAR,
+      preferences: prefs({ sources: { "mail-sent": true } as never }),
+      fetchImpl: g.fetch,
+      sleep: noSleep,
+      checkpoints: [{ source: "mail-sent", done: true, pages: 160 }],
+      resumeFrom,
+    });
+    const cov = dataset.coverage.find((c) => c.source === "mail-sent");
+    expect(cov?.status).toBe("complete");
+    expect(cov?.recordsRetrieved).toBe(160_000);
+  }, 60_000);
 });
 

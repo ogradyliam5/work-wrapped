@@ -414,8 +414,12 @@ function runExtraction(ctx: AnalysisContext, extra: ExtractInput): ExtractionRes
         a.record.id.localeCompare(b.record.id),
     )[0]!;
     const dated = main.filter((m) => !m.isArtefact);
-    const startMs = Math.min(...(dated.length ? dated : main).map((m) => m.ms));
-    const endMs = Math.max(...(dated.length ? dated : main).map((m) => m.ms));
+    let startMs = Number.POSITIVE_INFINITY;
+    let endMs = Number.NEGATIVE_INFINITY;
+    for (const m of dated.length ? dated : main) {
+      if (m.ms < startMs) startMs = m.ms;
+      if (m.ms > endMs) endMs = m.ms;
+    }
     // Project: weighted majority.
     const pw = new Map<string, number>();
     for (const m of members) if (m.projectId) pw.set(m.projectId, (pw.get(m.projectId) ?? 0) + (m.typeScores.get(type) ?? m.score) + (m.isArtefact ? 0 : 1));

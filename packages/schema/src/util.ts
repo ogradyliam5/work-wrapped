@@ -137,3 +137,13 @@ export function firstNameOf(displayName: string): string {
   if (cleaned.includes(",")) return cleaned.split(",")[1]?.trim().split(/\s+/)[0] ?? cleaned;
   return cleaned.split(/\s+/)[0] ?? cleaned;
 }
+
+/**
+ * Append every item to `target` in place and return it. Unlike `target.push(...items)`, this never
+ * overflows the call stack (V8 throws from about 125,000 spread arguments; a heavy mailbox has more).
+ */
+export function appendAll<T>(target: T[], items: readonly T[]): T[] {
+  for (let i = 0; i < items.length; i++) target.push(items[i]!);
+  return target;
+}
+

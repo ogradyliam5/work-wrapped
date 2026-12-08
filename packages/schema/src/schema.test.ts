@@ -8,6 +8,7 @@ import {
   localParts,
   monthsBetween,
   stableId,
+  appendAll,
   WrappedReport,
   WrappedSlide,
   zonedEndExclusive,
@@ -116,3 +117,14 @@ describe("compatibility", () => {
     expect(r.user.aliases ?? []).toEqual([]);
   });
 });
+
+describe("large arrays", () => {
+  it("appendAll appends 300,000 items without overflowing the stack", () => {
+    const items = Array.from({ length: 300_000 }, (_, i) => i);
+    const target: number[] = [];
+    expect(appendAll(target, items)).toBe(target);
+    expect(target.length).toBe(300_000);
+    expect(target.at(-1)).toBe(299_999);
+  });
+});
+

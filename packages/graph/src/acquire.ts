@@ -1,4 +1,5 @@
 import {
+  appendAll,
   type Dataset,
   type NormalisedRecord,
   type ReportingPeriod,
@@ -196,7 +197,7 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
     }
     // Carry over records from the run being resumed.
     if (checkpoint.done || checkpoint.cursor) {
-      sink.push(...prior.filter((r) => recordSource(r) === source));
+      appendAll(sink, prior.filter((r) => recordSource(r) === source));
       if (!opts.resumeFrom && (checkpoint.done || checkpoint.pages > 0)) notes.push("Resumed from a checkpoint without the earlier records; counts may be incomplete.");
     }
     if (checkpoint.done) {
@@ -221,7 +222,7 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
       channels,
       checkpoint,
       emit: (records, message) => {
-        sink.push(...records);
+        appendAll(sink, records);
         checkpoint.pages += 1;
         progress({ source, phase: "page", recordsRetrieved: sink.length, pages: checkpoint.pages, ...(message ? { message } : {}) });
       },
@@ -234,7 +235,7 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
       checkpoint.completedThrough = end.toISOString();
       const deduped = dedupeById(sink);
       sink.length = 0;
-      sink.push(...deduped);
+      appendAll(sink, deduped);
       // Files come from search, which is never exhaustive: hitting its result cap is noted rather than
       // marking it partial. Every other source is enumerated, so a cap there means records were skipped.
       const searchBased = source === "files";
