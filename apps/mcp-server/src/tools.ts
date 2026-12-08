@@ -190,6 +190,7 @@ function errorResult(text: string, structuredContent: Record<string, unknown> = 
 
 const withLink = (text: string, label: string, url: string) => `${text}\n\n${label}: ${url}`;
 const textOf = (r: CallToolResult) => (r.content[0]?.type === "text" ? r.content[0].text : "");
+const sc = (r: CallToolResult) => (r.structuredContent ?? {}) as Record<string, unknown>;
 
 /** What a person sees when their saved story was made by an older version. */
 export const OUTDATED_STORY = "This story was made by an older version of WorkWrapped. Build it again to see it.";
@@ -429,8 +430,26 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     ui: true,
     handler: async ({ reportId, startAt }, ctx) => {
       const ledger = ledgerOf(ctx);
+      if (canBuild && !reportId) {
+        // A build in progress takes the place of the story until it's ready.
+        const job = await jobs.get(identityKey(ctx.identity));
+        if (job && isActive(job)) return progressResult(`Your WorkWrapped story is still being built (${job.percent}%: ${job.message}).`, { view: "progress", job }, job);
+      }
       const loaded = await loadReport(ledger, reportId);
-      if ("result" in loaded) return loaded.result;
+      if ("result" in loaded) {
+        if (!canBuild || reportId || loaded.result.isError || sc(loaded.result).hasReport !== false) return loaded.result;
+        // No story yet: the app offers the setup view (period, dates and name, detail level).
+        const setup: SetupPayload = { today: now().toISOString().slice(0, 10), detail: "metadata-only", hasReport: false };
+        return textResult(
+          withLink(
+            "You don't have a WorkWrapped yet. The view lets you choose the period (this year, last year, the last 12 or 6 months, or your own dates and name) and the detail level, then build it here with no need to leave Copilot. Nothing is read until you press start. You can also build it in the web app.",
+            "Build it in the web app",
+            links.generate(),
+          ),
+          { view: "setup", hasReport: false, generateUrl: links.generate() },
+          { [APP_META_KEY]: { view: "setup", setup } satisfies AppView },
+        );
+      }
       const { report } = loaded;
       const prefs = await prefsOf(ledger, ctx);
       const slides = visibleSlides(report, prefs);

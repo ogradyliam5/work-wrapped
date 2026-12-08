@@ -249,3 +249,239 @@ body {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   Setup, progress and consent views. The story's own identity: Bricolage
+   Grotesque for words, Unbounded for numbers, the Ember palette (ww- tokens,
+   see packages/wrapped-ui/src/palettes.ts). Fonts come from wrapped-ui's
+   bundled @font-face rules.
+   ========================================================================== */
+.wwapp-panel {
+  --ww-bg: #1e0833;
+  --ww-bg2: #3d0f58;
+  --ww-fg: #fff1e6;
+  --ww-accent: #ff7a1a;
+  --ww-accent2: #ffb347;
+  --ww-muted: #c9a9dd;
+  --ww-on-accent: #1e0833;
+  --ww-font-display: "WW Bricolage", "Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --ww-font-num: "WW Unbounded", "Unbounded Variable", "Unbounded", ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: var(--wwapp-radius);
+  color: var(--ww-fg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--ww-accent) 28%, transparent) 0%, transparent 55%),
+    linear-gradient(160deg, var(--ww-bg2) 0%, var(--ww-bg) 70%);
+  font-family: var(--ww-font-display);
+}
+.wwapp-panel .wwapp-btn {
+  border-color: color-mix(in srgb, var(--ww-fg) 30%, transparent);
+  background: transparent;
+  color: var(--ww-fg);
+  border-radius: 999px;
+  padding: 6px 16px;
+}
+.wwapp-panel .wwapp-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ww-fg) 10%, transparent);
+}
+.wwapp-panel .wwapp-btn-primary {
+  background: var(--ww-accent);
+  border-color: var(--ww-accent);
+  color: var(--ww-on-accent);
+}
+.wwapp-panel .wwapp-btn-primary:hover:not(:disabled) {
+  background: var(--ww-accent);
+}
+.wwapp-panel .wwapp-btn:focus-visible,
+.wwapp-panel input:focus-visible {
+  outline: 2px solid var(--ww-accent2);
+  outline-offset: 2px;
+}
+.wwapp-hero {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.wwapp-hero h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  font-stretch: 85%;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.wwapp-hero p {
+  margin: 0;
+  color: var(--ww-muted);
+}
+/* Three dots, as on the story's cards; they pulse while a build runs. */
+.wwapp-mark {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 8px);
+  gap: 4px;
+  padding-top: 6px;
+}
+.wwapp-mark span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ww-accent);
+}
+.wwapp-mark span:nth-child(2) {
+  background: var(--ww-accent2);
+}
+.wwapp-mark span:nth-child(3) {
+  background: var(--ww-fg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wwapp-mark--busy span {
+    animation: wwapp-pulse 1.2s var(--ww-ease, ease-in-out) infinite;
+  }
+  .wwapp-mark--busy span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .wwapp-mark--busy span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  .wwapp-bar-fill {
+    transition: width 0.6s ease-out;
+  }
+}
+@keyframes wwapp-pulse {
+  50% {
+    transform: scale(0.55);
+    opacity: 0.6;
+  }
+}
+.wwapp-panel fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+.wwapp-panel legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.wwapp-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.wwapp-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ww-fg) 22%, transparent);
+  background: color-mix(in srgb, var(--ww-bg) 55%, transparent);
+  cursor: pointer;
+}
+.wwapp-choice:has(input:checked) {
+  border-color: var(--ww-accent);
+  background: color-mix(in srgb, var(--ww-accent) 16%, transparent);
+}
+.wwapp-choice input {
+  accent-color: var(--ww-accent);
+  margin-top: 3px;
+}
+.wwapp-choice strong {
+  display: block;
+}
+.wwapp-help {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ww-muted);
+}
+.wwapp-custom {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.wwapp-custom label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ww-muted);
+}
+.wwapp-custom input {
+  font: inherit;
+  color: var(--ww-fg);
+  background: color-mix(in srgb, var(--ww-bg) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ww-fg) 30%, transparent);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-height: 34px;
+}
+.wwapp-panel .wwapp-error {
+  margin: 0;
+  color: var(--ww-accent2);
+  font-weight: 600;
+}
+.wwapp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.wwapp-bar {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ww-fg) 14%, transparent);
+}
+.wwapp-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ww-accent), var(--ww-accent2));
+}
+.wwapp-counts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.wwapp-counts div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ww-bg) 60%, transparent);
+}
+.wwapp-counts dt {
+  font-size: 12px;
+  color: var(--ww-muted);
+}
+.wwapp-counts dd {
+  margin: 0;
+  font-family: var(--ww-font-num);
+  font-weight: 700;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ww-accent2);
+}
+.wwapp-scopes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wwapp-scopes code {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ww-fg) 12%, transparent);
+  font-size: 12px;
+}
+.wwapp-link {
+  word-break: break-all;
+}

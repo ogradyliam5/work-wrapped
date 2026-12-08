@@ -170,3 +170,7 @@ table.defs th { font-weight: 650; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* #/connect: the permissions a Copilot consent link asks for */
+.consent-scopes { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.consent-scopes code { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--ultra); color: white; font-size: 0.9rem; }

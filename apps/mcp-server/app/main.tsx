@@ -4,6 +4,7 @@ import type { WrappedSlide } from "@workwrapped/schema";
 import { WrappedPlayer } from "@workwrapped/wrapped-ui";
 import {
   bridge,
+  callTool,
   chooseDefining,
   connect,
   loadEvidence,
@@ -12,8 +13,11 @@ import {
   requestExport,
   retryOpen,
   setDisplayMode,
+  showResult,
+  showSetup,
   type EvidenceItem,
 } from "./bridge";
+import { ConsentView, ProgressView, SetupView } from "./views";
 import "./app.css";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -215,6 +219,24 @@ function Player() {
     [payload],
   );
 
+  if (s.phase === "view" && s.view) {
+    const view = s.view;
+    return (
+      <div className="wwapp-root" data-mode="inline">
+        {view.view === "setup" ? (
+          s.canCallTools ? (
+            <SetupView setup={view.setup} call={callTool} show={showResult} />
+          ) : (
+            <StateCard title="No WorkWrapped to show yet" body="Ask me to build your WorkWrapped, or build it in the web app." />
+          )
+        ) : view.view === "progress" ? (
+          <ProgressView key={view.job.jobId} job={view.job} call={callTool} show={showResult} onRestart={showSetup} />
+        ) : (
+          <ConsentView consent={view.consent} openLink={s.canOpenLinks ? (url) => void onOpenLink(url) : undefined} onRestart={showSetup} />
+        )}
+      </div>
+    );
+  }
   if (s.phase === "connecting" || s.phase === "waiting") {
     return <StateCard busy title="Unwrapping your year…" body="Gathering your WorkWrapped story." />;
   }

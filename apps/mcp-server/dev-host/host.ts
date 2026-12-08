@@ -6,6 +6,7 @@
  *
  *   pnpm --filter @workwrapped/mcp-server start        (terminal 1, WW_AUTH=dev)
  *   pnpm --filter @workwrapped/mcp-server dev:host     (terminal 2) -> http://localhost:5180
+ *   http://localhost:5180/?fresh                        -> no demo first: the setup view (server builds)
  */
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 
@@ -21,7 +22,12 @@ async function rpc<T>(method: string, params: Record<string, unknown> = {}): Pro
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
   });
-  const json = (await res.json()) as { result?: T; error?: { message: string } };
+  // Calls that carry a progressToken (the app's callServerTool adds one) are answered over SSE.
+  const body = await res.text();
+  const raw = (res.headers.get("content-type") ?? "").includes("text/event-stream")
+    ? (body.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).reverse().find((d) => /"(result|error)"/.test(d)) ?? "{}")
+    : body;
+  const json = JSON.parse(raw) as { result?: T; error?: { message: string } };
   if (json.error) throw new Error(json.error.message);
   return json.result as T;
 }
@@ -30,7 +36,7 @@ type CallResult = { content?: { type: string; text?: string }[]; structuredConte
 
 async function main() {
   const status = await rpc<CallResult>("tools/call", { name: "get_wrapped_status", arguments: {} });
-  if (!status.structuredContent?.hasReport) {
+  if (!status.structuredContent?.hasReport && !new URLSearchParams(location.search).has("fresh")) {
     log("no report yet: generating a demo from synthetic data");
     await rpc("tools/call", { name: "generate_wrapped", arguments: { source: "demo" } });
   }

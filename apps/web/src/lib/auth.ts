@@ -116,6 +116,59 @@ export async function signIn(scopes: string[], opts: { returnTo: string }): Prom
   return { kind: "signed-in", account: result.account };
 }
 
+const GRAPH = "https://graph.microsoft.com";
+
+/**
+ * Delegated Graph permissions WorkWrapped reads with (the Copilot add-on's server builds and this
+ * app): a consent link may only ask for these, so a crafted link can't prompt for anything else.
+ * ChannelMessage.Read.All is left out: only an administrator can grant it.
+ */
+export const CONSENTABLE_SCOPES: readonly string[] = [
+  "User.Read",
+  "MailboxSettings.Read",
+  "Mail.ReadBasic",
+  "Mail.Read",
+  "Calendars.ReadBasic",
+  "Calendars.Read",
+  "Chat.Read",
+  "Files.Read.All",
+  "Files.ReadWrite",
+  "Tasks.Read",
+];
+
+/** The scopes a #/connect link lists ("Mail.ReadBasic Chat.Read"), split into those WorkWrapped uses and the rest. */
+export function parseConsentScopes(raw: string | null | undefined): { allowed: string[]; ignored: string[] } {
+  const allowed: string[] = [];
+  const ignored: string[] = [];
+  for (const token of (raw ?? "").split(/[\s,]+/).filter(Boolean)) {
+    const bare = token.startsWith(`${GRAPH}/`) ? token.slice(GRAPH.length + 1) : token;
+    const known = CONSENTABLE_SCOPES.find((s) => s.toLowerCase() === bare.toLowerCase());
+    if (known) {
+      if (!allowed.includes(known)) allowed.push(known);
+    } else if (!ignored.includes(token)) ignored.push(token);
+  }
+  return { allowed, ignored };
+}
+
+/**
+ * Microsoft's own consent screen for exactly these Graph permissions (ported from the agent's
+ * grantGraphConsent). Nothing is approved for the person. At the top level the page navigates to
+ * Microsoft and comes back to `returnTo` (the promise then never settles); in a frame it's a popup.
+ */
+export async function grantGraphConsent(scopes: string[], opts: { returnTo: string }): Promise<"redirecting" | "granted"> {
+  const msal = await getMsal();
+  if (!msal) throw new Error("Sign-in isn't configured for this deployment, so there's nothing to approve here.");
+  const graph = scopes.map((s) => (s.includes("://") ? s : `${GRAPH}/${s}`));
+  const account = await currentAccount();
+  redirectError = undefined;
+  if (!isFramed()) {
+    await msal.acquireTokenRedirect({ scopes: graph, prompt: "consent", ...(account ? { account } : {}), redirectStartPage: opts.returnTo });
+    return "redirecting";
+  }
+  await msal.acquireTokenPopup({ scopes: graph, prompt: "consent", ...(account ? { account } : {}), overrideInteractionInProgress: true });
+  return "granted";
+}
+
 export async function signOut(): Promise<void> {
   const msal = await getMsal();
   const account = await currentAccount();

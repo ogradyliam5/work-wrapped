@@ -11,16 +11,13 @@ import {
   applyHostStyleVariables,
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
-import type { PlayerPayload } from "../src/tools";
+import type { AppView, PlayerPayload, SetupPayload } from "../src/tools";
+import type { JobState } from "../src/generation/jobs";
+import type { ToolResultLike } from "./views";
 
 export const PLAYER_META_KEY = "workwrapped/player";
-
-type ToolResultLike = {
-  content?: Array<{ type: string; text?: string }>;
-  structuredContent?: Record<string, unknown>;
-  _meta?: Record<string, unknown>;
-  isError?: boolean;
-};
+/** Widget-private result `_meta` key for the setup, progress and consent views. */
+export const APP_META_KEY = "workwrapped/app";
 
 export interface EvidenceItem {
   evidenceId: string;
@@ -33,8 +30,10 @@ export interface EvidenceItem {
 }
 
 export interface BridgeState {
-  phase: "connecting" | "waiting" | "ready" | "empty" | "error";
+  phase: "connecting" | "waiting" | "ready" | "view" | "empty" | "error";
   payload?: PlayerPayload;
+  /** Setup, build progress or consent, when there's no story to play (yet). */
+  view?: AppView;
   /** Text content of a non-player result (e.g. "no report yet"). */
   message?: string;
   /** Deep link from the result for the empty/error states. */
@@ -115,10 +114,38 @@ export function payloadOf(result: ToolResultLike): PlayerPayload | undefined {
   return undefined;
 }
 
+const isJob = (v: unknown): v is JobState => !!v && typeof (v as JobState).jobId === "string" && typeof (v as JobState).stage === "string";
+
+/** A fresh setup view (after a failed or cancelled build, or a granted permission). */
+export function setupView(): AppView {
+  const setup: SetupPayload = { today: new Date().toISOString().slice(0, 10), detail: "metadata-only", hasReport: false };
+  return { view: "setup", setup };
+}
+
+/** The view a result asks for: from widget-private `_meta`, or rebuilt from structuredContent when a host drops `_meta`. */
+export function viewOf(result: ToolResultLike): AppView | undefined {
+  const v = result._meta?.[APP_META_KEY] as AppView | undefined;
+  if (v && (v.view === "setup" || v.view === "progress" || v.view === "consent")) return v;
+  if (result.isError) return undefined;
+  const sc = result.structuredContent ?? {};
+  if (typeof sc.consentUrl === "string") {
+    const scopes = Array.isArray(sc.scopes) ? sc.scopes.filter((x): x is string => typeof x === "string") : [];
+    return { view: "consent", consent: { url: sc.consentUrl, scopes, message: textOf(result)?.split("\n")[0] ?? "WorkWrapped needs your permission first." } };
+  }
+  if (isJob(sc.job) && ["queued", "connecting", "acquiring", "analysing", "saving"].includes(sc.job.stage)) return { view: "progress", job: sc.job };
+  if (sc.view === "setup") return setupView();
+  return undefined;
+}
+
 async function handleToolResult(result: ToolResultLike) {
   const payload = payloadOf(result);
   if (payload) {
-    set({ phase: "ready", payload, message: undefined });
+    set({ phase: "ready", payload, view: undefined, message: undefined });
+    return;
+  }
+  const view = viewOf(result);
+  if (view) {
+    set({ phase: "view", view, message: undefined });
     return;
   }
   const sc = result.structuredContent ?? {};
@@ -164,6 +191,17 @@ export async function connect() {
 }
 
 // ------------------------------------------------------------------ actions
+
+/** Show a tool result the views fetched themselves (progress, consent or the finished story). */
+export const showResult = (result: ToolResultLike) => void handleToolResult(result);
+
+/** Back to the setup view. */
+export const showSetup = () => set({ phase: "view", view: setupView(), payload: undefined });
+
+/** Call a server tool for the views; errors come back as results, not exceptions. */
+export async function callTool(name: string, args: Record<string, unknown>): Promise<ToolResultLike> {
+  return (await app.callServerTool({ name, arguments: args })) as ToolResultLike;
+}
 
 async function call(name: string, args: Record<string, unknown>): Promise<ToolResultLike> {
   const result = (await app.callServerTool({ name, arguments: args })) as ToolResultLike;

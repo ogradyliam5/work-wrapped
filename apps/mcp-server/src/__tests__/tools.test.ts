@@ -471,3 +471,30 @@ describe("start_generation, get_generation_status and cancel_generation", () => 
     expect(sc(await h.call("get_generation_status", {})).found).toBe(false);
   });
 });
+
+describe("open_wrapped without a story (MCP App setup and progress views)", () => {
+  it("offers the setup view when server builds are on", async () => {
+    const h = harness({}, { WW_ALLOW_DEMO: "true" });
+    const r = await h.call("open_wrapped", {});
+    expect(sc(r)).toMatchObject({ view: "setup", hasReport: false });
+    expect(r._meta?.[APP_META_KEY]).toEqual({ view: "setup", setup: { today: "2026-12-06", detail: "metadata-only", hasReport: false } });
+    expect(textOf(r)).toMatch(/build/i);
+  });
+
+  it("shows the build in progress instead of the setup view", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    await h.call("start_generation", {});
+    const r = await h.call("open_wrapped", {});
+    expect(sc(r)).toMatchObject({ view: "progress" });
+    expect(r._meta?.[APP_META_KEY]).toMatchObject({ view: "progress", job: { jobId: expect.any(String) } });
+    g.release();
+  });
+
+  it("keeps the plain link-out when server builds are off", async () => {
+    const h = harness({}, { WW_SERVER_BUILDS: "off" });
+    const r = await h.call("open_wrapped", {});
+    expect(sc(r)).toMatchObject({ hasReport: false, generateUrl: "https://wrapped.example/#/generate" });
+    expect(r._meta?.[APP_META_KEY]).toBeUndefined();
+  });
+});

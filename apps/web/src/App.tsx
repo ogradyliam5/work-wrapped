@@ -29,6 +29,7 @@ const Generate = lazyPage(() => import("./pages/Generate").then((m) => m.Generat
 const PlayerPage = lazyPage(() => import("./pages/PlayerPage").then((m) => m.PlayerPage));
 const ReportHub = lazyPage(() => import("./pages/ReportHub").then((m) => m.ReportHub));
 const ExportPage = lazyPage(() => import("./pages/ExportPage").then((m) => m.ExportPage));
+const Connect = lazyPage(() => import("./pages/Connect").then((m) => m.Connect));
 
 /** Fetch likely next routes once the browser is idle, so moving on never waits for code. */
 function preloadWhenIdle(pages: Array<{ preload: () => Promise<unknown> }>, delayMs = 0): () => void {
@@ -81,6 +82,8 @@ function pageForHref(href: string) {
       return new URLSearchParams(query).has("slide") ? PlayerPage : ReportHub;
     case "export":
       return ExportPage;
+    case "connect":
+      return Connect;
     default:
       return undefined;
   }
@@ -179,6 +182,9 @@ function route(section: string | undefined, id: string | undefined, query: URLSe
       return id ? <ReportHub reportId={id} tab={query.get("tab") ?? "highlights"} /> : <Landing />;
     case "export":
       return id ? <ExportPage reportId={id} token={query.get("t") ?? undefined} /> : <Landing />;
+    case "connect":
+      // "#/connect?scopes=Mail.ReadBasic%20Chat.Read" from the Copilot add-on: consent for exactly those permissions.
+      return <Connect scopes={query.get("scopes")} done={query.get("done") === "1"} />;
     default:
       return <Landing />;
   }
