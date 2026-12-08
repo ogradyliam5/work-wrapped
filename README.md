@@ -1,51 +1,44 @@
 <div align="center">
 
-<img src="docs/images/landing.png" alt="WorkWrapped landing page: the year 2026 set huge, filled with twelve coloured monthly bands, beside the line 'Your work. Your impact. Your year.'" width="100%">
+<img src="docs/images/landing.png" alt="WorkWrapped landing page: the year 2026 set huge, filled with coloured monthly bands, beside the line 'Your work. Your impact. Your year.'" width="100%">
 
 # WorkWrapped
 
-**Your work. Your impact. Your year.**
-
-An open-source year in review for Microsoft 365. Every employee gets an animated story of their year:
-the projects they drove, the milestones they hit and the people they worked with, built from their own
-Microsoft 365 activity, in their own browser.
+**Your year at work, told as a short animated story, built in your own browser from your own Microsoft 365.**
 
 [![CI](https://github.com/ogradyliam5/workwrapped/actions/workflows/ci.yml/badge.svg)](https://github.com/ogradyliam5/workwrapped/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2A27D6.svg)](LICENSE)
 
-[Deploy it](#deploy-it-to-your-organisation) · [See how it works](#how-it-works) · [Privacy](#privacy-by-design) · [Develop locally](#develop-locally) · [Contribute](CONTRIBUTING.md)
+[Try it](#try-it-in-a-minute) · [Deploy it](#deploy-to-your-organisation) · [Privacy](#privacy-by-design) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
+
+<img src="docs/images/story.gif" alt="The sample year playing on a phone: an intro for Niamh, 3,087 moments of work in motion, 319 hours of scheduled meetings, 34 people across four circles of work, her top project, a highlight reel, the moment that defined her year and a summary card" width="320">
 
 </div>
 
-<img src="docs/images/story-collage.png" alt="Seven phone screens from one story: an intro, a year-in-motion chart, a circle of collaborators, top projects, a year in files, the defining achievement and a summary card" width="100%">
-
 ## What it is
 
-WorkWrapped reads a person's own email metadata, calendar, Teams chats, files, Planner and To Do
-tasks, finds the projects and moments that mattered, and tells the story in up to 15 short animated
-scenes they can play, correct and choose to share.
+WorkWrapped reads a person's own mail metadata, calendar, Teams chats, files, Planner and To Do
+tasks, finds the projects, moments and people that shaped their year, and plays it back in up to 15
+short scenes they can check, correct and choose to share.
 
-It's a celebration and an evidence-backed look back. It is not a productivity dashboard, a
-monitoring tool or an appraisal system: there are no rankings, message volume is never treated as
-output, and scheduled meeting time is never called attendance.
-
-- **Runs as the employee, for the employee.** Everything is read with their own delegated sign-in
-  and analysed in their browser. Someone who starts in Microsoft 365 Copilot can have the
-  organisation's own server build it for them instead: in memory, on their behalf, saved only to their
-  OneDrive, with nothing but build progress kept. Admins can't open anyone's report.
-- **Deterministic first.** Numbers, projects and milestones come from plain, explainable analytics.
-  Every figure has a "how we counted" definition, and incomplete sources are shown as lower bounds.
-- **AI is optional and can't change the facts.** Microsoft 365 Copilot can sharpen names and wording
-  through validated patches; it can never alter a metric or invent an achievement.
-- **Free to run.** Azure free tiers and licences you already have. Paid research is opt-in, capped
-  and never automatic.
+- **For the person, not their manager.** It runs with their own sign-in and builds the story on their
+  device. Nobody else, IT included, can open it unless they share it.
+- **Numbers you can check.** Every figure says how it was counted, and highlights link to the mail,
+  meetings and chats they came from. Meetings are "scheduled", never "attended"; message counts are
+  never presented as output.
+- **AI is optional.** The story is built with plain, explainable rules. With the Copilot add-on,
+  Microsoft 365 Copilot can suggest better wording, but it can't change a number or invent an
+  achievement.
+- **Free to run.** The Free tier costs nothing. Team is about €12 a month and Organisation about
+  €56–€170, for the whole organisation.
 
 ## Try it in a minute
 
-No tenant needed: the sample year follows a fictional colleague at the fictional Contoso.
+No tenant needed: the sample year follows Niamh, a fictional colleague at the fictional Contoso.
+You need Node 22.13 or later.
 
 ```powershell
-git clone https://github.com/ogradyliam5/workwrapped
+git clone https://github.com/ogradyliam5/workwrapped.git
 cd workwrapped
 corepack enable
 pnpm install
@@ -55,114 +48,138 @@ pnpm dev:web
 
 Open http://localhost:5173 and choose **Try it with a sample year**.
 
-## A tour
+## What people see
 
 | | |
 |---|---|
-| <img src="docs/images/setup.png" alt="Setup page with period choices, a switch for each data source with the permission it uses, and a choice of metadata only or short previews"> | **People choose what's read.** Pick the period, switch sources on or off (each shows the exact Microsoft Graph permission it uses), choose metadata only or short previews, and leave named people out. Nothing starts until they press the button. |
-| <img src="docs/images/player-desktop.png" alt="The story player on a desktop screen showing one scene in a phone-sized card with keyboard hints"> | **A story, not a dashboard.** Swipe, tap or use the keyboard. Motion respects reduced-motion settings, every scene has a text alternative, and it works on a phone, in a browser or inside Microsoft 365 Copilot. |
-| <img src="docs/images/report-hub.png" alt="Report hub listing highlights with confidence labels, evidence and buttons to confirm, edit or hide each one"> | **Everything is checkable.** Each highlight shows how sure WorkWrapped is and the evidence behind it. People confirm, edit, hide, rename and merge projects, or pick their defining achievement; the story re-plans around their changes. |
-| <img src="docs/images/sources.png" alt="Sources and definitions tab explaining how each number was counted and how complete each source was"> | **Honest numbers.** Every metric has a definition and a calculation, and each source reports how complete it was, including retention gaps and search limits. |
-| <img src="docs/images/share.png" alt="Share page where people pick which scenes to share and download them as a single HTML file"> | **Sharing is a choice.** People pick which scenes leave their device. The download is a single self-contained HTML file with no tracking and no data beyond the chosen scenes. |
-| <img src="docs/images/scene-files.png" alt="Files scene: 56+ files created or edited, shown as tiles coloured by type, with facts including 5+ from Copilot Chat and 3+ Cowork tasks" width="260"> | **It sees the work AI helped with.** Files people created with **Microsoft 365 Copilot** (saved in *Microsoft Copilot Chat Files*) and **Cowork** task outputs are read directly, and each Cowork task can become a project in the story. That work is often the clearest sign of what someone was really doing. File names are never shown in the story. |
+| <img src="docs/images/setup.png" alt="Setup page: period choices with a custom period named 'Atlas launch', and a switch for each data source showing the Microsoft Graph permission it uses"> | **They choose what's read.** A calendar year, the last 12 or 6 months, or any dates with a name of their own ("Atlas launch", "First year in the team"). Each source can be switched off, and shows the permission it uses. Nothing is read until they press the button. |
+| <img src="docs/images/player-desktop.png" alt="The story player on a desktop: a tall story card showing 34 people across 4 circles of work, with 'How we counted' open in a panel beside it"> | **A story, not a dashboard.** Tap, swipe or use the keyboard. On a desktop the card fills the window's height and "How we counted" opens beside it. Motion follows the reduced-motion setting and every scene has a text alternative. |
+| <img src="docs/images/report-hub.png" alt="Report hub: 'Niamh's last 12 months', with highlights labelled by confidence and buttons to confirm, edit or hide each one"> | **Everything can be corrected.** Each highlight shows how sure WorkWrapped is and the evidence behind it. People confirm, edit or hide highlights, rename and merge projects, or pick the moment that defined their year; the story is rebuilt around their changes. |
+| <img src="docs/images/sources.png" alt="Sources and definitions tab: how much of each source was read, and how every number was counted"> | **Honest numbers.** Each source reports how much of it was read and any gaps, such as mail removed by a retention policy. Every number has its definition. |
+| <img src="docs/images/share.png" alt="Share page: a list of scenes with switches, to choose which ones to download"> | **Sharing is a choice.** People pick the scenes that leave their device. The download is one self-contained HTML file, with no tracking and no evidence links or message excerpts. |
 
-## Deploy it to your organisation
+## Deploy to your organisation
 
-One command in Azure Cloud Shell (or the Deploy to Azure button in the deployment guide) sets up
-everything in your own tenant: the app registration, one App Service that serves the web app, and a
-Teams app package you can roll out to staff.
+Everything runs in your own Azure subscription and Microsoft 365 tenant: one App Service that serves
+the app, one app registration with delegated permissions only, and a Teams app you upload. No
+resource stores anyone's mail, chats, files or stories, and there are no client secrets.
 
-In [Azure Cloud Shell](https://shell.azure.com) (PowerShell), signed in to your tenant:
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
+
+The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
+it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
+which you can change. Free is the default.
+
+| Tier | Roughly for | What it deploys | Per month |
+|---|---|---|---|
+| **Free** (default) | Trying it, up to ~100 people | App Service F1: 60 CPU minutes and about 165 MB of data served a day, so roughly 150 first visits a day. It pauses for the rest of the day when the quota runs out, and never bills. The Copilot add-on builds one story at a time. | €0 |
+| **Team** | Up to ~2,000 | App Service B1, always on; several Copilot builds at once | ~€12 |
+| **Organisation** | 2,000+ | App Service P0v3 with autoscale (1 to 3 instances), and Table storage for Copilot build progress | ~€56–€170, plus a few cents for storage |
+
+Prices are Azure's retail prices for North Europe on 8 December 2026. A custom domain needs Team or
+above. Moving to another tier means deploying again; nothing is lost, because the server keeps no
+user content.
+
+**Then, in about 15 minutes:**
+
+1. **Grant admin consent** with the `adminConsentUrl` link in the deployment's outputs. Microsoft's
+   default consent policy doesn't let people approve mail, calendar or file access themselves.
+2. **Upload the Teams app.** Download it from `https://<your app>/teams-app.zip`, upload it in the
+   Teams admin center and pin it for a pilot group with a setup policy. Staff then see **My Wrapped**
+   in Teams. Or just share the web address.
+3. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
+   the questions staff ask, and a summary for your data protection officer.
+
+Prefer a terminal? [Azure Cloud Shell](https://shell.azure.com) (PowerShell) deploys the same
+template:
 
 ```powershell
-git clone https://github.com/ogradyliam5/workwrapped.git
-cd workwrapped
-./deploy/deploy.ps1 -WhatIf   # shows the plan and changes nothing
-./deploy/deploy.ps1
+git clone https://github.com/ogradyliam5/workwrapped.git; cd workwrapped
+git checkout v1.0.0                  # a release: its template runs its own package
+./deploy/deploy.ps1 -Tier free       # or team, organisation; add -CopilotAddOn for Copilot chat
 ```
 
-Then, in about 15 minutes all told:
+Two parts haven't yet been tried in a real tenant: creating the app registration from a portal
+deployment, and App Service fetching the release package from GitHub. If the button stops at either,
+the Cloud Shell script is the way through. The **[deployment guide](docs/deployment.md)** has the
+roles you need, each permission explained, updating, removing it, and these fallbacks in full.
 
-1. **Grant admin consent** with the link the script prints. Microsoft's default consent policy
-   doesn't let people approve mail, calendar or file access themselves.
-2. **Upload the Teams app** (`deploy/out/workwrapped-teams-app.zip`) in the Teams admin center and
-   pin it for a pilot group with a setup policy. Staff see **My Wrapped** in Teams without doing
-   anything. Or simply share the web address.
-3. **Tell people about it.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste,
-   answers to the questions staff ask, and a summary for your data protection officer.
+## Copilot add-on (optional)
 
-Re-run the same command to update; it upgrades everything in place.
+With the add-on, people with a Microsoft 365 Copilot licence can ask for their story in Copilot chat
+and play it there. Your own App Service builds it on their behalf, in memory, with the same rules as
+the browser, and saves it to their OneDrive. Copilot can also suggest clearer wording for the story
+and its project names; each change is checked against the facts before it's applied, and numbers
+are off-limits to it. Everyone else uses the web app or the Teams tab as before.
 
-See the **[deployment guide](docs/deployment.md)** for the roles you need, the permissions explained
-one by one, other ways to deploy (locally, GitHub Actions, Deploy to Azure), rolling out to staff,
-updating and removing it.
+It needs one guided step after deploying, because Microsoft requires single sign-on for Copilot to be
+registered in the Teams Developer Portal: the deployment's outputs link to the page and list the
+values to enter, and you then deploy again with the two values it gives back
+([how](docs/deployment.md#the-copilot-add-on)).
 
-### What gets created
+## Privacy by design
 
-| Piece | Where | Cost |
-|---|---|---|
-| Web app and the optional Copilot add-on | One Azure App Service, Linux, running the release package; it serves `/config.json` and `/teams-app.zip` from its settings | Free tier: free; Team ~€12 a month; Organisation ~€56–€170 |
-| One app registration | Microsoft Entra ID, single-tenant, delegated permissions only, no client secret | Free |
-| Teams and Microsoft 365 app | A package you upload; nothing is published automatically | Free |
+- **Built in the browser.** Stories are built on the person's own device, in a background worker.
+  Copilot builds run on your own App Service, in memory, and the data is dropped when the build ends.
+- **Kept by the person.** A story is stored in their own browser and, if they choose, their own
+  OneDrive (`/WorkWrapped`). They can delete it at any time.
+- **Admins can't see stories.** Every read is delegated: WorkWrapped acts only as the signed-in
+  person and sees only what they can already see. There is no admin view and no bulk export.
+- **Nothing kept on the server.** No tokens and no content at rest. The server proves its identity
+  with a managed identity, not a client secret; on the Organisation tier it keeps only build progress
+  (stage and counts).
 
-There is no database and no AI service: nothing in Azure ever holds employee data. (The
-Organisation tier adds Table storage for Copilot build progress only: stage and counts, never content.)
+More in [SECURITY.md](SECURITY.md).
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Employee's browser"]
-    A[Sign in with Microsoft] --> B[Read own data<br/>Microsoft Graph]
-    B --> C[Analytics engine<br/>metrics · projects · milestones]
-    C --> D[Story planner<br/>up to 15 scenes]
-    D --> E[Player]
-    C -. optional .-> F[Copilot enrichment<br/>validated patch]
-    F -.-> D
+  subgraph device["The person's browser or Teams tab"]
+    app["Web app"] --> worker["Background worker<br/>read · analyse · plan"]
+    worker --> player["Story player"]
   end
-  C --> G[(Private copy<br/>browser + own OneDrive)]
-  G <--> H[WorkWrapped MCP server<br/>on behalf of the user]
-  H <--> I[Microsoft 365 Copilot<br/>and the WorkWrapped agent]
+  subgraph azure["Your Azure subscription"]
+    appsvc["One App Service<br/>the web app, /config.json, /teams-app.zip"]
+    addon["Copilot add-on<br/>(the same App Service)"]
+  end
+  msgraph["Microsoft Graph<br/>their own data, delegated"]
+  onedrive[("Their OneDrive<br/>/WorkWrapped")]
+  copilot["Microsoft 365 Copilot"]
+  appsvc -- "serves" --> app
+  worker -- "reads as the person" --> msgraph
+  app -. "saves a copy, if they choose" .-> onedrive
+  copilot -- "as the person" --> addon
+  addon -- "on their behalf" --> msgraph
+  addon -- "saves the story" --> onedrive
 ```
 
-1. **Acquire.** Metadata-first, delegated reads with paging, throttling, checkpoints and a coverage
-   record per source ([graph-acquisition.md](docs/graph-acquisition.md)).
-2. **Analyse.** Metrics, a collaboration graph, TF-IDF project discovery, milestone extraction that
-   understands negation and plans ("we will go live" is not "we went live"), and weighted ranking
-   with diversity rules ([analytics.md](docs/analytics.md), [metrics.md](docs/metrics.md)).
-3. **Tell the story.** A deterministic planner picks scenes and writes plain, honest copy, leaving out
-   anything without enough evidence ([story.md](docs/story.md)).
-4. **Enrich, if you want.** AI providers return patches that are validated against the ledger before
-   they're applied; metrics are off-limits to them ([providers.md](docs/providers.md)).
-5. **Meet people where they work.** An MCP server lets Microsoft 365 Copilot build a person's
-   story on their behalf, open it and play it inline ([mcp-apps.md](docs/mcp-apps.md)); a Copilot Studio agent handles
-   invitations and questions in Teams ([platform-deployment.md](docs/platform-deployment.md)).
+1. **Read.** Metadata first, with delegated permissions, paging and throttling handled, and a record
+   of how complete each source is ([graph-acquisition.md](docs/graph-acquisition.md)).
+2. **Analyse.** Metrics, collaborators, projects grouped from mail, meetings, chats, files and tasks,
+   and milestones that tell a plan from a done thing ("we will go live" is not "we went live")
+   ([analytics.md](docs/analytics.md), [metrics.md](docs/metrics.md)).
+3. **Tell the story.** A planner picks up to 15 scenes and writes plain copy, leaving out anything
+   without enough evidence ([story.md](docs/story.md)).
+4. **Polish, if you want.** Copilot suggests wording as a patch, which is checked against the facts
+   before it's applied ([providers.md](docs/providers.md), [mcp-apps.md](docs/mcp-apps.md)).
 
-### Versions
+[architecture.md](docs/architecture.md) has the details, and [status.md](docs/status.md) what has been
+verified so far.
 
-| Version | Adds | Cost to run |
-|---|---|---|
-| **Analytics** | Everything above, with no AI | Free |
-| **Standard** | Microsoft 365 Copilot sharpens project names and highlights | Included with Copilot licences |
-| **Premium** | Deeper research on a few weak-evidence highlights, via Cowork or a Copilot agent | Opt-in, capped per report (target £1–£3) |
+## Scales to heavy mailboxes
 
-See [status.md](docs/status.md) for what is verified, what needs admin consent or licences, and
-known platform limits.
-
-## Privacy by design
-
-- **Scoped to the person.** Delegated permissions only; never tenant-wide mailbox or Teams exports,
-  never metered export APIs, never an admin's identity for anyone's report.
-- **Stays with the person.** The analysis runs in their browser (or, from Copilot, in the
-  organisation's own server's memory, keeping only build progress). The report lives in their browser
-  and, if they choose, their own OneDrive. They can delete it at any time.
-- **No tokens in the UI, no secrets on the server.** The MCP server validates every request
-  server-side with Microsoft Entra ID and acts on behalf of the signed-in user, proving its own
-  identity with a managed identity rather than a client secret.
-- **Invitations don't collect anything.** A campaign can invite people; only the person can start
-  their own Wrapped.
-
-Details and reporting: [SECURITY.md](SECURITY.md).
+- **No caps.** Every email, meeting and chat in the period is read, however many there are. The only
+  limit is 30 minutes of reading in total, for extreme cases.
+- **Parallel but polite.** Mail is read a month at a time, several months at once, within Outlook's
+  limit of four requests at a time per mailbox, and Microsoft's requests to slow down are honoured.
+  Mail is counted up front, so the progress bar is honest.
+- **In the background.** Reading and analysis run in a Web Worker, so the page stays responsive on a
+  laptop or a phone.
+- **Exact numbers.** A number is exact once its source has been read in full. "At least" appears only
+  for a real gap: a source that stopped partway, history lost to a retention policy, or access
+  denied. The Sources tab says which. Files are the one known exception: they come from Microsoft
+  Search, which can miss a few, and the footnote says so.
 
 ## Develop locally
 
@@ -171,24 +188,25 @@ pnpm install
 pnpm test          # unit and integration tests
 pnpm typecheck
 pnpm e2e           # Playwright, desktop and mobile
-pnpm demo          # sample year to out/demo: report JSON, Cowork pack, portable HTML
+pnpm demo          # the sample year to out/demo: the report as JSON and a portable HTML story
 ```
 
 | Folder | What's in it |
 |---|---|
 | `packages/schema` | Versioned contracts for records, the ledger, slides and patches (zod, exported as JSON Schema) |
-| `packages/graph` | Microsoft Graph acquisition and the OneDrive report store |
-| `packages/analytics` | The deterministic engine |
-| `packages/story` | Scene planner and copy |
+| `packages/graph` | Microsoft Graph reading and the OneDrive report store |
+| `packages/analytics` | The analytics engine |
+| `packages/story` | The scene planner and its copy |
+| `packages/pipeline` | One pipeline from sign-in to story, used by the browser's worker and the server, and the period rules |
 | `packages/wrapped-ui` | The player and its scenes |
-| `packages/providers` | Patch validation, Copilot adapters, premium hand-offs |
+| `packages/providers` | Checking and applying Copilot's wording patches |
 | `packages/export` | Share bundles and the portable HTML export |
 | `packages/demo-data` | The sample year, with ground truth for tests |
 | `apps/web` | The web app |
-| `apps/mcp-server` | MCP server and the in-Copilot player |
+| `apps/mcp-server` | The server: the web app, `/config.json`, `/teams-app.zip` and the Copilot add-on |
 | `apps/cli` | Command-line generation, patches and exports |
-| `agents/` | Copilot Studio agents, the Cowork skill, Teams cards and flows, the declarative agent |
-| `deploy/`, `infra/`, `scripts/` | Deployment |
+| `agents/` | The declarative agent for Microsoft 365 Copilot and the JSON Schemas |
+| `infra/`, `deploy/` | The Bicep template, the portal form and the Cloud Shell script |
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: it covers the product rules
 every change has to respect.
@@ -196,4 +214,4 @@ every change has to respect.
 ## Licence
 
 [MIT](LICENSE). WorkWrapped is an independent project and isn't affiliated with or endorsed by
-Microsoft. Screenshots show the sample year: the people and the company are fictional.
+Microsoft. The screenshots show the sample year: the people and the company are fictional.
