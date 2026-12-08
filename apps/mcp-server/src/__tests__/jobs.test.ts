@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isActive, JobFailure, JobManager, type JobState, type JobTask } from "../generation/jobs";
+import { MemoryJobStore } from "../generation/job-store";
 
 const deferred = <T = void>() => {
   let resolve!: (v: T) => void;
@@ -59,6 +60,31 @@ describe("JobManager", () => {
     expect(other.existing).toBe(false);
     await tick();
     expect(runs).toBe(2);
+    gate.resolve();
+  });
+
+  it("keeps one active job per person when two starts race over a slow store", async () => {
+    /** Reads take a network round trip and return the row as it was when the read was sent. */
+    class SlowStore extends MemoryJobStore {
+      override async get(userKey: string) {
+        const row = await super.get(userKey);
+        await new Promise((r) => setTimeout(r, 20));
+        return row;
+      }
+    }
+    const jobs = new JobManager({ store: new SlowStore(), maxConcurrent: 4 });
+    const gate = deferred();
+    let runs = 0;
+    const task: JobTask = async () => {
+      runs++;
+      await gate.promise;
+      return { reportId: "r" };
+    };
+    const [a, b] = await Promise.all([jobs.start("t:u1", task), jobs.start("t:u1", task)]);
+    expect(b.state.jobId).toBe(a.state.jobId);
+    expect([a.existing, b.existing].sort()).toEqual([false, true]);
+    await tick();
+    expect(runs).toBe(1);
     gate.resolve();
   });
 

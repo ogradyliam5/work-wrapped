@@ -13,6 +13,12 @@ import type { JobState } from "./jobs";
  * across instances. A build still runs, and holds its Graph token, only on the instance that took it.
  */
 export interface JobStore {
+  /**
+   * Make `state` the person's job, unless they have a live one (active and heard from within
+   * STALE_MS): then nothing is written and that job is returned. Atomic across instances, so of two
+   * concurrent starts for one person only one wins.
+   */
+  claim(userKey: string, state: JobState): Promise<JobState | undefined>;
   /** Save a person's latest job state (`userKey` is `tid:oid`; stores only ever see a hash of it). */
   put(userKey: string, state: JobState): Promise<void>;
   get(userKey: string): Promise<JobState | undefined>;
@@ -33,6 +39,11 @@ export function isRunningFresh(state: Pick<JobState, "stage" | "updatedAt">, now
   return RUNNING.has(state.stage) && now - Date.parse(state.updatedAt) < STALE_MS;
 }
 
+/** Queued or running, and heard from within STALE_MS of `now`: the person's build, which a new start must not replace. */
+export function isLive(state: Pick<JobState, "stage" | "updatedAt">, now: number): boolean {
+  return (state.stage === "queued" || RUNNING.has(state.stage)) && now - Date.parse(state.updatedAt) < STALE_MS;
+}
+
 /** Table PartitionKey for a person: a hash of `tid:oid`, never the raw ids. */
 export function jobPartitionKey(userKey: string): string {
   return createHash("sha256").update(`workwrapped-job:${userKey}`).digest("hex");
@@ -41,6 +52,13 @@ export function jobPartitionKey(userKey: string): string {
 export class MemoryJobStore implements JobStore {
   private readonly rows = new Map<string, JobState>();
   constructor(private readonly now: () => Date = () => new Date()) {}
+
+  async claim(userKey: string, state: JobState): Promise<JobState | undefined> {
+    const row = this.rows.get(jobPartitionKey(userKey));
+    if (row && isLive(row, this.now().getTime())) return structuredClone(row);
+    this.rows.set(jobPartitionKey(userKey), structuredClone(state));
+    return undefined;
+  }
 
   async put(userKey: string, state: JobState): Promise<void> {
     this.rows.set(jobPartitionKey(userKey), structuredClone(state));
@@ -127,9 +145,9 @@ export interface TableJobStoreOptions {
 }
 
 /**
- * Azure Table storage over its REST API with `fetch` (no SDK): insert-or-replace entity, get entity,
- * delete entity and a filtered query. Authenticated with a managed-identity token (Storage Table
- * Data Contributor on the table).
+ * Azure Table storage over its REST API with `fetch` (no SDK): insert entity, update entity with
+ * If-Match, insert-or-replace entity, get entity, delete entity and a filtered query. Authenticated
+ * with a managed-identity token (Storage Table Data Contributor on the table).
  */
 export class TableJobStore implements JobStore {
   private readonly base: string;
@@ -164,16 +182,45 @@ export class TableJobStore implements JobStore {
     return `(PartitionKey='${jobPartitionKey(userKey)}',RowKey='${ROW_KEY}')`;
   }
 
+  /**
+   * A new row is created with Insert Entity, which the service refuses (409) if the row already
+   * exists; a finished or silent row is replaced with Update Entity conditioned on the ETag it was
+   * read with (412 if another instance changed it first). Either refusal means another instance got
+   * there first, so the row is read again.
+   */
+  async claim(userKey: string, state: JobState): Promise<JobState | undefined> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const current = await this.read(userKey);
+      if (current && isLive(current.state, this.now().getTime())) return current.state;
+      const res = current
+        ? await this.request(this.entityPath(userKey), { method: "PUT", body: toEntity(userKey, state), headers: { "If-Match": current.etag } })
+        : await this.request("", { method: "POST", body: toEntity(userKey, state), headers: { Prefer: "return-no-content" } });
+      if (res.ok) return undefined;
+      // Changed (412) or deleted (404) since it was read, or created by another instance (409): look again.
+      const raced = current ? res.status === 412 || res.status === 404 : res.status === 409;
+      if (!raced) throw new Error(`Job progress couldn't be saved (Table storage ${res.status}).`);
+    }
+    throw new Error("Job progress couldn't be saved (the row kept changing).");
+  }
+
   async put(userKey: string, state: JobState): Promise<void> {
     const res = await this.request(this.entityPath(userKey), { method: "PUT", body: toEntity(userKey, state) });
     if (!res.ok) throw new Error(`Job progress couldn't be saved (Table storage ${res.status}).`);
   }
 
   async get(userKey: string): Promise<JobState | undefined> {
-    const res = await this.request(this.entityPath(userKey), { method: "GET" });
+    return (await this.read(userKey))?.state;
+  }
+
+  /** The row and its ETag (from the header, or the body's odata.etag with minimal metadata). */
+  private async read(userKey: string): Promise<{ state: JobState; etag: string } | undefined> {
+    const res = await this.request(this.entityPath(userKey), { method: "GET", headers: { Accept: "application/json;odata=minimalmetadata" } });
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error(`Job progress couldn't be read (Table storage ${res.status}).`);
-    return fromEntity((await res.json()) as JobEntity);
+    const body = (await res.json()) as JobEntity & { "odata.etag"?: string };
+    const etag = res.headers.get("ETag") ?? body["odata.etag"];
+    if (!etag) throw new Error("Job progress couldn't be read (Table storage sent no ETag).");
+    return { state: fromEntity(body), etag };
   }
 
   async delete(userKey: string): Promise<void> {

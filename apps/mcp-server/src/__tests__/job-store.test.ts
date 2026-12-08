@@ -20,30 +20,57 @@ const state = (patch: Partial<JobState> = {}): JobState => ({
 });
 
 /**
- * The few Azure Table REST calls the store uses: insert-or-replace entity (PUT), get entity (GET),
- * delete entity (DELETE) and query with a single `$filter` comparison (GET ...()?$filter=).
+ * The few Azure Table REST calls the store uses, with the service's concurrency rules: insert entity
+ * (POST to the table; 409 if the row exists), update entity (PUT with If-Match: an ETag or `*`; 404 if
+ * the row is gone, 412 if it changed), insert-or-replace (PUT without If-Match), get entity (GET, with
+ * the row's ETag), delete entity (DELETE with If-Match) and a query with a single `$filter` comparison.
+ * `latencyMs` delays every answer, as a network round trip does, so two instances can interleave.
  */
-function fakeTable() {
+function fakeTable(opts: { latencyMs?: number } = {}) {
   const rows = new Map<string, Record<string, unknown>>();
+  const etags = new Map<string, string>();
+  let version = 0;
   const requests: Array<{ method: string; url: string; headers: Record<string, string>; body?: Record<string, unknown> }> = [];
   const key = (pk: string, rk: string) => `${pk}|${rk}`;
+  const notFound = () => new Response(JSON.stringify({ "odata.error": { code: "ResourceNotFound" } }), { status: 404 });
+  const write = (k: string, row: Record<string, unknown>, status: number) => {
+    const etag = `W/"datetime'${++version}'"`;
+    rows.set(k, row);
+    etags.set(k, etag);
+    return new Response(null, { status, headers: { ETag: etag } });
+  };
   const fetchImpl = (async (input: string | URL, init: RequestInit = {}) => {
     const url = String(input);
     const method = init.method ?? "GET";
     const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
     requests.push({ method, url, headers, body });
+    if (opts.latencyMs) await new Promise((r) => setTimeout(r, opts.latencyMs));
     if (!headers.authorization?.startsWith("Bearer ")) return new Response("", { status: 403 });
-    const entity = /\(PartitionKey='([^']*)',RowKey='([^']*)'\)$/.exec(new URL(url).pathname);
+    const path = new URL(url).pathname;
+    if (method === "POST" && !path.endsWith(")")) {
+      const k = key(String(body?.PartitionKey), String(body?.RowKey));
+      if (rows.has(k)) return new Response(JSON.stringify({ "odata.error": { code: "EntityAlreadyExists" } }), { status: 409 });
+      return write(k, { ...body }, 204);
+    }
+    const entity = /\(PartitionKey='([^']*)',RowKey='([^']*)'\)$/.exec(path);
     if (entity) {
       const k = key(decodeURIComponent(entity[1]!), decodeURIComponent(entity[2]!));
+      const ifMatch = headers["if-match"];
+      const precondition = () => (!rows.has(k) ? notFound() : ifMatch !== "*" && ifMatch !== etags.get(k) ? new Response("", { status: 412 }) : undefined);
       if (method === "PUT") {
-        rows.set(k, { ...body, PartitionKey: decodeURIComponent(entity[1]!), RowKey: decodeURIComponent(entity[2]!) });
+        const failed = ifMatch ? precondition() : undefined;
+        return failed ?? write(k, { ...body, PartitionKey: decodeURIComponent(entity[1]!), RowKey: decodeURIComponent(entity[2]!) }, 204);
+      }
+      if (method === "DELETE") {
+        const failed = precondition();
+        if (failed) return failed;
+        rows.delete(k);
+        etags.delete(k);
         return new Response(null, { status: 204 });
       }
-      if (method === "DELETE") return rows.delete(k) ? new Response(null, { status: 204 }) : new Response("", { status: 404 });
       const row = rows.get(k);
-      return row ? Response.json(row) : new Response(JSON.stringify({ "odata.error": { code: "ResourceNotFound" } }), { status: 404 });
+      return row ? Response.json(row, { headers: { ETag: etags.get(k)! } }) : notFound();
     }
     if (method === "GET" && new URL(url).pathname.endsWith("()")) {
       const filter = new URL(url).searchParams.get("$filter") ?? "";
@@ -228,5 +255,50 @@ describe("JobManager across instances (Organisation tier)", () => {
     const { state: s } = await jobs.start(USER, async () => ({ reportId: "r" }));
     for (let i = 0; i < 20 && isActive((await store.get(USER)) ?? s); i++) await tick();
     expect(await store.get(USER)).toMatchObject({ stage: "complete", reportId: "r" });
+  });
+});
+
+describe("one build per person across instances (Table storage)", () => {
+  const at = () => new Date("2026-12-06T12:01:00Z");
+  /** Two instances, each with its own TableJobStore over one table. */
+  function twoInstances(t: ReturnType<typeof fakeTable>) {
+    const make = () => new JobManager({ store: tableStore(t, at), now: at, heartbeatMs: 60_000 });
+    return { a: make(), b: make() };
+  }
+  const gatedTask = () => {
+    const gate = deferred();
+    const counter = { runs: 0 };
+    const task: JobTask = async () => {
+      counter.runs++;
+      await gate.promise;
+      return { reportId: "r" };
+    };
+    return { task, gate, counter };
+  };
+
+  it("gives the second of two concurrent starts the first one's job", async () => {
+    const t = fakeTable({ latencyMs: 5 });
+    const { a, b } = twoInstances(t);
+    const { task, gate, counter } = gatedTask();
+    const [x, y] = await Promise.all([a.start(USER, task), b.start(USER, task)]);
+    expect(y.state.jobId).toBe(x.state.jobId);
+    expect([x.existing, y.existing].sort()).toEqual([false, true]);
+    await tick(30);
+    expect(counter.runs).toBe(1);
+    expect((await tableStore(t, at).get(USER))?.jobId).toBe(x.state.jobId);
+    gate.resolve();
+  });
+
+  it("takes over a finished build's row only once when two instances start at once", async () => {
+    const t = fakeTable({ latencyMs: 5 });
+    await tableStore(t, at).put(USER, state({ stage: "complete", percent: 100, reportId: "rpt_old", updatedAt: "2026-12-06T11:00:00.000Z", completedAt: "2026-12-06T11:00:00.000Z" }));
+    const { a, b } = twoInstances(t);
+    const { task, gate, counter } = gatedTask();
+    const [x, y] = await Promise.all([a.start(USER, task), b.start(USER, task)]);
+    expect(y.state.jobId).toBe(x.state.jobId);
+    expect([x.existing, y.existing].sort()).toEqual([false, true]);
+    await tick(30);
+    expect(counter.runs).toBe(1);
+    gate.resolve();
   });
 });

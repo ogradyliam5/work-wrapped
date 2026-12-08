@@ -102,6 +102,8 @@ export const isActive = (s: Pick<JobState, "stage">) => ACTIVE.has(s.stage);
 
 export class JobManager {
   private readonly byUser = new Map<string, Entry[]>();
+  /** Per person, the start in progress on this instance: the next one waits for it. */
+  private readonly starting = new Map<string, Promise<void>>();
   private readonly queue: Entry[] = [];
   private running = 0;
   private recheck?: ReturnType<typeof setTimeout>;
@@ -127,9 +129,14 @@ export class JobManager {
 
   /**
    * Start a job, or return the person's job that is already active here or on another instance. A new
-   * job is accepted (`task.accept`: its token exchange) before it can wait in the queue.
+   * job is accepted (`task.accept`: its token exchange) before it can wait in the queue. Starts for one
+   * person run one at a time on this instance, and the store's claim settles a race between instances.
    */
-  async start(userKey: string, task: JobTask): Promise<{ state: JobState; existing: boolean }> {
+  start(userKey: string, task: JobTask): Promise<{ state: JobState; existing: boolean }> {
+    return this.oneAtATime(userKey, () => this.startNow(userKey, task));
+  }
+
+  private async startNow(userKey: string, task: JobTask): Promise<{ state: JobState; existing: boolean }> {
     this.sweep();
     const local = this.entries(userKey).find((e) => isActive(e.state));
     if (local) return this.duplicate(task, this.snapshot(local));
@@ -143,20 +150,24 @@ export class JobManager {
     }
 
     const ts = this.now().toISOString();
+    const state: JobState = { jobId: `job_${randomUUID()}`, stage: "queued", percent: 0, message: "Waiting to start", counts: {}, startedAt: ts, updatedAt: ts };
+    // Another instance may have started a build for this person since the check above: then that is their job.
+    const holder = await this.store.claim(userKey, structuredClone(state)).catch((err: unknown) => (this.logStoreError(err), undefined));
+    if (holder) return this.duplicate(task, holder);
     const entry: Entry = {
       userKey,
-      state: { jobId: `job_${randomUUID()}`, stage: "queued", percent: 0, message: "Waiting to start", counts: {}, startedAt: ts, updatedAt: ts },
+      state,
       controller: new AbortController(),
       waiters: new Set(),
       expiresAt: this.now().getTime() + this.ttlMs,
       task,
       queued: true,
+      lastWrite: { at: this.now().getTime(), stage: state.stage },
     };
     this.byUser.set(userKey, [entry, ...this.entries(userKey)].slice(0, 3));
     // The instance that took the build keeps its row fresh, so other instances know it is alive.
     entry.heartbeat = setInterval(() => this.update(entry, {}, true), this.heartbeatMs);
     entry.heartbeat.unref?.();
-    this.persist(entry, true);
     this.queue.push(entry);
     await this.pump();
     if (entry.queued && entry.state.message !== WAITING_MESSAGE) this.update(entry, { message: WAITING_MESSAGE }, true);
@@ -281,7 +292,22 @@ export class JobManager {
     }
   }
 
-  /** A start for a person who already has an active job: the new task is never accepted. */
+  /** Run `fn` once any earlier call for the same person on this instance has settled. */
+  private oneAtATime<T>(userKey: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.starting.get(userKey) ?? Promise.resolve();
+    const result = previous.then(fn);
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.starting.set(userKey, settled);
+    void settled.then(() => {
+      if (this.starting.get(userKey) === settled) this.starting.delete(userKey);
+    });
+    return result;
+  }
+
+  /** A start for a person who already has an active job: the new task is not kept (what it accepted is released). */
   private duplicate(task: JobTask, state: JobState): { state: JobState; existing: boolean } {
     task.dispose?.();
     return { state, existing: true };
