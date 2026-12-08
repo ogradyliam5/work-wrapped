@@ -14,6 +14,7 @@ approval.
 - [Permissions WorkWrapped asks for](#permissions-workwrapped-asks-for)
 - [Option A: Deploy to Azure (one click)](#option-a-deploy-to-azure-one-click)
 - [Option B: Azure Cloud Shell](#option-b-azure-cloud-shell)
+  - [Upgrading from 0.x](#upgrading-from-0x)
 - [Option C: GitHub Actions from a fork](#option-c-github-actions-from-a-fork)
 - [After deploying: admin consent](#after-deploying-admin-consent)
 - [Rolling out: the Teams app](#rolling-out-the-teams-app)
@@ -164,11 +165,25 @@ first, then the rest. `deploy/out/deployment.json` keeps the outputs (no secrets
 `-WhatIf` uses Azure's what-if, which can't preview Microsoft Graph resources: it lists the Azure resources only. The
 app registration is always the one named by its `uniqueName`, so it is updated, never duplicated.
 
-**Upgrading from an earlier WorkWrapped.** Earlier versions used a Static Web App, two or three app registrations
-found by display name ("WorkWrapped Web", "WorkWrapped API", "WorkWrapped Copilot Connector") and a client secret.
-This version creates one new registration, "WorkWrapped", keyed by `uniqueName`. The script lists any old
-registrations and an old Static Web App it finds, with the commands to remove them once the new deployment works. It
-never deletes anything itself.
+### Upgrading from 0.x
+
+Earlier versions used a Static Web App for the web app, a separate App Service app for the server
+(`<name>-mcp-<6 characters>`, on the plan `asp-<name>`), two or three app registrations found by display name
+("WorkWrapped Web", "WorkWrapped API", "WorkWrapped Copilot Connector") and a client secret. This version creates one
+new App Service app and one new registration, "WorkWrapped", keyed by `uniqueName`.
+
+The old server app is **not** removed by the upgrade. It keeps running on the same plan, which this version reuses,
+so it shares the plan's capacity (on Free, its 60 CPU minutes a day), and its settings still hold the old client secret
+(`WW_ENTRA_CLIENT_SECRET`). The script finds it and prints a warning with the exact command; once the new deployment
+works, run it:
+
+```powershell
+az webapp delete -g <resource group> -n <name>-mcp-<6 characters>
+```
+
+The script also lists any old registrations (`az ad app delete --id <app id>`, which also removes the old client
+secret) and an old Static Web App (`az staticwebapp delete`), with the commands to remove them. It never deletes
+anything itself.
 
 ## Option C: GitHub Actions from a fork
 

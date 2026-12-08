@@ -15,8 +15,10 @@
     ./deploy/deploy.ps1 -Tier team
 
   What it does (running it again upgrades in place; nothing is duplicated):
-    1. Preflight  - Azure CLI and Bicep, sign-in, tenant, subscription; warns about app registrations an
-                    older WorkWrapped script created by display name (it never deletes anything).
+    1. Preflight  - Azure CLI and Bicep, sign-in, tenant, subscription; warns about what a 0.x WorkWrapped
+                    left behind (app registrations found by display name, a Static Web App, the old
+                    <name>-mcp-* server app with its client secret) and prints the commands to remove
+                    them (it never deletes anything).
     2. Deploy     - resource group, then infra/main.bicep: one App Service (sized by -Tier) running the
                     release package, its managed identity and the WorkWrapped app registration
                     (Microsoft Graph Bicep extension; no client secret anywhere).
@@ -126,6 +128,13 @@ function Get-Output($Outputs, [string] $Key, $Default = "") {
   return $v
 }
 
+# 0.x ran the server as its own App Service app, <name>-mcp-<6 characters>, on the plan this version reuses.
+function Select-LegacyServerApp {
+  param([Parameter(Mandatory)] [string] $Name, [string[]] $SiteName = @())
+  $pattern = "^$([regex]::Escape($Name))-mcp-[a-z0-9]{6}$"
+  return @($SiteName | Where-Object { $_ -cmatch $pattern })
+}
+
 function Wait-Http {
   param([string] $Url, [scriptblock] $Check, [int] $TimeoutSeconds = 600, [string] $What)
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -212,6 +221,15 @@ $rgExists = (Invoke-AzValue -Arguments (@("group", "exists", "-n", $ResourceGrou
 if ($rgExists) {
   $oldSwa = Invoke-AzValue -Arguments (@("staticwebapp", "list", "-g", $ResourceGroup, "--query", "[].name") + $Sub) -AllowFailure
   if ($oldSwa) { Write-Hint "The resource group still has a Static Web App from an earlier version ($($oldSwa -replace '\s+', ', ')); it's no longer used. Delete it when you're ready: az staticwebapp delete -g $ResourceGroup -n <name>" }
+  $siteNames = (Invoke-AzValue -Arguments (@("webapp", "list", "-g", $ResourceGroup, "--query", "[].name") + $Sub) -AllowFailure) -split "\s+" | Where-Object { $_ }
+  $oldServers = @(Select-LegacyServerApp -Name $Name -SiteName $siteNames)
+  if ($oldServers.Count -gt 0) {
+    Write-Hint "The resource group still has the server app an earlier version created: $($oldServers -join ', ')."
+    Write-Hint "This version doesn't use it, but it keeps running on the same plan (asp-$Name), sharing its capacity (on Free, its daily"
+    Write-Hint "CPU minutes), and its settings still hold the old client secret (WW_ENTRA_CLIENT_SECRET). Nothing is deleted."
+    Write-Hint "Once the new deployment works, delete it:"
+    foreach ($old in $oldServers) { Write-Hint "  az webapp delete -g $ResourceGroup -n $old" }
+  }
 }
 
 $packageUrl = ""
