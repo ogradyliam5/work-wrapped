@@ -34,6 +34,8 @@ export interface PipelineOptions {
   onProgress: (p: GenerationProgress) => void;
   now?: () => Date;
   fetchImpl?: FetchLike;
+  /** Where the story is built ("server" for the Copilot add-on); absent means the person's device. */
+  builtOn?: WrappedReport["builtOn"];
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -140,7 +142,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport>
   onProgress({ stage: "analysing", percent: 75, message: "Finding projects, milestones and collaborators", counts: countBySource(dataset) });
   // Yield so progress is observable before the CPU-bound step.
   await new Promise((r) => setTimeout(r, 0));
-  const report = analyse(dataset, { preferences, mode: "analytics", now: now().toISOString() });
+  const report = analyse(dataset, { preferences, mode: "analytics", now: now().toISOString(), ...(opts.builtOn ? { builtOn: opts.builtOn } : {}) });
   signal?.throwIfAborted();
   return report;
 }

@@ -18,6 +18,23 @@ describe("runPipeline (demo)", () => {
     expect(report.slides.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("plans the Intro knowing where the story was built", async () => {
+    const run = (builtOn?: "device" | "server") =>
+      runPipeline({
+        demo: true,
+        ...(builtOn ? { builtOn } : {}),
+        settings: { period: { kind: "calendar-year", start: "2026-01-01", end: "2026-12-06", label: "2026" }, contentAccess: "metadata-only", sources: ["calendar"] },
+        preferences: UserPreferences.parse({ userId: "me" }),
+        onProgress: () => {},
+        now: today,
+      });
+    const introOf = (r: Awaited<ReturnType<typeof run>>) => r.slides.find((s) => s.scene === "intro")?.data as { builtOn?: string } | undefined;
+    const server = await run("server");
+    expect(server.builtOn).toBe("server");
+    expect(introOf(server)?.builtOn).toBe("server");
+    expect(introOf(await run())?.builtOn).toBe("device");
+  });
+
   it("reports progress stages in order", async () => {
     const seen: GenerationProgress["stage"][] = [];
     await runPipeline({

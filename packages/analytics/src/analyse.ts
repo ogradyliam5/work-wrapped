@@ -56,6 +56,7 @@ export function analyse(dataset: Dataset, options: AnalyseOptions = {}): Wrapped
     user: dataset.user,
     period: dataset.period,
     mode: ctx.options.mode,
+    ...(options.builtOn ? { builtOn: options.builtOn } : {}),
     providersApplied: ["analytics"],
     generatedAt: ctx.now,
     updatedAt: ctx.now,

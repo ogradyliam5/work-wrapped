@@ -97,6 +97,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
           preferences: prefs,
           ...(tokens ? { tokenProvider: tokens } : {}),
           demo,
+          builtOn: "server",
           signal: stop.signal,
           onProgress,
           now,

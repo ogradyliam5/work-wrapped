@@ -73,6 +73,9 @@ describe("createJobRunner", () => {
     expect(done?.stage).toBe("complete");
     const saved = await store.forUser(ALICE).loadReport(done?.reportId);
     expect(saved?.builtOn).toBe("server");
+    // The Intro says where the story was made, so it must be planned knowing it was the server.
+    const intro = saved?.slides.find((s) => s.scene === "intro");
+    expect((intro?.data as { builtOn?: string } | undefined)?.builtOn).toBe("server");
   });
 
   it("reads Microsoft 365 on behalf of the caller and keeps nothing but the saved story", async () => {

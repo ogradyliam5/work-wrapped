@@ -111,6 +111,8 @@ export interface AnalyseOptions {
   projectOverrides?: ProjectOverrides;
   /** Override the slide planner (defaults to `@workwrapped/story` `planSlides`). */
   planSlides?: (report: Omit<WrappedReport, "slides">) => WrappedSlide[];
+  /** Where the story is being built; the Intro's wording depends on it, so it is set before planning. */
+  builtOn?: WrappedReport["builtOn"];
 }
 
 export interface ResolvedOptions {
