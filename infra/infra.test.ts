@@ -240,6 +240,22 @@ describe("infra/main.json", () => {
       expect(byType("Microsoft.Graph/servicePrincipals").some(([, r]) => r.existing && expand(r.properties.appId).includes(GRAPH_APP_ID))).toBe(true);
     });
 
+    it("lists its own access_as_user scope among its permissions (second step, once its app id exists), so the admin consent link covers it too", () => {
+      const [appKey] = one("Microsoft.Graph/applications");
+      const [, step2] = registrationStep2();
+      // The web app asks for <client id>/access_as_user (the GUID form a registration needs for a token for itself).
+      expect(step2.properties.parameters.appId.value).toBe(`[reference('${appKey}').appId]`);
+      const scopeId = resolveVars(resources[appKey]!.properties.api).oauth2PermissionScopes[0].id;
+      expect(resolveVars(step2.properties.parameters.accessAsUserId.value)).toBe(scopeId);
+      const inner = graphApplicationsIn(step2.properties.template)[0]!;
+      const access = String(inner.properties.requiredResourceAccess);
+      expect(access).toMatch(/^\[concat\(parameters\('registration'\)\.requiredResourceAccess, /); // Graph's permissions stay
+      expect(access).toContain("createObject('resourceAppId', parameters('appId'), 'resourceAccess', createArray(createObject('id', parameters('accessAsUserId'), 'type', 'Scope')))");
+      // ...and the admin consent link is for that same registration.
+      expect(template.outputs.adminConsentUrl.value).toContain("/adminconsent?client_id={2}");
+      expect(template.outputs.adminConsentUrl.value).toContain(`reference('${appKey}').appId`);
+    });
+
     it("gives the managed identity a federated credential on the registration (no client secret)", () => {
       const [, fic] = one("Microsoft.Graph/applications/federatedIdentityCredentials");
       expect(fic.properties.audiences).toEqual(["api://AzureADTokenExchange"]);

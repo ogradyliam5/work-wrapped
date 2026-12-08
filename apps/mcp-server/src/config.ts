@@ -56,7 +56,11 @@ export interface ServerConfig {
     clientId: string;
     /** WW_ENTRA_TENANT_ID, or "organizations" (any work account) when unset. */
     tenantId: string;
-    /** Delegated scope the web app asks for to call this server, e.g. api://<id>/access_as_user. */
+    /**
+     * Delegated scope the web app asks for to call this server: <API client id>/access_as_user. The API is
+     * named by its GUID app id, not its Application ID URI, because with one registration the web app asks
+     * for a token for itself, which Entra allows only with the GUID form (AADSTS90009).
+     */
     apiScope: string;
     /** The API's Application ID URI (first WW_ENTRA_AUDIENCES entry): the Teams package's webApplicationInfo.resource. */
     resource: string;
@@ -201,7 +205,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     webApp: {
       clientId: env.WW_WEB_CLIENT_ID || entra?.clientId || "",
       tenantId: env.WW_ENTRA_TENANT_ID || "organizations",
-      apiScope: entra ? `${apiResource(entra)}/${entra.requiredScope}` : "",
+      apiScope: entra ? `${entra.clientId}/${entra.requiredScope}` : "",
       resource: entra ? apiResource(entra) : "",
     },
     copilotAddOn: bool(env.WW_COPILOT_ADDON, false),

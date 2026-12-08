@@ -314,7 +314,8 @@ resource graphSp 'Microsoft.Graph/servicePrincipals@v1.0' existing = {
 // pre-authorise a client for a scope created in the same request (the 0.x script made two calls for this
 // reason), so the first step (app, below) creates or updates the registration with its access_as_user
 // scope only, and the second (appRegistrationStep2) declares the same registration again, with these same
-// properties, adding the pre-authorisation of Copilot's token store.
+// properties, adding the pre-authorisation of Copilot's token store and, since it needs the registration's
+// client id, its own access_as_user scope among its permissions (so admin consent covers it).
 var appSignInAudience = 'AzureADMyOrg'
 var appIsFallbackPublicClient = false
 var appIdentifierUris = concat([apiIdentifierUri], empty(copilotSsoApplicationIdUri) ? [] : [copilotSsoApplicationIdUri])
@@ -402,7 +403,8 @@ resource appServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
   appId: app.appId
 }
 
-// Step 2: the same registration, now that its scope exists, with Copilot's token store pre-authorised for it.
+// Step 2: the same registration, now that its scope and client id exist, with Copilot's token store
+// pre-authorised for the scope and the scope listed among the registration's own permissions.
 // After the other Graph writes, so nothing else writes the registration at the same time.
 module appRegistrationStep2 'modules/app-registration-step2.bicep' = {
   name: 'workwrapped-app-registration-step2'
@@ -427,9 +429,10 @@ module appRegistrationStep2 'modules/app-registration-step2.bicep' = {
           }
         ]
       : []
+    appId: app.appId
+    accessAsUserId: accessAsUserId
   }
   dependsOn: [
-    app
     app::managedIdentityCredential
     appServicePrincipal
   ]

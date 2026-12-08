@@ -165,16 +165,18 @@ describe("/config.json in an Entra deployment", () => {
     try {
       const res = await fetch(`${base}/config.json`);
       expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(await res.json()).toEqual({ clientId: WEB, tenantId: TENANT, mcpOrigin: "https://ww.example", apiScope: `api://${TENANT}/workwrapped-x/access_as_user` });
+      // The scope names the API by its application (client) id, not its Application ID URI: see the next test.
+      expect(await res.json()).toEqual({ clientId: WEB, tenantId: TENANT, mcpOrigin: "https://ww.example", apiScope: `${API}/access_as_user` });
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
     }
   });
 
-  it("uses the API registration as the web client when there is only one registration", async () => {
-    const { base, server } = await listen(entra(), root);
+  it("uses the API registration as the web client when there is only one registration, asking for the scope by GUID app id", async () => {
+    // One registration asking for a token for itself: Entra accepts only the GUID app id as the resource (AADSTS90009).
+    const { base, server } = await listen(entra({ WW_ENTRA_AUDIENCES: `api://${TENANT}/workwrapped-x,${API}` }), root);
     try {
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ clientId: API, tenantId: TENANT, mcpOrigin: "https://ww.example", apiScope: `api://${API}/access_as_user` });
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ clientId: API, tenantId: TENANT, mcpOrigin: "https://ww.example", apiScope: `${API}/access_as_user` });
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
     }

@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "3544690066684608331"
+      "templateHash": "6926019158287251628"
     }
   },
   "parameters": {
@@ -644,7 +644,13 @@
               ]
             }
           },
-          "preAuthorizedApplications": "[if(parameters('copilotAddOn'), createObject('value', createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId'))))), createObject('value', createArray()))]"
+          "preAuthorizedApplications": "[if(parameters('copilotAddOn'), createObject('value', createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId'))))), createObject('value', createArray()))]",
+          "appId": {
+            "value": "[reference('app').appId]"
+          },
+          "accessAsUserId": {
+            "value": "[variables('accessAsUserId')]"
+          }
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -654,7 +660,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "14238690374474123611"
+              "templateHash": "1449954637822483656"
             }
           },
           "parameters": {
@@ -674,6 +680,18 @@
               "type": "array",
               "metadata": {
                 "description": "Clients pre-authorised for the registration's scopes: Copilot's token store with the add-on, otherwise none."
+              }
+            },
+            "appId": {
+              "type": "string",
+              "metadata": {
+                "description": "The registration's application (client) id, from the first step."
+              }
+            },
+            "accessAsUserId": {
+              "type": "string",
+              "metadata": {
+                "description": "Id of the registration's access_as_user scope."
               }
             }
           },
@@ -697,7 +715,7 @@
                 "spa": "[parameters('registration').spa]",
                 "web": "[parameters('registration').web]",
                 "api": "[union(parameters('registration').api, createObject('preAuthorizedApplications', parameters('preAuthorizedApplications')))]",
-                "requiredResourceAccess": "[parameters('registration').requiredResourceAccess]"
+                "requiredResourceAccess": "[concat(parameters('registration').requiredResourceAccess, createArray(createObject('resourceAppId', parameters('appId'), 'resourceAccess', createArray(createObject('id', parameters('accessAsUserId'), 'type', 'Scope')))))]"
               }
             }
           }
