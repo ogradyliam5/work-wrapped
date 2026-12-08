@@ -1,24 +1,22 @@
 import { motion } from "motion/react";
 import { YearGrid } from "../components/YearGrid";
 import { Wordmark } from "../components/Wordmark";
-import { usePlayer } from "../context";
 import { yearFromLabel } from "../lib/format";
 import { EASE_SNAP } from "../lib/cx";
 import { enter, Kicker } from "./kit";
 import type { SceneProps } from "./types";
 
-const MODE_LINE: Record<string, string> = {
-  analytics: "Made from your activity patterns on this device",
-  standard: "Made with Microsoft 365 Copilot",
-  "premium-cowork": "Researched in depth with Copilot",
-  "premium-harness": "Researched in depth with Copilot",
-};
+/** Where the story was built: only a story built in this browser may say "on this device". */
+const MADE_LINE = {
+  device: "Made from your activity patterns on this device",
+  server: "Made from your activity patterns",
+} as const;
 
 /** Opening: the year written in calendar days, then a giant first name stretching into place. */
 export function IntroScene({ slide, anim }: SceneProps<"intro">) {
   const { firstName, periodLabel, tagline } = slide.data;
-  const { mode } = usePlayer();
-  const year = yearFromLabel(periodLabel) ?? "";
+  const madeLine = MADE_LINE[slide.data.builtOn ?? "device"];
+  const year = slide.data.year ?? yearFromLabel(periodLabel) ?? "";
   const nameSize = Math.min(28, 84 / Math.max(3, firstName.length * 0.66));
   return (
     <div className="ww-intro">
@@ -52,7 +50,7 @@ export function IntroScene({ slide, anim }: SceneProps<"intro">) {
           ))}
         </p>
         <Wordmark />
-        {mode && MODE_LINE[mode] && <p className="ww-intro__mode">{MODE_LINE[mode]}</p>}
+        <p className="ww-intro__mode">{madeLine}</p>
       </motion.div>
     </div>
   );

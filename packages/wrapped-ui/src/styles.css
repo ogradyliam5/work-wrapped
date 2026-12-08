@@ -644,6 +644,8 @@
 }
 .ww-chip:hover {
   background: color-mix(in srgb, var(--ww-bg) 62%, var(--ww-fg));
+  /* A hover cue that isn't colour alone. */
+  outline: 1px solid color-mix(in srgb, var(--ww-fg) 40%, transparent);
 }
 .ww-chip:active {
   transform: scale(0.97);
@@ -2836,7 +2838,7 @@
   --spine: 14cqw;
   --label: 24cqw;
 }
-.ww-tl__months span {
+.ww-tl__months > span {
   position: absolute;
   left: 0;
   width: calc(var(--spine) - 12px);
@@ -2847,6 +2849,15 @@
   line-height: 1;
   color: var(--ww-muted);
   transform: translateY(-50%);
+}
+/* The year hangs under its month, where the line crosses into a new year. */
+.ww-tl__year {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  font-size: 0.8em;
+  font-weight: 500;
 }
 .ww-tl__spine {
   position: absolute;
@@ -2915,7 +2926,8 @@
 }
 .ww-tl__date {
   flex: none;
-  width: 13cqw;
+  min-width: 13cqw;
+  white-space: nowrap;
   font-family: var(--ww-font-num);
   font-weight: 700;
   font-size: max(10px, 2.7cqw);
@@ -2928,6 +2940,26 @@
 }
 .ww-tl__entry--milestone .ww-tl__text {
   color: var(--ww-accent);
+}
+/* Not enough room to wrap this label: one line, the full text on hover and for screen readers. */
+.ww-tl__label--compact .ww-tl__text,
+.ww-tl__body--compact .ww-tl__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* While measuring wrapped heights (comes after the rules above, so it wins). */
+.ww-tl__body--natural .ww-tl__text {
+  overflow: visible;
+  white-space: normal;
+}
+/* Left out of the picture for lack of room; still in the list for screen readers. */
+.ww-tl__entry--dropped .ww-tl__labelin {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* ---------- defining achievement ---------- */

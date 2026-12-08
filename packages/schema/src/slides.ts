@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FileLocation, IsoDateTime, MonthKey, SourceType } from "./records";
+import { FileLocation, IsoDate, IsoDateTime, MonthKey, SourceType } from "./records";
 import { FileFamily } from "./files";
 import { ConfidenceState, EventType, Provenance } from "./ledger";
 
@@ -48,7 +48,19 @@ const MomentItem = z.object({
   projectName: z.string().optional(),
 });
 
-export const IntroSlide = z.object({ ...base, scene: z.literal("intro"), data: z.object({ firstName: z.string(), periodLabel: z.string(), tagline: z.string() }) });
+export const IntroSlide = z.object({
+  ...base,
+  scene: z.literal("intro"),
+  data: z.object({
+    firstName: z.string(),
+    periodLabel: z.string(),
+    tagline: z.string(),
+    /** Year written in the day grid (the period's end year). */
+    year: z.string().optional(),
+    /** Where the story was built: in the person's browser ("device", the default when absent) or by the Copilot add-on ("server"). */
+    builtOn: z.enum(["device", "server"]).optional(),
+  }),
+});
 
 export const YearInMotionSlide = z.object({
   ...base,
@@ -205,7 +217,12 @@ export const WorkStyleSlide = z.object({
 export const MilestonesTimelineSlide = z.object({
   ...base,
   scene: z.literal("milestones-timeline"),
-  data: z.object({ entries: z.array(z.object({ date: IsoDateTime, label: z.string(), kind: z.string(), refId: z.string().optional() })) }),
+  data: z.object({
+    entries: z.array(z.object({ date: IsoDateTime, label: z.string(), kind: z.string(), refId: z.string().optional() })),
+    /** The story's period, so the line covers it (absent on slides saved before periods were carried). */
+    start: IsoDate.optional(),
+    end: IsoDate.optional(),
+  }),
 });
 
 export const DefiningAchievementSlide = z.object({
@@ -228,6 +245,8 @@ export const SummarySlide = z.object({
   data: z.object({
     firstName: z.string(),
     periodLabel: z.string(),
+    /** Year written in the day grid (the period's end year). */
+    year: z.string().optional(),
     stats: z.array(z.object({ label: z.string(), value: z.string() })),
     topProjects: z.array(z.string()),
     topThemes: z.array(z.string()),

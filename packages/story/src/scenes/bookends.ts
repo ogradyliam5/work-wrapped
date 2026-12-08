@@ -77,7 +77,7 @@ export function intro(env: SceneEnv): DraftOf<"intro"> {
     evidenceIds: [],
     provenance: provenanceOf("deterministic", narrative?.provenance),
     shareable: true,
-    data: { firstName: first, periodLabel: pw.title, tagline: longIntro ?? BRAND_TAGLINE },
+    data: { firstName: first, periodLabel: pw.title, tagline: longIntro ?? BRAND_TAGLINE, year: ctx.report.period.end.slice(0, 4), builtOn: ctx.report.builtOn ?? "device" },
   };
 }
 
@@ -202,6 +202,7 @@ export function summary(env: SceneEnv): DraftOf<"summary"> {
     data: {
       firstName: first,
       periodLabel: pw.title,
+      year: ctx.report.period.end.slice(0, 4),
       stats,
       topProjects: projects.map((p) => p.name),
       topThemes: themes.map((t) => t.label),

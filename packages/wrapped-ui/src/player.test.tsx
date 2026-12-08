@@ -35,6 +35,18 @@ describe("SceneRenderer", () => {
     }
   });
 
+  it("says 'on this device' only for stories built on the device", () => {
+    const intro = slideOf("intro") as Extract<WrappedSlide, { scene: "intro" }>;
+    const server = { ...intro, data: { ...intro.data, builtOn: "server" as const } };
+    const { container, unmount } = render(<SceneRenderer slide={server} active={false} />);
+    expect(container.textContent).toContain("Made from your activity patterns");
+    expect(container.textContent).not.toContain("on this device");
+    unmount();
+    const device = { ...intro, data: { ...intro.data, builtOn: "device" as const } };
+    const again = render(<SceneRenderer slide={device} active={false} />);
+    expect(again.container.textContent).toContain("Made from your activity patterns on this device");
+  });
+
   it("shows final counter values immediately under reduced motion", () => {
     const { container } = render(<SceneRenderer slide={slideOf("year-in-motion")} active reducedMotion />);
     const live = [...container.querySelectorAll(".ww-counter__live")].map((el) => el.textContent);

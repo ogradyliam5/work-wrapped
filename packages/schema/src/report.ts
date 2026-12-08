@@ -29,6 +29,8 @@ export const WrappedReport = z.object({
   user: User,
   period: ReportingPeriod,
   mode: ProcessingMode,
+  /** Where the story was built: in the person's browser ("device", the default when absent) or by the Copilot add-on ("server"). */
+  builtOn: z.enum(["device", "server"]).optional(),
   providersApplied: z.array(ProviderId),
   generatedAt: IsoDateTime,
   updatedAt: IsoDateTime,

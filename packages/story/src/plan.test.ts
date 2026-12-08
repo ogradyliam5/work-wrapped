@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER, WrappedSlide, type SceneKind, type SlideOf } from "@workwrapped/schema";
 import { cloneRich, richReport, StoryReportSchema } from "./fixtures/report.fixture";
+import { withPeriod } from "./fixtures/builders";
 import { cloneSparse, sparseReport } from "./fixtures/sparse.fixture";
 import { HEADLINE_MAX, planSlides, type StoryReport } from "./index";
 
@@ -397,3 +398,17 @@ describe("options and narrative", () => {
     expect(find(slides, "circle")!.data.collaboratorCount).toBe(109);
   });
 });
+
+describe("periods that cross a year boundary", () => {
+  it("draws a year-crossing period with the right year and range", () => {
+    const r = withPeriod(richReport, { kind: "custom", start: "2025-11-01", end: "2026-02-28", label: "November 2025 – February 2026" });
+    const slides = planSlides(r);
+    const intro = slides.find((s) => s.scene === "intro") as SlideOf<"intro">;
+    const summary = slides.find((s) => s.scene === "summary") as SlideOf<"summary">;
+    const tl = slides.find((s) => s.scene === "milestones-timeline") as SlideOf<"milestones-timeline"> | undefined;
+    expect(intro.data.year).toBe("2026");
+    expect(summary.data.year).toBe("2026");
+    if (tl) expect([tl.data.start, tl.data.end]).toEqual(["2025-11-01", "2026-02-28"]);
+  });
+});
+

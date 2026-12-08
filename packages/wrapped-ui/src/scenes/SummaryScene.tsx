@@ -18,7 +18,7 @@ const MODE_NOTE: Record<string, string> = {
 export function SummaryScene({ slide, anim }: SceneProps<"summary">) {
   const d = slide.data;
   const { mode } = usePlayer();
-  const year = yearFromLabel(d.periodLabel) ?? "";
+  const year = d.year ?? yearFromLabel(d.periodLabel) ?? "";
   const lists: { title: string; items: string[] }[] = [
     { title: "Top projects", items: d.topProjects.slice(0, 3) },
     { title: "Themes", items: d.topThemes.slice(0, 3) },

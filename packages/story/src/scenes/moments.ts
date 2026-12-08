@@ -291,6 +291,8 @@ export function milestonesTimeline({ ctx }: SceneEnv): DraftOf<"milestones-timel
     shareable: true,
     data: {
       entries: entries.map((e) => ({ date: e.date, label: e.label, kind: e.kind, ...(e.refId ? { refId: e.refId } : {}) })),
+      start: report.period.start,
+      end: report.period.end,
     },
   };
 }
