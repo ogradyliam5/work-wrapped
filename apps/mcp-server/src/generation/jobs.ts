@@ -32,7 +32,16 @@ export interface JobRunContext {
 }
 
 /** One build: runs the pipeline and saves the story, returning its id. */
-export type JobTask = (ctx: JobRunContext) => Promise<{ reportId: string }>;
+export interface JobTask {
+  (ctx: JobRunContext): Promise<{ reportId: string }>;
+  /**
+   * Runs once when the build is accepted (it is not a duplicate), before it can wait in the queue:
+   * the build's on-behalf-of exchange. If it throws, start() rejects and nothing is kept.
+   */
+  accept?: () => Promise<void>;
+  /** Releases what `accept` took (the build's tokens). Called once, when the build ends or is not accepted. */
+  dispose?: () => void;
+}
 
 /** A failure whose message is safe to show the person (everything else becomes a generic message). */
 export class JobFailure extends Error {
@@ -57,7 +66,8 @@ interface Entry {
   controller: AbortController;
   waiters: Set<() => void>;
   expiresAt: number;
-  task: JobTask;
+  /** Dropped when the build ends, with whatever it holds (the caller's identity and tokens). */
+  task?: JobTask;
   /** Set while the job waits in this instance's queue. */
   queued: boolean;
   /** Forgotten (delete_my_data): nothing about it is written again. */
@@ -115,13 +125,22 @@ export class JobManager {
     this.pollMs = opts.pollMs ?? 1_000;
   }
 
-  /** Start a job, or return the person's job that is already active here or on another instance. */
+  /**
+   * Start a job, or return the person's job that is already active here or on another instance. A new
+   * job is accepted (`task.accept`: its token exchange) before it can wait in the queue.
+   */
   async start(userKey: string, task: JobTask): Promise<{ state: JobState; existing: boolean }> {
     this.sweep();
     const local = this.entries(userKey).find((e) => isActive(e.state));
-    if (local) return { state: this.snapshot(local), existing: true };
+    if (local) return this.duplicate(task, this.snapshot(local));
     const remote = await this.remote(userKey);
-    if (remote && isActive(remote)) return { state: remote, existing: true };
+    if (remote && isActive(remote)) return this.duplicate(task, remote);
+    try {
+      await task.accept?.();
+    } catch (err) {
+      task.dispose?.();
+      throw err;
+    }
 
     const ts = this.now().toISOString();
     const entry: Entry = {
@@ -168,6 +187,7 @@ export class JobManager {
       if (entry.queued) {
         this.dequeue(entry);
         this.fail(entry, new JobFailure("cancelled", CANCELLED_MESSAGE));
+        this.release(entry);
       }
     }
     return this.snapshot(entry);
@@ -199,7 +219,10 @@ export class JobManager {
       e.forgotten = true;
       if (isActive(e.state)) {
         e.controller.abort();
-        if (e.queued) this.dequeue(e);
+        if (e.queued) {
+          this.dequeue(e);
+          this.release(e);
+        }
       }
       clearInterval(e.heartbeat);
     }
@@ -239,10 +262,11 @@ export class JobManager {
     entry.queued = false;
     this.running++;
     try {
-      if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
+      const task = entry.task;
+      if (entry.controller.signal.aborted || !task) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
       // Running from now on, for the limit across instances too.
       this.update(entry, { stage: "connecting", message: "Starting" }, true);
-      const { reportId } = await entry.task({
+      const { reportId } = await task({
         signal: entry.controller.signal,
         onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.message, ...(p.counts ? { counts: p.counts } : {}) }),
       });
@@ -251,10 +275,24 @@ export class JobManager {
     } catch (err) {
       this.fail(entry, err);
     } finally {
-      clearInterval(entry.heartbeat);
+      this.release(entry);
       this.running--;
       void this.pump();
     }
+  }
+
+  /** A start for a person who already has an active job: the new task is never accepted. */
+  private duplicate(task: JobTask, state: JobState): { state: JobState; existing: boolean } {
+    task.dispose?.();
+    return { state, existing: true };
+  }
+
+  /** The build has ended (or never ran): stop its heartbeat and let go of its task and tokens. */
+  private release(entry: Entry) {
+    clearInterval(entry.heartbeat);
+    const task = entry.task;
+    entry.task = undefined;
+    task?.dispose?.();
   }
 
   private dequeue(entry: Entry) {

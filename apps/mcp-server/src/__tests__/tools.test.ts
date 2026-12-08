@@ -428,6 +428,23 @@ describe("start_generation, get_generation_status and cancel_generation", () => 
     expect(ran).toBe(false);
   });
 
+  it("answers with the consent link, and starts nothing, when the build's own exchange is refused on acceptance", async () => {
+    const graphTokens = () => ({ getToken: async () => "token" });
+    let ran = false;
+    const runner: JobRunner = () =>
+      Object.assign(async () => ((ran = true), { reportId: "x" }), {
+        accept: async () => {
+          throw new ConsentRequiredError(qualifyScopes(["Calendars.ReadBasic"]));
+        },
+      });
+    const h = harness({ runner, graphTokens }, { WW_ALLOW_DEMO: "false" });
+    const r = await h.call("start_generation", { sources: ["calendar"] });
+    expect(sc(r)).toMatchObject({ consentRequired: true, started: false, scopes: ["Calendars.ReadBasic"] });
+    expect(sc<{ consentUrl: string }>(r).consentUrl).toMatch(/#\/connect\?scopes=/);
+    expect(sc(await h.call("get_generation_status", {})).found).toBe(false);
+    expect(ran).toBe(false);
+  });
+
   it("never asks up front for a permission only an administrator can grant", async () => {
     const asked: string[] = [];
     const graphTokens = () => ({ getToken: async (scopes: string[]) => (asked.push(...scopes), "token") });

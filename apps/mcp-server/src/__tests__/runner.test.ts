@@ -40,8 +40,12 @@ async function finished(jobs: JobManager, key: string, jobId: string): Promise<J
   return state;
 }
 
-/** A Microsoft 365 tenant with a profile and a calendar, plus the Entra token endpoint. */
-function tenant(opts: { calendar?: Handler; refresh?: "ok" | "invalid_grant"; clock?: { now: number } } = {}) {
+/**
+ * A Microsoft 365 tenant with a profile and a calendar, plus the Entra token endpoint. With
+ * `assertionExpiresAt`, an on-behalf-of exchange of the caller's token is refused from then on
+ * (as Entra refuses an expired assertion), while the refresh token from an earlier exchange still works.
+ */
+function tenant(opts: { calendar?: Handler; refresh?: "ok" | "invalid_grant"; clock?: { now: number }; assertionExpiresAt?: number } = {}) {
   const tokenRequests: URLSearchParams[] = [];
   const graph = fakeGraph([
     ["/me", () => json({ id: "me-id", displayName: "Alice Example", givenName: "Alice", mail: "alice@contoso.example", userPrincipalName: "alice@contoso.example" })],
@@ -53,6 +57,10 @@ function tenant(opts: { calendar?: Handler; refresh?: "ok" | "invalid_grant"; cl
     tokenRequests.push(body);
     if (body.get("grant_type") === "refresh_token" && opts.refresh === "invalid_grant") {
       return new Response(JSON.stringify({ error: "invalid_grant", error_codes: [700082] }), { status: 400 });
+    }
+    const expiredAssertion = opts.assertionExpiresAt !== undefined && opts.clock && opts.clock.now >= opts.assertionExpiresAt;
+    if (body.get("grant_type") === "urn:ietf:params:oauth:grant-type:jwt-bearer" && expiredAssertion) {
+      return new Response(JSON.stringify({ error: "invalid_grant", error_codes: [500133] }), { status: 400 });
     }
     return new Response(
       JSON.stringify({ access_token: `graph-token-${tokenRequests.length}`, refresh_token: `refresh-${tokenRequests.length}`, expires_in: 600, scope: body.get("scope") }),
@@ -136,6 +144,31 @@ describe("createJobRunner", () => {
     expect(done).toMatchObject({ stage: "failed", error: { code: "sign_in_expired", message: SIGN_IN_EXPIRED } });
     expect(SIGN_IN_EXPIRED).toBe("Your sign-in expired during the build. Start again.");
     expect(await store.forUser(USER).listReports()).toEqual([]);
+  });
+
+  it("exchanges the caller's token when the build is accepted, so a build that waits in the queue outlives it", async () => {
+    const clock = { now: Date.parse("2026-12-06T12:00:00Z") };
+    const t = tenant({ clock, assertionExpiresAt: clock.now + 60 * 60_000 });
+    const store = new MemoryLedgerStore();
+    const runner = createJobRunner({ config: testConfig(entraEnv), ledgerFor: (id) => store.forUser(id), fetchImpl: t.graph.fetch, tokenFetch: t.tokenFetch, now: () => new Date(clock.now) });
+    const jobs = new JobManager({ now: () => new Date(clock.now) });
+    // Someone else's build holds the only slot.
+    let releaseOther!: () => void;
+    await jobs.start("t:bob", () => new Promise((resolve) => (releaseOther = () => resolve({ reportId: "rpt_bob" }))));
+    const { state } = await jobs.start("t:alice", runner({ identity: USER, settings, preferences }));
+    expect(state.stage).toBe("queued");
+    const exchanges = () => t.tokenRequests.filter((b) => b.get("grant_type") === "urn:ietf:params:oauth:grant-type:jwt-bearer");
+    // Accepted: the on-behalf-of exchange (with offline_access, for renewal) is already done.
+    expect(exchanges()).toHaveLength(1);
+    expect(exchanges()[0]?.get("scope")?.split(" ")).toContain("offline_access");
+    // The other build runs for 70 minutes: Alice's incoming token, and its 10-minute Graph token, expire meanwhile.
+    clock.now += 70 * 60_000;
+    releaseOther();
+    const done = await finished(jobs, "t:alice", state.jobId);
+    expect(done).toMatchObject({ stage: "complete" });
+    expect(exchanges()).toHaveLength(1);
+    expect(t.tokenRequests.some((b) => b.get("grant_type") === "refresh_token")).toBe(true);
+    expect((await store.forUser(USER).loadReport(done?.reportId))?.builtOn).toBe("server");
   });
 
   it("cancelling stops the pipeline and saves nothing", async () => {

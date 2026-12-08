@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JobFailure, JobManager, type JobTask } from "../generation/jobs";
+import { isActive, JobFailure, JobManager, type JobState, type JobTask } from "../generation/jobs";
 
 const deferred = <T = void>() => {
   let resolve!: (v: T) => void;
@@ -7,6 +7,13 @@ const deferred = <T = void>() => {
   return { promise, resolve };
 };
 const tick = () => new Promise((r) => setTimeout(r, 5));
+
+/** Follow a job until it finishes. */
+async function finished(jobs: JobManager, key: string, jobId: string): Promise<JobState | undefined> {
+  let state = await jobs.get(key, jobId);
+  for (let i = 0; i < 100 && state && isActive(state); i++) state = await jobs.waitForChange(key, jobId, 1000);
+  return state;
+}
 
 describe("JobManager", () => {
   it("starts a job and reports it complete with the report id", async () => {
@@ -67,6 +74,53 @@ describe("JobManager", () => {
     await jobs.waitForChange("t:u1", first.jobId, 1000);
     await tick();
     expect((await jobs.get("t:u2", second.jobId))?.stage).toBe("complete");
+  });
+
+  it("accepts a build before it can wait in the queue, and releases it once when it ends", async () => {
+    const jobs = new JobManager();
+    const a = deferred();
+    await jobs.start("t:u1", async () => (await a.promise, { reportId: "r1" }));
+    const events: string[] = [];
+    const task: JobTask = Object.assign(async () => (events.push("run"), { reportId: "r2" }), {
+      accept: async () => void events.push("accept"),
+      dispose: () => void events.push("dispose"),
+    });
+    const { state } = await jobs.start("t:u2", task);
+    expect(state.stage).toBe("queued");
+    expect(events).toEqual(["accept"]);
+    a.resolve();
+    expect(await finished(jobs, "t:u2", state.jobId)).toMatchObject({ stage: "complete" });
+    expect(events).toEqual(["accept", "run", "dispose"]);
+  });
+
+  it("releases a queued build that is cancelled without running it", async () => {
+    const jobs = new JobManager();
+    const a = deferred();
+    await jobs.start("t:u1", async () => (await a.promise, { reportId: "r1" }));
+    const events: string[] = [];
+    const task: JobTask = Object.assign(async () => (events.push("run"), { reportId: "r2" }), {
+      accept: async () => void events.push("accept"),
+      dispose: () => void events.push("dispose"),
+    });
+    const { state } = await jobs.start("t:u2", task);
+    await jobs.cancel("t:u2", state.jobId);
+    a.resolve();
+    await tick();
+    expect(events).toEqual(["accept", "dispose"]);
+  });
+
+  it("starts nothing when a build can't be accepted", async () => {
+    const jobs = new JobManager();
+    const disposed: boolean[] = [];
+    const task: JobTask = Object.assign(async () => ({ reportId: "r" }), {
+      accept: async () => {
+        throw new Error("token exchange refused");
+      },
+      dispose: () => void disposed.push(true),
+    });
+    await expect(jobs.start("t:u1", task)).rejects.toThrow("token exchange refused");
+    expect(await jobs.get("t:u1")).toBeUndefined();
+    expect(disposed).toEqual([true]);
   });
 
   it("cancels a running job through its AbortSignal", async () => {

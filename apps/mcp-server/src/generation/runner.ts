@@ -56,7 +56,9 @@ export interface JobRunnerDeps {
 
 /**
  * Builds a story on the server, on behalf of the caller:
- *  1. an on-behalf-of token provider for the caller, renewable for the build's lifetime;
+ *  1. when the build is accepted (before it can wait in the queue), the on-behalf-of exchange of the
+ *     caller's token, asking for offline_access, so the build renews from it for its whole lifetime
+ *     instead of exchanging a token that may have expired while it waited;
  *  2. `runPipeline` with the chosen sources and the scopes from `scopesFor`;
  *  3. `builtOn: "server"`;
  *  4. `ledger.saveReport` (the caller's own OneDrive in production);
@@ -69,28 +71,25 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
   const now = deps.now ?? (() => new Date());
   const demo = config.allowDemo;
 
-  return ({ identity, settings, preferences }) =>
-    async ({ signal, onProgress }) => {
+  return ({ identity, settings, preferences }) => {
+    const prefs = runPreferences(preferences, settings);
+    // The build's own Graph tokens, in memory from acceptance until the build ends.
+    let tokens: JobTokenProvider | undefined;
+    // Stops the running build when its sign-in can't be renewed.
+    let stopRunning: (() => void) | undefined;
+
+    const task: JobTask = async ({ signal, onProgress }) => {
       // The build stops on cancel (the job's signal) or when the sign-in can't be renewed.
       const stop = new AbortController();
       const relay = () => stop.abort(signal.reason);
       if (signal.aborted) relay();
       else signal.addEventListener("abort", relay, { once: true });
-      let tokens: JobTokenProvider | undefined;
+      stopRunning = () => stop.abort();
       try {
-        const prefs = runPreferences(preferences, settings);
         if (!demo) {
           if (!entra) throw new JobFailure("failed", "Building stories here needs Microsoft Entra sign-in, which this server doesn't have.");
-          if (!identity.accessToken) throw new JobFailure("sign_in_expired", SIGN_IN_EXPIRED);
-          tokens = createJobTokenProvider(entra, identity.accessToken, {
-            tenantId: identity.tenantId,
-            now: () => now().getTime(),
-            onExpired: () => stop.abort(),
-            ...(deps.tokenFetch ? { fetch: deps.tokenFetch } : {}),
-          });
+          if (!tokens || tokens.expired) throw new JobFailure("sign_in_expired", SIGN_IN_EXPIRED);
           onProgress({ stage: "connecting", percent: 1, message: "Connecting to Microsoft 365 as you" });
-          // One exchange for everything the run needs, so later reads renew from it.
-          await tokens.getToken(buildScopes(prefs, { includeStore: config.store === "onedrive" }));
         }
         const report = await runPipeline({
           settings,
@@ -117,8 +116,30 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
         if (consent) throw new JobFailure("consent_required", "WorkWrapped needs your permission to read your profile, time zone or OneDrive folder.", consent.scopes);
         throw err;
       } finally {
+        stopRunning = undefined;
         signal.removeEventListener("abort", relay);
-        tokens?.dispose();
+        task.dispose?.();
       }
     };
+
+    task.accept = async () => {
+      // Without Entra or the caller's token there is nothing to exchange; the build says so when it runs.
+      if (demo || !entra || !identity.accessToken) return;
+      tokens = createJobTokenProvider(entra, identity.accessToken, {
+        tenantId: identity.tenantId,
+        now: () => now().getTime(),
+        onExpired: () => stopRunning?.(),
+        ...(deps.tokenFetch ? { fetch: deps.tokenFetch } : {}),
+      });
+      // One exchange for everything the run needs, so later reads renew from it.
+      await tokens.getToken(buildScopes(prefs, { includeStore: config.store === "onedrive" }));
+    };
+
+    task.dispose = () => {
+      tokens?.dispose();
+      tokens = undefined;
+    };
+
+    return task;
+  };
 }

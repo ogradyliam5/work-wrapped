@@ -11,7 +11,7 @@ import { AuthenticationError, identityKey, type Identity } from "./identity";
 import { signExportToken, webLinks } from "./links";
 import { applyReview, defaultPreferences, loadStoryPlanner, mergePreferences, ReviewError, type SlidePlanner } from "./review";
 import { OutdatedReportError, type LedgerStore, type UserLedger } from "./store";
-import { asConsentError, createOboTokenProvider, GRAPH_RESOURCE, type TokenProvider } from "./auth/obo";
+import { asConsentError, createOboTokenProvider, GRAPH_RESOURCE, SignInExpiredError, type TokenProvider } from "./auth/obo";
 import { isActive, JobManager, type JobState } from "./generation/jobs";
 import { buildScopes, createJobRunner, runPreferences, type JobRunner } from "./generation/runner";
 import { createJobStore, type JobStore } from "./generation/job-store";
@@ -313,7 +313,17 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       if (missing) return consentResult(missing, { started: false });
     }
 
-    const { state, existing } = await jobs.start(userKey, runner({ identity: ctx.identity, settings, preferences: prefs }));
+    let started: { state: JobState; existing: boolean };
+    try {
+      // Accepting the build exchanges the caller's token for the build's own (renewable) Graph tokens.
+      started = await jobs.start(userKey, runner({ identity: ctx.identity, settings, preferences: prefs }));
+    } catch (err) {
+      const consent = asConsentError(err);
+      if (consent) return consentResult(consent.scopes, { started: false });
+      if (err instanceof SignInExpiredError) return errorResult("Your sign-in has expired, so the build couldn't start. Sign in again, then ask me to start it.", { started: false });
+      throw err;
+    }
+    const { state, existing } = started;
     const period = chosen.period;
     const text = existing
       ? `A WorkWrapped story is already being built (${state.percent}%: ${state.message}). I'll keep following it.`
