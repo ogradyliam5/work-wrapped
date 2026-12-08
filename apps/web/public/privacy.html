@@ -26,30 +26,44 @@
       </p>
       <p class="note" data-ww-hosted hidden>
         This is the hosted WorkWrapped service, an open-source year in review for Microsoft 365, run by
-        <span data-ww-operator></span>. Your organisation's administrator added it for your organisation. Its server only
-        serves this page: your Microsoft 365 data goes straight from Microsoft to your browser, and
-        <span data-ww-operator></span> never receives it.
+        <span data-ww-operator></span>. Your organisation's administrator added it for your organisation, on Microsoft's
+        own consent page. Its permissions are all delegated: it sees only what you can already see, and only while you
+        use it. Its server only serves this page: your Microsoft 365 data goes straight from Microsoft to your browser,
+        and <span data-ww-operator></span> never receives it.
       </p>
 
       <h2>What WorkWrapped reads</h2>
       <p>
-        Only your own Microsoft 365 data, and only the sources you switch on: email metadata (subjects, senders, dates),
-        your calendar, your Teams chats, files you created or edited, and your Planner and To Do tasks. "Short previews"
-        adds the first lines Outlook already shows in your inbox. Full message bodies and attachments are never
-        downloaded.
+        Only your own Microsoft 365 data, and only the sources you switch on: email metadata (subjects, senders,
+        recipients, dates), your calendar, your Teams chats (and, if you turn it on, channel posts you wrote), files you
+        created or edited, and your Planner and To Do tasks. "Short previews" adds the first lines Outlook already shows
+        in your inbox. Full message bodies and attachments are never downloaded.
       </p>
 
       <h2>Where it's processed</h2>
       <p>
         In your browser, using your own Microsoft sign-in. No WorkWrapped server receives your mailbox, calendar, chat or
-        file content, and nobody else (including administrators and your manager) can open your report.
+        file content, and nobody else (including administrators and your manager) can open your report.<span data-ww-hosted hidden>
+        This service's server sends your browser the page, its settings and, for administrators, the Teams app package.
+        It has no way to receive your data or your sign-in tokens, and no credential to act on your behalf.</span>
       </p>
 
       <h2>Where it's kept</h2>
       <table>
         <tr><th>Your browser</th><td>The report and its versions, until you delete them.</td></tr>
+        <tr><th>Your browser's session storage</th><td>Your Microsoft sign-in (tokens), until you close the browser or sign out.</td></tr>
         <tr><th>Your OneDrive (optional)</th><td>A copy in the <code>WorkWrapped</code> folder, with your usual OneDrive permissions<span data-ww-self-hosted>, so the WorkWrapped agent in Microsoft 365 Copilot can open it for you</span>.</td></tr>
       </table>
+
+      <section data-ww-hosted hidden>
+      <h2>What the service and its host see</h2>
+      <p>
+        Like any website, this service's server receives ordinary page requests, so your IP address and browser type
+        reach it. It runs on Azure App Service, which may keep platform logs of those requests, including IP addresses,
+        for a short time to run and secure its service. There are no analytics, advertising or tracking cookies.
+        Microsoft records your sign-ins in your own organisation's Microsoft Entra logs, as it does for any app.
+      </p>
+      </section>
 
       <section data-ww-self-hosted>
       <h2>AI</h2>
@@ -66,11 +80,25 @@
       <h2>Deleting your data</h2>
       <p>
         Open your report, go to <strong>Privacy and data</strong> and choose <strong>Delete my Wrapped</strong>. This
-        removes every version from your browser and the copy in your OneDrive.
+        removes every version from your browser and the copy in your OneDrive.<span data-ww-hosted hidden> Your
+        organisation's administrator can remove WorkWrapped for everyone by deleting its enterprise application; that
+        doesn't delete reports people already saved.</span>
       </p>
 
       <h2>No monitoring</h2>
       <p>WorkWrapped has no reporting across people, no rankings and no productivity scores.</p>
+
+      <section data-ww-hosted hidden>
+      <h2>Questions and changes</h2>
+      <p>
+        This service is run by <span data-ww-operator></span>, who answers questions about it and about this notice.
+        <a data-ww-contact>Contact <span data-ww-operator></span></a>
+      </p>
+      <p>
+        For anything about your organisation's use of the service, contact your IT or data protection team. If this
+        notice changes, this page shows the new version.
+      </p>
+      </section>
 
       <p><a href="./">Back to WorkWrapped</a></p>
       <footer data-ww-hosted hidden>Run by <span data-ww-operator></span>. <a data-ww-contact>Contact <span data-ww-operator></span></a></footer>

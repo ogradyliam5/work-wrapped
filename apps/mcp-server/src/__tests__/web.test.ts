@@ -315,6 +315,20 @@ describe("the hosted service (WW_HOSTED=on, workwrapped-hosted)", () => {
     });
   });
 
+  it("says on the privacy page who runs the service, what it and Azure App Service log, and how to reach the operator", async () => {
+    await withServer({}, async (base) => {
+      const html = await (await fetch(`${base}/privacy.html`)).text();
+      const body = html.slice(0, html.indexOf("<footer"));
+      expect(body).toMatch(/run by\s+Example &lt;Operator&gt; &amp; Co/);
+      expect(body).toMatch(/IP address/);
+      expect(body).toMatch(/Azure App Service/);
+      expect(body).toMatch(/platform logs/);
+      expect(body).toMatch(/no analytics, advertising or tracking cookies/);
+      // The contact link in the text itself, not only in the footer.
+      expect(body).toContain('href="https://operator.example/contact?a=1&amp;b=2"');
+    });
+  });
+
   it("leaves the privacy and terms pages as they are in an organisation's own deployment", async () => {
     const { base, server } = await listen(config({ WW_HOSTED: "off" }), root);
     try {
