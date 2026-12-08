@@ -519,6 +519,41 @@ describe("open_wrapped without a story (MCP App setup and progress views)", () =
 });
 
 describe("builds across instances (Organisation tier)", () => {
+  it("delete_my_data on another instance asks the build to stop, and says it can't confirm it from there", async () => {
+    const jobStore = new MemoryJobStore();
+    const g = gatedRunner();
+    const a = harness({ runner: g.runner, jobs: new JobManager({ store: jobStore, heartbeatMs: 20 }) }, { WW_ALLOW_DEMO: "true" });
+    const b = harness({ store: a.store, jobStore }, { WW_ALLOW_DEMO: "true" });
+    await a.call("start_generation", {});
+    await new Promise((r) => setTimeout(r, 5));
+    const r = await b.call("delete_my_data", { confirm: true });
+    expect(sc(r)).toMatchObject({ deleted: true, jobsForgotten: 1, buildStopConfirmed: false });
+    expect(textOf(r)).not.toMatch(/stopped/);
+    expect(textOf(r)).toMatch(/asked it to stop/);
+    expect(textOf(r)).toMatch(/can't confirm/);
+    for (let i = 0; i < 50 && !g.seen.signal?.aborted; i++) await new Promise((res) => setTimeout(res, 10));
+    expect(g.seen.signal?.aborted).toBe(true);
+    expect(g.seen.saved).toBe(false);
+  });
+
+  it("cancelling while the story is already being saved says it may still finish, and reports it complete once saved", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const runner: JobRunner = () => async ({ onProgress }) => {
+      onProgress({ stage: "saving", percent: 92, message: "Saving your story" });
+      await gate;
+      return { reportId: "rep_saved" };
+    };
+    const h = harness({ runner }, { WW_ALLOW_DEMO: "true" });
+    const { job } = sc<{ job: JobState }>(await h.call("start_generation", {}));
+    await new Promise((r) => setTimeout(r, 5));
+    const cancelled = await h.call("cancel_generation", {});
+    expect(textOf(cancelled)).not.toMatch(/Nothing will be saved/);
+    expect(textOf(cancelled)).toMatch(/already being saved/);
+    release();
+    expect(await untilDone(h, job.jobId)).toMatchObject({ stage: "complete", reportId: "rep_saved" });
+  });
+
   it("answers 'that build was interrupted, start again' after the building instance restarts", async () => {
     const clock = { now: new Date("2026-12-06T12:00:00Z") };
     const jobStore = new MemoryJobStore(() => clock.now);

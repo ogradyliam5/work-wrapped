@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { GenerationProgress, GenerationStage } from "@workwrapped/pipeline";
-import { HEARTBEAT_MS, MemoryJobStore, STALE_MS, type JobStore } from "./job-store";
+import { HEARTBEAT_MS, MemoryJobStore, STALE_MS, type JobStore, type WriteOutcome } from "./job-store";
 
 /**
  * Short-lived generation job state: the only thing the server keeps between requests about a
@@ -29,6 +29,11 @@ export type JobFailureCode = "consent_required" | "sign_in_expired" | "cancelled
 export interface JobRunContext {
   signal: AbortSignal;
   onProgress: (p: GenerationProgress) => void;
+  /**
+   * Write progress now and wait for the store's answer. A stop asked for from another instance
+   * (delete_my_data there) aborts `signal`, so call this right before saving and check `signal` after.
+   */
+  checkIn: () => Promise<void>;
 }
 
 /** One build: runs the pipeline and saves the story, returning its id. */
@@ -76,6 +81,18 @@ interface Entry {
   lastWrite?: { at: number; stage: GenerationStage };
   /** The job's store writes, one after another in the order they were made (never rejects). */
   writes: Promise<void>;
+  /** Settles when the build has finished running on this instance. */
+  settled?: Promise<void>;
+}
+
+/** What forget() did. */
+export interface ForgetResult {
+  /** Jobs forgotten, here or in the store. */
+  forgotten: number;
+  /** Builds on this instance that were stopped (or had finished saving, before the deletion that follows). */
+  stopped: number;
+  /** Builds asked to stop that couldn't be seen to stop: on another instance, or still saving here. */
+  unconfirmed: number;
 }
 
 export interface JobManagerOptions {
@@ -99,12 +116,14 @@ export interface JobManagerOptions {
 const ACTIVE: ReadonlySet<GenerationStage> = new Set(["queued", "connecting", "acquiring", "analysing", "saving"]);
 /** Progress is written at most this often, except when the stage changes. */
 const WRITE_EVERY_MS = 5_000;
+/** forget() waits this long for a build that is already saving here (a save can't be called back). */
+const SAVE_WAIT_MS = 20_000;
 
 export const isActive = (s: Pick<JobState, "stage">) => ACTIVE.has(s.stage);
 
 export class JobManager {
   private readonly byUser = new Map<string, Entry[]>();
-  /** Per person, the start in progress on this instance: the next one waits for it. */
+  /** Per person, the start or forget in progress on this instance: the next one waits for it. */
   private readonly starting = new Map<string, Promise<void>>();
   private readonly queue: Entry[] = [];
   private running = 0;
@@ -226,12 +245,26 @@ export class JobManager {
     return this.snapshot(entry);
   }
 
-  /** Cancel and forget everything about a person's jobs (delete_my_data). Returns how many were forgotten. */
-  async forget(userKey: string): Promise<number> {
+  /**
+   * Cancel and forget everything about a person's jobs (delete_my_data). A build on this instance stops
+   * (one already saving is waited for, so the deletion that follows removes what it saved). A build on
+   * another instance is asked to stop through its row, which is then deleted: that instance stops at its
+   * next check-in and saves nothing, but this one can't see it happen, so it counts as unconfirmed.
+   */
+  forget(userKey: string): Promise<ForgetResult> {
+    return this.oneAtATime(userKey, () => this.forgetNow(userKey));
+  }
+
+  private async forgetNow(userKey: string): Promise<ForgetResult> {
     const list = this.entries(userKey);
+    this.byUser.delete(userKey);
+    let stopped = 0;
+    const saving: Promise<void>[] = [];
     for (const e of list) {
       e.forgotten = true;
       if (isActive(e.state)) {
+        stopped++;
+        if (e.state.stage === "saving" && e.settled) saving.push(e.settled);
         e.controller.abort();
         if (e.queued) {
           this.dequeue(e);
@@ -240,10 +273,19 @@ export class JobManager {
       }
       clearInterval(e.heartbeat);
     }
-    this.byUser.delete(userKey);
+    let unconfirmed = 0;
+    if (saving.length && !(await settlesWithin(Promise.all(saving), SAVE_WAIT_MS))) {
+      stopped -= saving.length;
+      unconfirmed += saving.length;
+    }
+    await Promise.all(list.map((e) => e.writes));
     const remote = list.length ? undefined : await this.remote(userKey);
+    if (remote && isActive(remote)) {
+      await this.store.requestCancel(userKey, remote.jobId).catch((err: unknown) => this.logStoreError(err));
+      unconfirmed++;
+    }
     await this.store.delete(userKey).catch((err: unknown) => this.logStoreError(err));
-    return list.length + (remote ? 1 : 0);
+    return { forgotten: list.length + (remote ? 1 : 0), stopped, unconfirmed };
   }
 
   /** Builds running on this instance now. */
@@ -268,7 +310,7 @@ export class JobManager {
         if (!this.queue.length || this.running >= this.maxConcurrent) return;
       }
       const entry = this.queue.shift()!;
-      void this.run(entry);
+      entry.settled = this.run(entry);
     }
   }
 
@@ -283,8 +325,12 @@ export class JobManager {
       const { reportId } = await task({
         signal: entry.controller.signal,
         onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.message, ...(p.counts ? { counts: p.counts } : {}) }),
+        checkIn: async () => {
+          this.persist(entry, true);
+          await entry.writes;
+        },
       });
-      if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
+      // Saved: a cancel that arrived while saving came too late, and saying otherwise would be untrue.
       this.update(entry, { stage: "complete", percent: 100, message: "Your story is ready", reportId, completedAt: this.now().toISOString() }, true);
     } catch (err) {
       this.fail(entry, err);
@@ -380,32 +426,45 @@ export class JobManager {
     entry.lastWrite = { at: t, stage: entry.state.stage };
     const state = structuredClone(entry.state);
     entry.writes = entry.writes
-      .then(() => (entry.forgotten ? undefined : this.store.put(entry.userKey, state)))
+      .then(async () => {
+        if (!entry.forgotten) this.heard(entry, await this.store.update(entry.userKey, state));
+      })
       .catch((err: unknown) => this.logStoreError(err));
+  }
+
+  /** The store's answer to a progress write: carry on, stop (asked from another instance), or stop and forget (row deleted or replaced). */
+  private heard(entry: Entry, outcome: WriteOutcome) {
+    if (outcome === "written") return;
+    if (outcome === "gone") {
+      entry.forgotten = true;
+      const list = this.entries(entry.userKey).filter((e) => e !== entry);
+      if (list.length) this.byUser.set(entry.userKey, list);
+      else this.byUser.delete(entry.userKey);
+    }
+    if (!isActive(entry.state)) return;
+    entry.controller.abort();
+    if (entry.queued) {
+      this.dequeue(entry);
+      this.fail(entry, new JobFailure("cancelled", CANCELLED_MESSAGE));
+      this.release(entry);
+    }
   }
 
   /**
    * The person's job as another instance last wrote it. A build that went quiet for two minutes lost its
-   * instance (restart or scale-in): its token went with it, so it is reported as interrupted.
+   * instance (restart or scale-in): its token went with it, so it is reported as interrupted from the
+   * moment it went quiet. That is worked out on each read, never written back: a write here could land
+   * after a deletion or a newer build's row.
    */
   private async remote(userKey: string): Promise<JobState | undefined> {
-    const state = await this.store.get(userKey).catch((err: unknown) => (this.logStoreError(err), undefined));
-    if (!state) return undefined;
-    const t = this.now().getTime();
-    const age = t - Date.parse(state.updatedAt);
-    if (isActive(state) && age >= STALE_MS) {
-      const interrupted: JobState = {
-        ...state,
-        stage: "failed",
-        message: INTERRUPTED_MESSAGE,
-        error: { code: "interrupted", message: INTERRUPTED_MESSAGE },
-        completedAt: new Date(t).toISOString(),
-        updatedAt: new Date(t).toISOString(),
-      };
-      void this.store.put(userKey, interrupted).catch((err: unknown) => this.logStoreError(err));
-      return interrupted;
+    const stored = await this.store.get(userKey).catch((err: unknown) => (this.logStoreError(err), undefined));
+    if (!stored) return undefined;
+    let state = stored;
+    if (isActive(stored) && this.now().getTime() - Date.parse(stored.updatedAt) >= STALE_MS) {
+      const quiet = new Date(Date.parse(stored.updatedAt) + STALE_MS).toISOString();
+      state = { ...stored, stage: "failed", message: INTERRUPTED_MESSAGE, error: { code: "interrupted", message: INTERRUPTED_MESSAGE }, completedAt: quiet, updatedAt: quiet };
     }
-    if (!isActive(state) && age > this.ttlMs) return undefined;
+    if (!isActive(state) && this.now().getTime() - Date.parse(state.updatedAt) > this.ttlMs) return undefined;
     return state;
   }
 
@@ -439,5 +498,20 @@ export class JobManager {
       if (kept.length) this.byUser.set(key, kept);
       else this.byUser.delete(key);
     }
+  }
+}
+
+/** Whether `promise` settles within `ms`. */
+async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), ms)));
+  const settled = promise.then(
+    () => true,
+    () => true,
+  );
+  try {
+    return await Promise.race([settled, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }

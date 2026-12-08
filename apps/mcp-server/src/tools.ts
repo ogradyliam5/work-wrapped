@@ -795,11 +795,15 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
           : errorResult(`No WorkWrapped report with id ${reportId} was found for you; nothing was deleted.`, { deleted: false });
       }
       // A build in progress would save a story after the deletion: cancel and forget it first.
-      const jobsForgotten = await jobs.forget(identityKey(ctx.identity));
+      const forgot = await jobs.forget(identityKey(ctx.identity));
       const result = await ledger.deleteAll();
+      // Only say a build stopped when this instance saw it stop.
+      const unconfirmed = forgot.unconfirmed
+        ? " A build of your story was still running on another WorkWrapped server or already saving: I've asked it to stop, and it saves nothing once it sees that, but I can't confirm from here that it has. If a new story appears in the next few minutes, ask me to delete it."
+        : "";
       return textResult(
-        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}${jobsForgotten ? ", and stopped any build in progress" : ""}.${store.kind === "onedrive" ? " The whole /WorkWrapped folder is in your OneDrive recycle bin for a while." : ""} Your Microsoft 365 content was not touched.`,
-        { deleted: true, ...result, jobsForgotten },
+        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}${forgot.stopped ? ", and stopped the build in progress" : ""}.${unconfirmed}${store.kind === "onedrive" ? " The whole /WorkWrapped folder is in your OneDrive recycle bin for a while." : ""} Your Microsoft 365 content was not touched.`,
+        { deleted: true, ...result, jobsForgotten: forgot.forgotten, ...(forgot.stopped || forgot.unconfirmed ? { buildStopConfirmed: !forgot.unconfirmed } : {}) },
       );
     },
   });
@@ -1098,6 +1102,9 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       if (!job) return textResult("Nothing is running, so there was nothing to cancel.", { found: false });
       if (isActive(job) && !jobs.runsHere(userKey, job.jobId)) {
         return textResult("That build is running on another WorkWrapped server instance, so it can't be cancelled from here. Ask again in a moment.", { found: true, job });
+      }
+      if (job.stage === "saving") {
+        return textResult("Your story was already being saved, so the build may still finish. Check get_generation_status: if it completes, you can open the story or ask me to delete it.", { found: true, job });
       }
       return textResult(isActive(job) ? "Cancelling the build. Nothing will be saved." : job.stage === "cancelled" ? "That build was already cancelled. Nothing was saved." : `That build had already ${job.stage === "complete" ? "finished" : "stopped"}.`, { found: true, job });
     },

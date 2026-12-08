@@ -78,7 +78,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
     // Stops the running build when its sign-in can't be renewed.
     let stopRunning: (() => void) | undefined;
 
-    const task: JobTask = async ({ signal, onProgress }) => {
+    const task: JobTask = async ({ signal, onProgress, checkIn }) => {
       // The build stops on cancel (the job's signal) or when the sign-in can't be renewed.
       const stop = new AbortController();
       const relay = () => stop.abort(signal.reason);
@@ -106,6 +106,10 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
         if (stop.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
         onProgress({ stage: "saving", percent: 92, message: config.store === "onedrive" ? "Saving to your OneDrive (/WorkWrapped)" : "Saving your story" });
         const built: WrappedReport = { ...report, builtOn: "server" };
+        // The last moment to stop: a cancel here, or delete_my_data on another instance, saves nothing.
+        // Once the save has started it finishes, and the job reports the story saved.
+        await checkIn();
+        if (stop.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
         await deps.ledgerFor(identity, tokens).saveReport(built);
         return { reportId: built.reportId };
       } catch (err) {

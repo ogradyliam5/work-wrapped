@@ -90,7 +90,7 @@ const tableStore = (t: ReturnType<typeof fakeTable>, now = () => new Date("2026-
 describe("TableJobStore (Azure Table REST through fetch)", () => {
   it("keys rows by a hash of tid:oid, never the raw ids", async () => {
     const t = fakeTable();
-    await tableStore(t).put(USER, state());
+    await tableStore(t).claim(USER, state());
     const [row] = [...t.rows.values()];
     expect(row?.PartitionKey).toBe(jobPartitionKey(USER));
     expect(jobPartitionKey(USER)).toBe(createHash("sha256").update(`workwrapped-job:${USER}`).digest("hex"));
@@ -101,7 +101,7 @@ describe("TableJobStore (Azure Table REST through fetch)", () => {
 
   it("writes only job state: no settings, content or tokens", async () => {
     const t = fakeTable();
-    await tableStore(t).put(USER, state({ error: { code: "consent_required", message: "Need permission", scopes: ["Mail.ReadBasic"] } }));
+    await tableStore(t).claim(USER, state({ error: { code: "consent_required", message: "Need permission", scopes: ["Mail.ReadBasic"] } }));
     const [row] = [...t.rows.values()];
     expect(Object.keys(row!).sort()).toEqual(["Counts", "Error", "JobId", "Message", "PartitionKey", "Percent", "RowKey", "Stage", "StartedAt", "UpdatedAt"]);
     expect(JSON.stringify(row)).not.toMatch(/token|assertion|settings|period/i);
@@ -112,7 +112,7 @@ describe("TableJobStore (Azure Table REST through fetch)", () => {
     const t = fakeTable();
     const store = tableStore(t);
     const s = state({ stage: "complete", percent: 100, reportId: "rpt_1", completedAt: "2026-12-06T12:02:00.000Z" });
-    await store.put(USER, s);
+    await store.claim(USER, s);
     expect(await store.get(USER)).toEqual(s);
     expect(await store.get("other:user")).toBeUndefined();
     await store.delete(USER);
@@ -122,14 +122,32 @@ describe("TableJobStore (Azure Table REST through fetch)", () => {
   it("counts builds running anywhere, leaving out queued, finished and silent ones", async () => {
     const t = fakeTable();
     const store = tableStore(t, () => new Date("2026-12-06T12:05:00Z"));
-    await store.put("t:a", state({ updatedAt: "2026-12-06T12:04:30.000Z" }));
-    await store.put("t:b", state({ stage: "analysing", updatedAt: "2026-12-06T12:04:50.000Z" }));
-    await store.put("t:c", state({ stage: "queued", updatedAt: "2026-12-06T12:04:50.000Z" }));
-    await store.put("t:d", state({ stage: "complete", updatedAt: "2026-12-06T12:04:50.000Z" }));
-    await store.put("t:e", state({ updatedAt: "2026-12-06T12:01:00.000Z" })); // silent for 4 minutes: its instance is gone
+    await store.claim("t:a", state({ updatedAt: "2026-12-06T12:04:30.000Z" }));
+    await store.claim("t:b", state({ stage: "analysing", updatedAt: "2026-12-06T12:04:50.000Z" }));
+    await store.claim("t:c", state({ stage: "queued", updatedAt: "2026-12-06T12:04:50.000Z" }));
+    await store.claim("t:d", state({ stage: "complete", updatedAt: "2026-12-06T12:04:50.000Z" }));
+    await store.claim("t:e", state({ updatedAt: "2026-12-06T12:01:00.000Z" })); // silent for 4 minutes: its instance is gone
     expect(await store.activeCount()).toBe(2);
     const query = t.requests.find((r) => r.url.includes("()?"));
     expect(new URL(query!.url).searchParams.get("$filter")).toBe("UpdatedAt ge '2026-12-06T12:03:00.000Z'");
+  });
+
+  it("writes progress only while the row is still that job's, keeping a cancel request", async () => {
+    const t = fakeTable();
+    const store = tableStore(t);
+    await store.claim(USER, state());
+    expect(await store.update(USER, state({ percent: 50 }))).toBe("written");
+    expect(await store.requestCancel(USER, "job_other")).toBe(false);
+    expect(await store.requestCancel(USER, "job_1")).toBe(true);
+    // The building instance's next write keeps the request and hears it.
+    expect(await store.update(USER, state({ percent: 60 }))).toBe("cancel-requested");
+    expect([...t.rows.values()][0]).toMatchObject({ CancelRequested: true, Percent: 60 });
+    expect(await store.get(USER)).toEqual(state({ percent: 60 }));
+    // Another job's write, or any write after delete_my_data, changes nothing.
+    expect(await store.update(USER, state({ jobId: "job_other" }))).toBe("gone");
+    await store.delete(USER);
+    expect(await store.update(USER, state({ percent: 70 }))).toBe("gone");
+    expect(t.rows.size).toBe(0);
   });
 
   it("authenticates with a managed-identity token for Azure Storage", async () => {
@@ -249,6 +267,70 @@ describe("JobManager across instances (Organisation tier)", () => {
     gate.resolve();
   });
 
+  /** A build that stops when its signal aborts, and otherwise saves once `gate` opens (checking in first, as the runner does). */
+  function savingBuild() {
+    const gate = deferred();
+    const seen: { signal?: AbortSignal; saved: string[] } = { saved: [] };
+    const task: JobTask = async (ctx) => {
+      seen.signal = ctx.signal;
+      await Promise.race([gate.promise, new Promise((_, reject) => ctx.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }))]);
+      await ctx.checkIn?.();
+      if (ctx.signal.aborted) throw new Error("aborted");
+      seen.saved.push("story");
+      return { reportId: "r" };
+    };
+    return { task, gate, seen };
+  }
+
+  it("stops a build on another instance when delete_my_data runs here: it saves nothing and leaves no row", async () => {
+    const { a, b, store } = instances({ heartbeatMs: 20 });
+    const build = savingBuild();
+    await a.start(USER, build.task);
+    await tick();
+    const forgotten = await b.forget(USER);
+    // The building instance learns of it at its next check-in and stops.
+    for (let i = 0; i < 50 && !build.seen.signal?.aborted; i++) await tick(10);
+    expect(build.seen.signal?.aborted).toBe(true);
+    build.gate.resolve();
+    await tick(60);
+    expect(build.seen.saved).toEqual([]);
+    expect(await store.get(USER)).toBeUndefined();
+    // This instance couldn't see the build stop, so it doesn't claim it did.
+    expect(forgotten).toMatchObject({ forgotten: 1, stopped: 0, unconfirmed: 1 });
+  });
+
+  it("checks in before saving, so a build that reaches its save after delete_my_data elsewhere saves nothing", async () => {
+    const { a, b, store } = instances({ heartbeatMs: 60_000 });
+    const build = savingBuild();
+    await a.start(USER, build.task);
+    await tick();
+    await b.forget(USER);
+    build.gate.resolve();
+    await tick(60);
+    expect(build.seen.saved).toEqual([]);
+    expect(await store.get(USER)).toBeUndefined();
+  });
+
+  it("forgets a build whose instance went quiet without writing anything after the delete", async () => {
+    const clock = { now: Date.parse("2026-12-06T12:00:00Z") };
+    const memory = new MemoryJobStore(() => new Date(clock.now));
+    await memory.claim(USER, state({ updatedAt: new Date(clock.now).toISOString() }));
+    clock.now += 3 * 60_000; // its instance went away mid-build
+    // Every write but the delete takes a network round trip.
+    const slowWrites = new Proxy(memory, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target) as unknown;
+        if (typeof value !== "function") return value;
+        if (["get", "delete", "activeCount"].includes(String(prop))) return value.bind(target);
+        return async (...args: unknown[]) => (await tick(20), (value as (...a: unknown[]) => unknown).apply(target, args));
+      },
+    });
+    const b = new JobManager({ store: slowWrites, now: () => new Date(clock.now) });
+    await b.forget(USER);
+    await tick(60);
+    expect(await memory.get(USER)).toBeUndefined();
+  });
+
   it("keeps the in-memory store as the default for one instance", async () => {
     const store: JobStore = new MemoryJobStore();
     const jobs = new JobManager({ store });
@@ -291,7 +373,7 @@ describe("one build per person across instances (Table storage)", () => {
 
   it("takes over a finished build's row only once when two instances start at once", async () => {
     const t = fakeTable({ latencyMs: 5 });
-    await tableStore(t, at).put(USER, state({ stage: "complete", percent: 100, reportId: "rpt_old", updatedAt: "2026-12-06T11:00:00.000Z", completedAt: "2026-12-06T11:00:00.000Z" }));
+    await tableStore(t, at).claim(USER, state({ stage: "complete", percent: 100, reportId: "rpt_old", updatedAt: "2026-12-06T11:00:00.000Z", completedAt: "2026-12-06T11:00:00.000Z" }));
     const { a, b } = twoInstances(t);
     const { task, gate, counter } = gatedTask();
     const [x, y] = await Promise.all([a.start(USER, task), b.start(USER, task)]);

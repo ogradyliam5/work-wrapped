@@ -91,9 +91,9 @@ describe("JobManager", () => {
   it("writes a job's states to the store in order, so the last one written is the last one", async () => {
     /** An early progress write is slow and the final one fast: sent unordered, the early one lands last. */
     class VariableLatencyStore extends MemoryJobStore {
-      override async put(userKey: string, state: JobState) {
+      override async update(userKey: string, state: JobState) {
         await new Promise((r) => setTimeout(r, isActive(state) ? 40 : 0));
-        return super.put(userKey, state);
+        return super.update(userKey, state);
       }
     }
     const store = new VariableLatencyStore();
@@ -183,6 +183,22 @@ describe("JobManager", () => {
     expect(done).toMatchObject({ stage: "cancelled", error: { code: "cancelled" } });
   });
 
+  it("reports a build complete when a cancel arrives after it started saving", async () => {
+    const jobs = new JobManager();
+    const saving = deferred();
+    const save = deferred();
+    const { state } = await jobs.start("t:u1", async ({ onProgress }) => {
+      onProgress({ stage: "saving", percent: 92, message: "Saving your story" });
+      saving.resolve();
+      await save.promise; // the save is on its way and can't be called back
+      return { reportId: "r1" };
+    });
+    await saving.promise;
+    await jobs.cancel("t:u1", state.jobId);
+    save.resolve();
+    expect(await finished(jobs, "t:u1", state.jobId)).toMatchObject({ stage: "complete", reportId: "r1" });
+  });
+
   it("cancels a queued job straight away without ever running it", async () => {
     const jobs = new JobManager({ maxConcurrent: 1 });
     const a = deferred();
@@ -239,7 +255,7 @@ describe("JobManager", () => {
     let signal: AbortSignal | undefined;
     await jobs.start("t:u1", async (ctx) => ((signal = ctx.signal), await gate.promise, { reportId: "r" }));
     await tick();
-    expect(await jobs.forget("t:u1")).toBe(1);
+    expect(await jobs.forget("t:u1")).toEqual({ forgotten: 1, stopped: 1, unconfirmed: 0 });
     expect(signal?.aborted).toBe(true);
     expect(await jobs.get("t:u1")).toBeUndefined();
     gate.resolve();
