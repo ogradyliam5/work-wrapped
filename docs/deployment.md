@@ -67,6 +67,17 @@ No resource stores anyone's mail, chats, files or stories. The template holds no
 15-minute export links, is created by the server itself on its own storage (`/home/data/link-secret`) the first time
 it starts, and kept across restarts, redeployments and tier changes.
 
+### Where the app's package comes from
+
+App Service runs straight from the release's `workwrapped-app.zip`: the template sets `WEBSITE_RUN_FROM_PACKAGE` to
+its address on the GitHub release (`packageUrl`). App Service keeps no copy of its own: it downloads the package from
+that address again every time the app starts or scales out, not only when you deploy, so it runs whatever the release
+holds at that moment. Immutable releases are therefore recommended for the repository the package comes from
+(WorkWrapped's, or your fork's with `-Repository`): a GitHub setting under which a published release's files can't be
+replaced and its tag can't be moved. To pin a copy instead, use the Cloud Shell fallback in
+[Not yet verified](#not-yet-verified-in-a-real-tenant): `az webapp deploy` uploads the package you downloaded to the
+app itself, and the app runs that copy until the next deployment sets `packageUrl` again.
+
 ## Tiers and what they cost
 
 Prices are from Azure's retail price API for North Europe on 2026-12-08, at 730 hours a month, in euro. The Deploy to
@@ -442,3 +453,7 @@ major version.
 2. Commit, then `git tag v1.2.0` and push the tag. `.github/workflows/release.yml` checks those pins, builds and
    smoke-tests the package, and publishes `workwrapped-app.zip`, `main.json`, `createUiDefinition.json` and
    `SHA256SUMS.txt` with build-provenance attestations.
+
+Keep immutable releases turned on for the repository (**Settings**, **General**, **Releases**): App Service fetches
+the package from the release on every start ([where the package comes from](#where-the-apps-package-comes-from)),
+and the hosted service's deploy refuses a release that isn't immutable.

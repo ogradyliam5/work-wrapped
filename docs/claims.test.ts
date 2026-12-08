@@ -38,6 +38,13 @@ describe("public claims", () => {
     expect(status).toMatch(/deployment\.md#not-yet-verified-in-a-real-tenant/);
   });
 
+  it("says App Service fetches the release package again on every start, so immutable releases are recommended, and the az webapp deploy fallback pins a copy", () => {
+    const pkg = deployment.slice(deployment.indexOf("### Where the app's package comes from"));
+    expect(pkg).toMatch(/every time the app starts/i);
+    expect(pkg).toMatch(/immutable releases/i);
+    expect(pkg).toMatch(/az webapp deploy[\s\S]*pins? a copy|pins? a copy[\s\S]*az webapp deploy/i);
+  });
+
   it("tells admins to upload the Teams app again after the Copilot step and check Agents", () => {
     const copilot = readme.slice(readme.indexOf("## Copilot add-on"));
     expect(copilot).toMatch(/teams-app\.zip/);
