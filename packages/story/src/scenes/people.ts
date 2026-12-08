@@ -79,7 +79,7 @@ export function circle({ ctx }: SceneEnv): DraftOf<"circle"> | undefined {
     footnote: footnote(
       view?.metric.definition ??
         "People you interacted with directly: one-to-one mail and chat, small meetings and replies. Large invites don't count",
-      "Bigger dots mean steadier collaboration across the year, not importance",
+      `Bigger dots mean steadier collaboration across the ${ctx.period.span}, not importance`,
       completenessNote(q),
     ),
     evidenceIds: [],
@@ -106,11 +106,11 @@ export function circle({ ctx }: SceneEnv): DraftOf<"circle"> | undefined {
 export function connections({ ctx }: SceneEnv): DraftOf<"connections"> | undefined {
   const people = regulars(ctx);
   if (people.length < 3) return undefined;
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   const n = formatNumber(people.length, ctx.locale);
 
   const headline = chooseLine(ctx.seed, "connections:h", [
-    () => `Your steadiest collaborators of ${period}`,
+    () => `Your steadiest collaborators of ${pw.the}`,
     () => "The regulars, there month after month",
     () => `${n} collaborators, month after month`,
   ], null);
@@ -121,7 +121,7 @@ export function connections({ ctx }: SceneEnv): DraftOf<"connections"> | undefin
     kicker,
     headline,
     footnote: footnote(
-      "Chosen by how consistently you worked together directly across the year: months active and direct interactions",
+      `Chosen by how consistently you worked together directly across the ${ctx.period.span}: months active and direct interactions`,
       "Shown alphabetically. This isn't a ranking",
     ),
     evidenceIds: [],

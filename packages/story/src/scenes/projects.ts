@@ -1,7 +1,7 @@
 import { monthLabel } from "@workwrapped/schema";
 import type { PlanContext, ProjectView } from "../context";
 import { chooseKicker, chooseLine, footnote, pickIndex, provenanceOf, uniqueIds } from "../copy";
-import { formatNumber, formatPercent, joinList, plural } from "../format";
+import { capitalise, formatNumber, formatPercent, joinList, plural } from "../format";
 import { byDate, momentTitle } from "../moments";
 import type { DraftOf } from "../types";
 import { round, type SceneEnv } from "./env";
@@ -38,11 +38,11 @@ export function topProjects({ ctx }: SceneEnv): DraftOf<"top-projects"> | undefi
   if (list.length < 2) return undefined;
   const top = list[0]!;
   const n = formatNumber(list.length, ctx.locale);
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
 
   const headline = chooseLine(ctx.seed, "top-projects:h", [
-    () => `Your year, told in ${n} projects`,
-    () => `${n} projects shaped your ${period}`,
+    () => `${capitalise(pw.your)}, told in ${n} projects`,
+    () => `${n} projects shaped ${pw.your}`,
     () => `Top of the bill: ${top.name}`,
   ], null);
   const kicker = chooseKicker(ctx.seed, "top-projects:k", [() => "Your top projects", () => "What you worked on", () => "Where your work went"], null);
@@ -104,12 +104,12 @@ export function biggestProject({ ctx, plan }: SceneEnv): DraftOf<"biggest-projec
     story = top.summary.trim();
   } else {
     const templates: Array<() => string | undefined> = [
-      () => `${top.name} ran through ${months} of your year and peaked in ${peakName}${collabPhrase ? `, bringing ${collabPhrase} together` : ""}.`,
+      () => `${top.name} ran through ${months} of ${ctx.period.your} and peaked in ${peakName}${collabPhrase ? `, bringing ${collabPhrase} together` : ""}.`,
       () =>
         firstName && lastName && firstName !== lastName
           ? `From ${firstName} to ${lastName}, ${top.name} was a constant: ${months} of activity and a busy ${peakName}${collabPhrase ? `, with ${collabPhrase} along the way` : ""}.`
           : undefined,
-      () => `${top.name} made up ${formatPercent(top.share, loc)} of your project activity this year, peaking in ${peakName}${collabPhrase ? ` with ${collabPhrase} involved` : ""}.`,
+      () => `${top.name} made up ${formatPercent(top.share, loc)} of your project activity ${ctx.period.during}, peaking in ${peakName}${collabPhrase ? ` with ${collabPhrase} involved` : ""}.`,
     ];
     const start = pickIndex(ctx.seed, "biggest-project:story", templates.length);
     story = "";
@@ -169,10 +169,10 @@ export function projectJourney({ ctx }: SceneEnv): DraftOf<"project-journey"> | 
 
   const headline = chooseLine(ctx.seed, "project-journey:h", [
     () => "How your projects rose and fell",
-    () => "Your year, project by project",
+    () => `${capitalise(ctx.period.your)}, project by project`,
     () => (early && late && early.p !== late.p && early.peak !== late.peak ? `From ${early.p.name} to ${late.p.name}` : undefined),
   ], null);
-  const kicker = chooseKicker(ctx.seed, "project-journey:k", [() => "Project journey", () => "How the year unfolded", () => "Ebb and flow"], null);
+  const kicker = chooseKicker(ctx.seed, "project-journey:k", [() => "Project journey", () => `How the ${ctx.period.span} unfolded`, () => "Ebb and flow"], null);
 
   return {
     scene: "project-journey",
@@ -201,9 +201,9 @@ export function themes({ ctx }: SceneEnv): DraftOf<"themes"> | undefined {
   const n = formatNumber(list.length, ctx.locale);
 
   const headline = chooseLine(ctx.seed, "themes:h", [
-    () => `Your year in ${n} themes`,
+    () => `${capitalise(ctx.period.your)} in ${n} themes`,
     () => `${top.label} was the thread running through it`,
-    () => "What your year was really about",
+    () => `What ${ctx.period.your} was really about`,
     () => (rising ? `${rising.label} was on the rise` : undefined),
   ], null);
   const kicker = chooseKicker(ctx.seed, "themes:k", [() => "Your themes", () => "What it was all about", () => "In a few words"], null);
@@ -213,7 +213,7 @@ export function themes({ ctx }: SceneEnv): DraftOf<"themes"> | undefined {
     kicker,
     headline,
     footnote: footnote(
-      "Themes are recurring topics found in subjects and titles; weight is each theme's share of that activity, and the trend shows how it moved over the year",
+      `Themes are recurring topics found in subjects and titles; weight is each theme's share of that activity, and the trend shows how it moved over the ${ctx.period.span}`,
     ),
     evidenceIds: [],
     provenance: provenanceOf(list.map((t) => t.provenance)),

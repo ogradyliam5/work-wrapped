@@ -1,3 +1,4 @@
+import { periodWords, type PeriodWords } from "./period";
 import type {
   Achievement,
   Collaborator,
@@ -64,6 +65,8 @@ export interface PlanContext {
   prefs: ResolvedPrefs;
   periodMonths: string[];
   nextYearLabel: string;
+  /** How the copy names the period ("your 2026", "your promotion period"). */
+  period: PeriodWords;
   sourceState(s: SourceType): SourceState;
   metric(key: StoryMetricKey): MetricView | undefined;
   /** Visible projects (hidden removed, merged rolled up), most significant first. */
@@ -129,8 +132,8 @@ export function buildContext(input: ReportInput, opts: PlanOptions = {}): PlanCo
   const locale = report.user.locale || DEFAULT_LOCALE;
   const seed = `${report.reportId}|${report.user.id}`;
   const periodMonths = monthsBetween(report.period.start, report.period.end);
-  const endYear = Number(report.period.end.slice(0, 4));
-  const nextYearLabel = Number.isFinite(endYear) ? String(endYear + 1) : "next year";
+  const period = periodWords(report.period);
+  const nextYearLabel = period.next;
 
   const hasExcludedKeyword = (text: string | undefined) => {
     if (!text || prefs.excludedKeywords.length === 0) return false;
@@ -302,6 +305,7 @@ export function buildContext(input: ReportInput, opts: PlanOptions = {}): PlanCo
     prefs,
     periodMonths,
     nextYearLabel,
+    period,
     sourceState,
     metric,
     projects,

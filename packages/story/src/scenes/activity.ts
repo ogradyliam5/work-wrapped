@@ -59,25 +59,25 @@ export function yearInMotion({ ctx }: SceneEnv): DraftOf<"year-in-motion"> | und
   const N = qualifiedNumber(total, ctx.locale, q, true);
   const n = qualifiedNumber(total, ctx.locale, q);
   const unitLabel = joinList(parts.map((p) => p.noun));
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
 
   const workingDays = weekdaysBetween(ctx.report.period.start, ctx.report.period.end);
   const perDay = workingDays > 0 ? roundForDisplay(total / workingDays) : 0;
   const comparison =
     perDay >= 1
-      ? `That's roughly ${formatNumber(perDay, ctx.locale)} a working day, across the ${formatNumber(workingDays, ctx.locale)} weekdays of ${period}.`
+      ? `That's roughly ${formatNumber(perDay, ctx.locale)} a working day, across the ${formatNumber(workingDays, ctx.locale)} weekdays of ${pw.the}.`
       : undefined;
 
   const headline = chooseLine(ctx.seed, "year-in-motion:h", [
     () => `${N} moments of work in motion`,
-    () => `Your year moved through ${n} moments`,
+    () => `${capitalise(pw.your)} moved through ${n} moments`,
     () => `${N} ${unitLabel}`,
-    () => `${N} moments kept your year moving`,
+    () => `${N} moments kept ${pw.isYear ? "your year" : "your work"} moving`,
   ], null);
   const kicker = chooseKicker(ctx.seed, "year-in-motion:k", [
-    () => "Your year in motion",
+    () => (pw.isYear ? "Your year in motion" : "Your work in motion"),
     () => "All the moving parts",
-    () => "The year at a glance",
+    () => (pw.isYear ? "The year at a glance" : "At a glance"),
   ], null);
 
   return {
@@ -141,7 +141,7 @@ export function meetingMarathon({ ctx }: SceneEnv): DraftOf<"meeting-marathon"> 
 
   const headline = chooseLine(ctx.seed, "meeting-marathon:h", [
     () => `${H} of scheduled meetings`,
-    () => `${C} scheduled meetings this year`,
+    () => `${C} scheduled meetings ${ctx.period.during}`,
     () => `You had ${h} of scheduled meetings`,
     () => `${H} of scheduled meetings ≈ ${v} ${comparison.unit}`,
   ], null);
@@ -245,7 +245,7 @@ export function rhythm({ ctx }: SceneEnv): DraftOf<"rhythm"> | undefined {
   const kicker = chooseKicker(ctx.seed, "rhythm:k", [
     () => "Your rhythm",
     () => "Peaks and pauses",
-    () => "The shape of your year",
+    () => `The shape of ${ctx.period.your}`,
   ], null);
 
   return {

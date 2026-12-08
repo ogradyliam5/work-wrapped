@@ -31,14 +31,14 @@ export function standoutMoments({ ctx, plan }: SceneEnv): DraftOf<"standout-mome
   const items = plan.standout;
   if (items.length < 2) return undefined;
   const n = count(ctx, items.length);
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   return {
     scene: "standout-moments",
     kicker: chooseKicker(ctx.seed, "standout:k", [() => "Standout moments", () => "Highlight reel", () => "Moments that mattered"], null),
     headline: chooseLine(ctx.seed, "standout:h", [
       () => `${n} moments that stood out`,
       () => `Your highlight reel: ${n} big moments`,
-      () => `The moments that made your ${period}`,
+      () => `The moments that made ${pw.your}`,
     ], null),
     footnote: momentsFootnote(items),
     ...momentMeta(items),
@@ -161,7 +161,7 @@ export function growth({ ctx, plan }: SceneEnv): DraftOf<"growth"> | undefined {
     scene: "growth",
     kicker: chooseKicker(ctx.seed, "growth:k", [() => "Growth", () => "Levelling up", () => "New chapters"], null),
     headline: chooseLine(ctx.seed, "growth:h", [
-      () => "You grew this year, too",
+      () => `You grew ${ctx.period.during}, too`,
       () => "New skills, new chapters",
       () => (one ? "A step forward worth marking" : `${n} steps forward`),
     ], null),
@@ -194,7 +194,7 @@ export function unexpected({ ctx, plan }: SceneEnv): DraftOf<"unexpected"> | und
   const reasons: string[] = [];
   if (!m.projectId) reasons.push("it sat outside all of your main projects");
   if (quietMonths(ctx).has(month)) reasons.push(`it happened in ${monthLabel(month, true)}, one of your quieter months`);
-  if ((m.event.scores?.uniqueness ?? 0) >= 0.75) reasons.push("nothing else in your year looked quite like it");
+  if ((m.event.scores?.uniqueness ?? 0) >= 0.75) reasons.push(`nothing else in ${ctx.period.your} looked quite like it`);
   const whyInteresting = reasons.length
     ? `${capitalise(joinList(reasons.slice(0, 2)))}.`
     : "A one-off that's easy to forget in a busy year.";
@@ -207,7 +207,7 @@ export function unexpected({ ctx, plan }: SceneEnv): DraftOf<"unexpected"> | und
       () => "A moment you might have forgotten",
       () => "Not every highlight was planned",
     ], null),
-    footnote: momentsFootnote([m], "Picked because it stands apart from the rest of your year"),
+    footnote: momentsFootnote([m], `Picked because it stands apart from the rest of ${ctx.period.your}`),
     ...momentMeta([m]),
     shareable: true,
     data: { moment: toMomentItem(m), whyInteresting },
@@ -279,11 +279,11 @@ export function milestonesTimeline({ ctx }: SceneEnv): DraftOf<"milestones-timel
 
   return {
     scene: "milestones-timeline",
-    kicker: chooseKicker(ctx.seed, "timeline:k", [() => "Timeline", () => "Month by month", () => "Your year, mapped"], null),
+    kicker: chooseKicker(ctx.seed, "timeline:k", [() => "Timeline", () => "Month by month", () => `${capitalise(ctx.period.your)}, mapped`], null),
     headline: chooseLine(ctx.seed, "timeline:h", [
-      () => "Your year, milestone by milestone",
+      () => `${capitalise(ctx.period.your)}, milestone by milestone`,
       () => `${n} milestones from ${firstMonth} to ${lastMonth}`,
-      () => `How your ${report.period.label} unfolded`,
+      () => `How ${ctx.period.your} unfolded`,
     ], null),
     footnote: footnote("Dates are when each moment happened in your mail, chats, meetings and files", ONLY_COMPLETED),
     evidenceIds: uniqueIds(...refEvents.map((m) => m.event.evidenceIds)),
@@ -311,7 +311,7 @@ export function definingAchievement({ ctx, plan }: SceneEnv): DraftOf<"defining-
   const tz = ctx.report.user.timeZone || ctx.report.period.timeZone;
   const monthYear = `${monthLabel(monthKey(m.event.date, tz), true)} ${monthKey(m.event.date, tz).slice(0, 4)}`;
   const title = momentTitle(m);
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
 
   let story = m.achievement?.story?.trim();
   if (!story) {
@@ -319,8 +319,8 @@ export function definingAchievement({ ctx, plan }: SceneEnv): DraftOf<"defining-
     const contribution = CONTRIBUTION_LINE[m.event.contribution];
     const templates = [
       () => `${monthYear}: ${m.event.title}.`,
-      () => `Of everything in ${period}, this one stands out: ${m.event.title} (${monthYear}).`,
-      () => `${m.event.title}. It happened in ${monthYear}, and it's the moment that defines your ${period}.`,
+      () => `Of everything in ${pw.the}, this one stands out: ${m.event.title} (${monthYear}).`,
+      () => `${m.event.title}. It happened in ${monthYear}, and it's the moment that defines ${pw.your}.`,
     ];
     const t = templates[pickIndex(ctx.seed, "defining:story", templates.length)]!();
     story = [t, outcome, contribution].filter(Boolean).join(" ");
@@ -332,7 +332,7 @@ export function definingAchievement({ ctx, plan }: SceneEnv): DraftOf<"defining-
     kicker: chooseKicker(ctx.seed, "defining:k", [
       () => "Your defining moment",
       () => "And the big one…",
-      () => `If ${period} had a headline`,
+      () => `If ${pw.the} had a headline`,
     ], null),
     headline,
     footnote: footnote(

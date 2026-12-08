@@ -173,11 +173,11 @@ export function filesScene({ ctx }: SceneEnv): DraftOf<"files"> | undefined {
   if (locations.length) use(locView);
 
   // ---- Copy ----
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   const headline = chooseLine(ctx.seed, "files:h", [
     () => `${N} files created or edited`,
     () => `You created or edited ${N} files`,
-    () => `Your ${period} in ${N} files`,
+    () => `${capitalise(pw.your)} in ${N} files`,
     () => `${N} files shaped by you`,
   ], null);
   const kicker = chooseKicker(ctx.seed, "files:k", [() => "Your files", () => "The paper trail", () => "Files in focus"], null);

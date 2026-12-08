@@ -18,3 +18,4 @@ export { MEETING_COMPARISONS } from "./scenes/activity";
 export { BRAND_TAGLINE } from "./scenes/bookends";
 export { assignPalettes, signaturePalette, PALETTES } from "./palettes";
 export type { PlanOptions, ReportInput, StoryReport, SummaryStat, ShareOption, MomentItem } from "./types";
+export { periodWords, type PeriodWords } from "./period";

@@ -1,41 +1,42 @@
 import { buildContext, type PlanContext } from "./context";
 import { pickIndex } from "./copy";
 import { formatNumber } from "./format";
+import type { PeriodWords } from "./period";
 import type { ReportInput } from "./types";
 
-type Template<T> = (x: T, next: string) => string;
+type Template<T> = (x: T, next: string, w: PeriodWords) => string;
 
 const RISING: Template<string>[] = [
-  (t, next) => `${t} gathered pace as the year went on. Could it be a thread worth following into ${next}?`,
+  (t, next, w) => `${t} gathered pace as the ${w.span} went on. Could it be a thread worth following into ${next}?`,
   (t) => `${t} kept coming up more and more. What might you explore there next?`,
-  (t, next) => `${t} was on the rise all year. Is there a question there you'd like to dig into in ${next}?`,
+  (t, next) => `${t} was on the rise throughout. Is there a question there you'd like to dig into in ${next}?`,
 ];
 
 const MOMENTUM: Template<string>[] = [
-  (p) => `${p} was picking up speed as the year closed. What would a great next chapter look like?`,
+  (p, _n, w) => `${p} was picking up speed as the ${w.span} closed. What would a great next chapter look like?`,
   (p) => `${p} had real momentum in the final months. What would you love it to achieve next?`,
-  (p, next) => `${p} finished the year strongly. Where could it go in ${next}?`,
+  (p, next, w) => `${p} finished the ${w.span} strongly. Where could it go in ${next}?`,
 ];
 
 const NEW_PEOPLE: Template<string>[] = [
-  (n) => `You started working with ${n} new people this year. Which of those new connections might be worth building on?`,
+  (n, _n, w) => `You started working with ${n} new people ${w.during}. Which of those new connections might be worth building on?`,
   (n) => `${n} new collaborators joined your working world. Who might you like to work with more closely?`,
   (n, next) => `With ${n} new names in your circle, which conversations could you pick up again in ${next}?`,
 ];
 
 const STEADY: Template<string>[] = [
-  (t) => `${t} ran through your whole year. Is there something there you'd like to go deeper on?`,
-  (t, next) => `${t} was a constant companion this year. What would mastering it look like in ${next}?`,
+  (t, _n, w) => `${t} ran through the whole ${w.span}. Is there something there you'd like to go deeper on?`,
+  (t, next, w) => `${t} was a constant companion ${w.during}. What would mastering it look like in ${next}?`,
 ];
 
 const REFLECT: Template<string>[] = [
   (p, next) => `Looking back at ${p}, what's one thing you'd carry into ${next}?`,
-  (p) => `${p} was the biggest story of your year. What did it teach you that you'd like to keep?`,
+  (p, _n, w) => `${p} was the biggest story of ${w.your}. What did it teach you that you'd like to keep?`,
 ];
 
 const GROWTH: Template<string>[] = [
-  (t) => `One of this year's steps forward: “${t}”. How might you build on it?`,
-  (t, next) => `“${t}” was part of your year. What's the next skill you'd enjoy picking up in ${next}?`,
+  (t, _n, w) => `One of your steps forward ${w.during}: “${t}”. How might you build on it?`,
+  (t, next, w) => `“${t}” was part of ${w.your}. What's the next skill you'd enjoy picking up in ${next}?`,
 ];
 
 /** Share of a project's activity that fell in the last three months of the period. */
@@ -47,9 +48,9 @@ function lateShare(byMonth: Record<string, number>, lastMonths: string[]): { lat
 
 export function lookingAheadFromContext(ctx: PlanContext, max = 4): string[] {
   const out: string[] = [];
-  const next = ctx.nextYearLabel;
+  const next = ctx.period.next;
   const pick = <T,>(slot: string, list: Template<T>[], x: T, offset = 0) =>
-    list[(pickIndex(ctx.seed, `ahead:${slot}`, list.length) + offset) % list.length]!(x, next);
+    list[(pickIndex(ctx.seed, `ahead:${slot}`, list.length) + offset) % list.length]!(x, next, ctx.period);
 
   // 1. Rising themes
   const rising = ctx.themes.filter((t) => t.trend === "rising");
@@ -83,7 +84,7 @@ export function lookingAheadFromContext(ctx: PlanContext, max = 4): string[] {
 }
 
 /**
- * Two to four gentle, reflective suggestions grounded in the year's data (rising themes,
+ * Two to four gentle, reflective suggestions grounded in the period's data (rising themes,
  * projects with late-year momentum, new collaborators). Phrased as invitations, never as
  * judgements. Returns fewer than two only when the data cannot support more.
  */

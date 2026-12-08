@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_ORDER, WrappedSlide, type Metric, type SlideOf } from "@workwrapped/schema";
 import { cloneRich, richReport } from "./fixtures/report.fixture";
 import { cloneSparse } from "./fixtures/sparse.fixture";
-import { metric } from "./fixtures/builders";
+import { metric, withPeriod } from "./fixtures/builders";
 import { HEADLINE_MAX, planSlides, type StoryReport } from "./index";
 
 type FilesSlide = SlideOf<"files">;
@@ -148,3 +148,16 @@ describe("files scene", () => {
     expect(headlines.size).toBeGreaterThan(1);
   });
 });
+
+describe("files scene and the story's own period", () => {
+  it("talks about a named period in the files scene", () => {
+    const slides = planSlides(withPeriod(richReport, { kind: "custom", start: "2026-03-01", end: "2026-08-31", label: "Promotion period", name: "Promotion period" }));
+    const files = slides.find((s) => s.scene === "files");
+    expect(files).toBeDefined();
+    expect(JSON.stringify(files)).not.toContain("2026-03-01");
+    // "your promotion period" (sentence case from periodWords), never the raw label "Your Promotion period".
+    expect(JSON.stringify(files)).toMatch(/[Yy]our promotion period/);
+    expect(JSON.stringify(files)).not.toMatch(/Your Promotion period/);
+  });
+});
+

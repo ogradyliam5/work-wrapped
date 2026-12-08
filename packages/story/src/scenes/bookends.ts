@@ -1,6 +1,6 @@
 import type { SourceType, WrappedSlide } from "@workwrapped/schema";
 import { chooseKicker, chooseLine, footnote, provenanceOf } from "../copy";
-import { firstSentence, fitHeadline, joinList } from "../format";
+import { capitalise, firstSentence, fitHeadline, joinList } from "../format";
 import { lookingAheadFromContext } from "../looking-ahead";
 import { momentTitle } from "../moments";
 import { planShareOptions } from "../share";
@@ -41,24 +41,24 @@ function coverageNote(env: SceneEnv): string | undefined {
 export function intro(env: SceneEnv): DraftOf<"intro"> {
   const { ctx } = env;
   const first = ctx.report.user.firstName;
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   const narrative = ctx.narrative(ctx.report.narrative?.intro);
   const fitted = narrative && narrative.text.trim().length <= 60 ? narrative.text.trim() : undefined;
 
   const headline =
     fitted ??
     chooseLine(ctx.seed, "intro:h", [
-      () => `${first}, your ${period} is wrapped`,
-      () => `Ready, ${first}? Here's your ${period}`,
-      () => `${first}, let's unwrap your ${period}`,
-      () => `This was ${first}'s ${period}`,
+      () => `${first}, ${pw.your} is wrapped`,
+      () => `Ready, ${first}? Here's ${pw.your}`,
+      () => `${first}, let's unwrap ${pw.your}`,
+      () => `This was ${first}'s ${pw.bare}`,
     ], null);
 
   // A longer AI-written intro (validated patch) becomes the subtitle; the brand line moves up.
   const longIntro = narrative && !fitted ? narrative.text.trim() : undefined;
   const kicker = longIntro
     ? BRAND_TAGLINE
-    : chooseKicker(ctx.seed, "intro:k", [() => `WorkWrapped ${period}`, () => `Your ${period}, wrapped`, () => `Press play on ${period}`], null);
+    : chooseKicker(ctx.seed, "intro:k", [() => `WorkWrapped ${pw.title}`, () => `${capitalise(pw.your)}, wrapped`, () => `Press play on ${pw.your}`], null);
 
   return {
     scene: "intro",
@@ -68,7 +68,7 @@ export function intro(env: SceneEnv): DraftOf<"intro"> {
     evidenceIds: [],
     provenance: provenanceOf("deterministic", narrative?.provenance),
     shareable: true,
-    data: { firstName: first, periodLabel: period, tagline: longIntro ?? BRAND_TAGLINE },
+    data: { firstName: first, periodLabel: pw.title, tagline: longIntro ?? BRAND_TAGLINE },
   };
 }
 
@@ -79,18 +79,18 @@ export function intro(env: SceneEnv): DraftOf<"intro"> {
 export function workStyle({ ctx, archetype }: SceneEnv): DraftOf<"work-style"> | undefined {
   if (!ctx.prefs.showArchetype || !archetype) return undefined;
   const a = archetype.value;
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   return {
     scene: "work-style",
     kicker: chooseKicker(ctx.seed, "work-style:k", [() => "Your work style", () => "How you worked", () => "Your working signature"], null),
     headline: chooseLine(ctx.seed, "work-style:h", [
-      () => `Your ${period} work style: ${a.label}`,
-      () => `This year, you were ${a.label}`,
+      () => (pw.isYear ? `Your ${pw.bare} work style: ${a.label}` : `Your work style: ${a.label}`),
+      () => `${capitalise(pw.during)}, you were ${a.label}`,
       () => `Work style unlocked: ${a.label}`,
     ], null),
     footnote: footnote(
       a.basis.length ? `Based only on observable work signals: ${joinList(a.basis)}` : "Based only on observable work signals",
-      "A playful lens on how you worked this year, not an assessment",
+      `A playful lens on how you worked ${pw.during}, not an assessment`,
     ),
     evidenceIds: [],
     provenance: archetype.provenance,
@@ -117,18 +117,19 @@ export function lookingAheadScene({ ctx }: SceneEnv): DraftOf<"looking-ahead"> |
   }
   suggestions = suggestions.slice(0, 4);
   if (suggestions.length < 2) return undefined;
-  const next = ctx.nextYearLabel;
+  const pw = ctx.period;
+  const next = pw.next;
 
   return {
     scene: "looking-ahead",
-    kicker: chooseKicker(ctx.seed, "ahead:k", [() => "Looking ahead", () => "What's next?", () => "Next year's sketchbook"], null),
+    kicker: chooseKicker(ctx.seed, "ahead:k", [() => "Looking ahead", () => "What's next?", () => (pw.isYear ? "Next year's sketchbook" : "A sketchbook for what's next")], null),
     headline: chooseLine(ctx.seed, "ahead:h", [
       () => `A few sparks to carry into ${next}`,
-      () => "Ideas for the year ahead",
+      () => (pw.isYear ? "Ideas for the year ahead" : "Ideas for what comes next"),
       () => `Where could ${next} take you?`,
     ], null),
     footnote: footnote(
-      "Prompted by patterns in your year, such as rising themes and late-year momentum",
+      `Prompted by patterns in ${pw.your}, such as rising themes and momentum towards the end`,
       "Invitations to reflect, not targets",
     ),
     evidenceIds: [],
@@ -145,16 +146,16 @@ export function lookingAheadScene({ ctx }: SceneEnv): DraftOf<"looking-ahead"> |
 export function summary(env: SceneEnv): DraftOf<"summary"> {
   const { ctx, plan, archetype } = env;
   const first = ctx.report.user.firstName;
-  const period = ctx.report.period.label;
+  const pw = ctx.period;
   const yearSummary = ctx.narrative(ctx.report.narrative?.yearSummary);
   const fitted = fitHeadline(yearSummary?.text);
 
   const headline =
     fitted ??
     chooseLine(ctx.seed, "summary:h", [
-      () => `That was your ${period}, ${first}`,
-      () => `${first}'s ${period}, wrapped`,
-      () => `What a year, ${first}`,
+      () => `That was ${pw.your}, ${first}`,
+      () => `${first}'s ${pw.bare}, wrapped`,
+      () => (pw.isYear ? `What a year, ${first}` : `What a stretch, ${first}`),
     ], null);
   // Contract gap: there is no body field on the summary slide. A short AI year summary
   // that doesn't fit the headline is surfaced as the kicker (first sentence only).
@@ -162,7 +163,7 @@ export function summary(env: SceneEnv): DraftOf<"summary"> {
   const kicker =
     summarySentence && summarySentence.length <= 140
       ? summarySentence
-      : chooseKicker(ctx.seed, "summary:k", [() => `${period}, wrapped`, () => "That's a wrap", () => "Your year in one frame"], null);
+      : chooseKicker(ctx.seed, "summary:k", [() => `${pw.title}, wrapped`, () => "That's a wrap", () => `${capitalise(pw.your)} in one frame`], null);
 
   const stats = summaryStatsFromContext(ctx);
   const projects = ctx.projects.slice(0, 3);
@@ -191,7 +192,7 @@ export function summary(env: SceneEnv): DraftOf<"summary"> {
     shareable: true,
     data: {
       firstName: first,
-      periodLabel: period,
+      periodLabel: pw.title,
       stats,
       topProjects: projects.map((p) => p.name),
       topThemes: themes.map((t) => t.label),
@@ -210,7 +211,7 @@ export function share(env: SceneEnv, slides: readonly WrappedSlide[]): DraftOf<"
   const { ctx } = env;
   return {
     scene: "share",
-    kicker: chooseKicker(ctx.seed, "share:k", [() => "Share your year", () => "Pass it on", () => "Your call"], null),
+    kicker: chooseKicker(ctx.seed, "share:k", [() => (ctx.period.isYear ? "Share your year" : "Share your story"), () => "Pass it on", () => "Your call"], null),
     headline: chooseLine(ctx.seed, "share:h", [
       () => "Pick the moments you want to share",
       () => "Your story, your call: choose what to share",

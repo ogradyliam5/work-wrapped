@@ -270,3 +270,8 @@ export function evidenceFor(
   }
   return out;
 }
+
+/** A copy of a report with a different reporting period (time zone kept). */
+export function withPeriod<R extends { period: { timeZone: string } }>(report: R, period: { kind: "calendar-year" | "rolling-12-months" | "custom"; start: string; end: string; label: string; name?: string }): R {
+  return { ...structuredClone(report), period: { ...period, timeZone: report.period.timeZone } };
+}

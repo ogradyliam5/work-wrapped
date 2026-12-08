@@ -14,15 +14,15 @@ interface Signal {
 const META: Record<ArchetypeId, { label: string; description: string }> = {
   builder: {
     label: "The Builder",
-    description: "You turned plans into things people could use. Launches, deployments and go-lives punctuated your year.",
+    description: "You turned plans into things people could use. Launches, deployments and go-lives punctuated your work.",
   },
   finisher: {
     label: "The Finisher",
-    description: "You got things over the line. Completions, sign-offs and approvals were a steady beat in your year.",
+    description: "You got things over the line. Completions, sign-offs and approvals were a steady beat in your work.",
   },
   architect: {
     label: "The Architect",
-    description: "You helped shape how things would work. Decisions and design calls were a big part of your year.",
+    description: "You helped shape how things would work. Decisions and design calls were a big part of your work.",
   },
   "problem-solver": {
     label: "The Problem-Solver",
@@ -30,11 +30,11 @@ const META: Record<ArchetypeId, { label: string; description: string }> = {
   },
   connector: {
     label: "The Connector",
-    description: "Your working world grew this year, with new collaborators across several different groups.",
+    description: "Your working world grew, with new collaborators across several different groups.",
   },
   explorer: {
     label: "The Explorer",
-    description: "Your year ranged across a wide spread of themes rather than a single lane.",
+    description: "Your work ranged across a wide spread of themes rather than a single lane.",
   },
   orchestrator: {
     label: "The Orchestrator",
@@ -117,7 +117,7 @@ export function archetypeSignals(ctx: PlanContext): Signal[] {
     signals.push({
       id: "collaborator",
       score: Math.min(1, sustained / 10),
-      basis: [`${n(sustained)} ${plural(sustained, "person", "people")} you worked with in six or more months of the year`],
+      basis: [`${n(sustained)} ${plural(sustained, "person", "people")} you worked with in six or more months of the period`],
     });
   }
   return signals.sort((a, b) => b.score - a.score || ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
