@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FileLedgerStore, MemoryLedgerStore, safeSegment, type LedgerStore } from "../store";
+import { FileLedgerStore, MemoryLedgerStore, OutdatedReportError, safeSegment, type LedgerStore } from "../store";
 import { buildMinimalReport } from "../minimal-report";
 import { defaultPreferences } from "../review";
 import { ALICE, BOB } from "./helpers";
@@ -88,4 +88,22 @@ describe("LedgerStore implementations", () => {
       await expect(store.forUser(ALICE).saveReport({ reportId: "x" } as never)).rejects.toThrow();
     }
   });
+
+  it("marks a report that no longer parses as outdated", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ww-store-outdated-"));
+    try {
+      const store = new FileLedgerStore(dir);
+      const ledger = store.forUser(ALICE);
+      const report = buildMinimalReport({ year: 2026 });
+      await ledger.saveReport(report);
+      const [userDir] = await readdir(dir);
+      await writeFile(join(dir, userDir!, "reports", `${safeSegment(report.reportId)}.json`), JSON.stringify({ reportId: report.reportId, schemaVersion: "0.9" }), "utf8");
+      const err = await ledger.loadReport(report.reportId).then(() => undefined, (e: unknown) => e);
+      expect(err).toBeInstanceOf(OutdatedReportError);
+      expect((err as OutdatedReportError).reportId).toBe(report.reportId);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
+

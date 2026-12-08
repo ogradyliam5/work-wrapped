@@ -6,7 +6,7 @@ import { loadDemoReport, type DemoOptions, type DemoSource } from "./demo";
 import { AuthenticationError, type Identity } from "./identity";
 import { signExportToken, webLinks } from "./links";
 import { applyReview, defaultPreferences, loadStoryPlanner, mergePreferences, ReviewError, type SlidePlanner } from "./review";
-import type { LedgerStore, UserLedger } from "./store";
+import { OutdatedReportError, type LedgerStore, type UserLedger } from "./store";
 import { ConsentRequiredError } from "./auth/obo";
 import {
   achievementEvidence,
@@ -89,6 +89,9 @@ function errorResult(text: string, structuredContent: Record<string, unknown> = 
 
 const withLink = (text: string, label: string, url: string) => `${text}\n\n${label}: ${url}`;
 
+/** What a person sees when their saved story was made by an older version. */
+export const OUTDATED_STORY = "This story was made by an older version of WorkWrapped. Build it again to see it.";
+
 // ------------------------------------------------------------------ service
 
 export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
@@ -113,7 +116,15 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
 
   /** Load the requested (or latest) report for the caller; undefined result means "respond with this". */
   async function loadReport(ledger: UserLedger, reportId?: string): Promise<{ report: WrappedReport } | { result: CallToolResult }> {
-    const report = await ledger.loadReport(reportId);
+    let report: WrappedReport | undefined;
+    try {
+      report = await ledger.loadReport(reportId);
+    } catch (err) {
+      if (!(err instanceof OutdatedReportError)) throw err;
+      return {
+        result: textResult(withLink(OUTDATED_STORY, "Build it again", links.generate()), { reportId: err.reportId, outdated: true }),
+      };
+    }
     if (report) return { report };
     if (reportId) return { result: errorResult(`No WorkWrapped report with id ${reportId} was found for you.`, { reportId }) };
     return { result: noReport() };

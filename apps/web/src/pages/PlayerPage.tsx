@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { WrappedReport } from "@workwrapped/schema";
 import { WrappedPlayer, preloadPlayerFonts } from "@workwrapped/wrapped-ui";
-import { loadReport, reportSource, saveReport } from "../lib/store";
+import { OutdatedStory } from "../components/Outdated";
+import { isOutdated, loadReport, reportSource, saveReport } from "../lib/store";
 import { go } from "../router";
 
 // This module is fetched ahead of time (while a report generates, or from the report hub), with
@@ -11,9 +12,12 @@ void preloadPlayerFonts();
 export function PlayerPage({ reportId, start, startSlideId }: { reportId: string; start: number; startSlideId?: string }) {
   const [report, setReport] = useState<WrappedReport>();
   const [missing, setMissing] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   useEffect(() => {
-    loadReport(reportId).then((r) => (r ? setReport(r) : setMissing(true)));
+    loadReport(reportId).then((r) => (isOutdated(r) ? setOutdated(true) : r ? setReport(r) : setMissing(true)));
   }, [reportId]);
+
+  if (outdated) return <OutdatedStory />;
 
   if (missing)
     return (

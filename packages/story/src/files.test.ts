@@ -6,7 +6,9 @@ import { metric, withPeriod } from "./fixtures/builders";
 import { HEADLINE_MAX, planSlides, type StoryReport } from "./index";
 
 type FilesSlide = SlideOf<"files">;
-const filesOf = (r: StoryReport, opts = {}) => planSlides(r, opts).find((s) => s.scene === "files") as FilesSlide | undefined;
+/** The files scene in isolation: plan without the 15-scene default cap, which can drop it from a rich year. */
+const ALL_SCENES = { maxScenes: Number.POSITIVE_INFINITY };
+const filesOf = (r: StoryReport, opts = {}) => planSlides(r, { ...ALL_SCENES, ...opts }).find((s) => s.scene === "files") as FilesSlide | undefined;
 const setMetric = (r: StoryReport, id: string, patch: Partial<Metric>) => {
   r.metrics = r.metrics.map((m) => (m.id === id ? { ...m, ...patch } : m));
 };
@@ -16,7 +18,7 @@ describe("files scene", () => {
 
   it("sits right after rhythm and validates against the slide contract", () => {
     expect(SCENE_ORDER.indexOf("files")).toBe(SCENE_ORDER.indexOf("rhythm") + 1);
-    const scenes = planSlides(richReport).map((s) => s.scene);
+    const scenes = planSlides(richReport, ALL_SCENES).map((s) => s.scene);
     expect(scenes.indexOf("files")).toBe(scenes.indexOf("rhythm") + 1);
     expect(WrappedSlide.safeParse(slide).success).toBe(true);
     expect(slide.headline.length).toBeLessThanOrEqual(HEADLINE_MAX);
@@ -78,7 +80,7 @@ describe("files scene", () => {
     const excluded = filesOf(r, { preferences: { excludedKeywords: ["harbour"] } });
     expect(JSON.stringify(excluded ?? {}).toLowerCase()).not.toContain("harbour");
 
-    for (const s of planSlides(richReport)) expect(JSON.stringify(s)).not.toMatch(/\.(docx|xlsx|pptx|pdf)\b/i);
+    for (const s of planSlides(richReport, ALL_SCENES)) expect(JSON.stringify(s)).not.toMatch(/\.(docx|xlsx|pptx|pdf)\b/i);
   });
 
   it("is omitted when files were denied, not requested, turned off, or fewer than 5 files were touched", () => {
@@ -151,7 +153,7 @@ describe("files scene", () => {
 
 describe("files scene and the story's own period", () => {
   it("talks about a named period in the files scene", () => {
-    const slides = planSlides(withPeriod(richReport, { kind: "custom", start: "2026-03-01", end: "2026-08-31", label: "Promotion period", name: "Promotion period" }));
+    const slides = planSlides(withPeriod(richReport, { kind: "custom", start: "2026-03-01", end: "2026-08-31", label: "Promotion period", name: "Promotion period" }), ALL_SCENES);
     const files = slides.find((s) => s.scene === "files");
     expect(files).toBeDefined();
     expect(JSON.stringify(files)).not.toContain("2026-03-01");

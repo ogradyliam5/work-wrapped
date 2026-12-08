@@ -5,6 +5,9 @@ import { withPeriod } from "./fixtures/builders";
 import { cloneSparse, sparseReport } from "./fixtures/sparse.fixture";
 import { HEADLINE_MAX, planSlides, type StoryReport } from "./index";
 
+/** These tests check what each scene builder does, so they plan without the 15-scene default cap. */
+const ALL_SCENES = { maxScenes: Number.POSITIVE_INFINITY };
+
 const scenes = (slides: WrappedSlide[]) => slides.map((s) => s.scene);
 const find = <K extends SceneKind>(slides: WrappedSlide[], scene: K) =>
   slides.find((s) => s.scene === scene) as SlideOf<K> | undefined;
@@ -46,7 +49,7 @@ describe("fixtures", () => {
 });
 
 describe("planSlides: rich report", () => {
-  const slides = planSlides(richReport);
+  const slides = planSlides(richReport, ALL_SCENES);
 
   it("yields a 15–25 scene story that supports every scene type", () => {
     expect(slides.length).toBeGreaterThanOrEqual(15);
@@ -181,18 +184,18 @@ describe("planSlides: rich report", () => {
   });
 
   it("is deterministic", () => {
-    expect(planSlides(cloneRich())).toEqual(slides);
-    expect(JSON.stringify(planSlides(richReport))).toBe(JSON.stringify(slides));
+    expect(planSlides(cloneRich(), ALL_SCENES)).toEqual(slides);
+    expect(JSON.stringify(planSlides(richReport, ALL_SCENES))).toBe(JSON.stringify(slides));
   });
 });
 
 describe("planSlides: sparse report (mail + calendar only)", () => {
-  const slides = planSlides(sparseReport);
+  const slides = planSlides(sparseReport, ALL_SCENES);
 
   it("still yields a valid, coherent shorter story", () => {
     for (const s of slides) expect(WrappedSlide.safeParse(s).success, s.scene).toBe(true);
     expect(slides.length).toBeGreaterThanOrEqual(6);
-    expect(slides.length).toBeLessThan(planSlides(richReport).length);
+    expect(slides.length).toBeLessThan(planSlides(richReport, ALL_SCENES).length);
     expect(slides[0]!.scene).toBe("intro");
     expect(scenes(slides).slice(-2)).toEqual(["summary", "share"]);
     // Follows SCENE_ORDER.
@@ -247,7 +250,7 @@ describe("omission rules", () => {
     for (const status of ["unavailable", "denied"] as const) {
       const r = cloneRich();
       r.coverage = r.coverage.map((c) => (c.source === "calendar" ? { ...c, status } : c));
-      const slides = planSlides(r);
+      const slides = planSlides(r, ALL_SCENES);
       expect(scenes(slides)).not.toContain("meeting-marathon");
       expect(find(slides, "year-in-motion")!.data.breakdown.map((b) => b.source)).not.toContain("calendar");
     }
@@ -282,7 +285,7 @@ describe("omission rules", () => {
 
     const chosen = r.events.find((e) => e.id === "e-onboard-flow")!;
     chosen.reviewState = "accepted";
-    const d = find(planSlides(r), "defining-achievement")!;
+    const d = find(planSlides(r, ALL_SCENES), "defining-achievement")!;
     expect(d.data.moment.eventId).toBe("e-onboard-flow");
     expect(d.data.moment.confidence).toBe("possible");
   });
@@ -292,7 +295,7 @@ describe("omission rules", () => {
     r.themes = r.themes.slice(0, 2);
     r.events = r.events.filter((e) => e.type !== "issue-resolution");
     r.achievements = r.achievements.filter((a) => a.category !== "problem-solved");
-    const got = scenes(planSlides(r));
+    const got = scenes(planSlides(r, ALL_SCENES));
     expect(got).not.toContain("themes");
     expect(got).not.toContain("problems-solved");
   });
@@ -304,14 +307,14 @@ describe("omission rules", () => {
     r.projects = [];
     r.themes = [];
     r.metrics = r.metrics.filter((m) => !m.id.startsWith("collaborators") && !m.id.startsWith("activity"));
-    const got = scenes(planSlides(r));
+    const got = scenes(planSlides(r, ALL_SCENES));
     expect(got).toEqual(["intro", "year-in-motion", "meeting-marathon", "summary", "share"]);
   });
 
   it("handles an empty year gracefully: intro, summary and share only", () => {
     const r = cloneSparse();
     Object.assign(r, { metrics: [], events: [], collaborators: [], projects: [], themes: [], timeline: [], achievements: [] });
-    const slides = planSlides(r);
+    const slides = planSlides(r, ALL_SCENES);
     expect(scenes(slides)).toEqual(["intro", "summary", "share"]);
     for (const s of slides) expect(WrappedSlide.safeParse(s).success, s.scene).toBe(true);
   });
@@ -347,7 +350,7 @@ describe("options and narrative", () => {
       ],
       archetype: { id: "connector", label: "The Connector", description: "You linked teams across Contoso.", basis: ["27 new collaborators"] },
     };
-    const slides = planSlides(r);
+    const slides = planSlides(r, ALL_SCENES);
     const intro = find(slides, "intro")!;
     expect(intro.data.tagline).toBe(r.narrative.intro!.text);
     expect(intro.provenance).toContain("included-ai");
@@ -368,7 +371,7 @@ describe("options and narrative", () => {
     for (let i = 0; i < 12; i++) {
       const r = cloneRich();
       r.reportId = `rpt-${i}`;
-      headlines.add(find(planSlides(r), "intro")!.headline);
+      headlines.add(find(planSlides(r, ALL_SCENES), "intro")!.headline);
     }
     expect(headlines.size).toBeGreaterThan(1);
   });
@@ -376,7 +379,7 @@ describe("options and narrative", () => {
   it("formats numbers for the user's locale", () => {
     const r = cloneRich();
     r.user.locale = "de-DE";
-    const y = find(planSlides(r), "year-in-motion")!;
+    const y = find(planSlides(r, ALL_SCENES), "year-in-motion")!;
     expect(`${y.headline} ${y.data.comparison}`).toMatch(/14\.865/);
   });
 
@@ -385,7 +388,7 @@ describe("options and narrative", () => {
     r.user.firstName = "Maximiliana-Alexandrina";
     r.period.label = "January 2026 – December 2026";
     r.projects = r.projects.map((p) => (p.id === "p-atlas" ? { ...p, name: "The Extraordinarily Long Regional Platform Consolidation Programme" } : p));
-    for (const s of planSlides(r)) expect(s.headline.length, `${s.scene}: ${s.headline}`).toBeLessThanOrEqual(HEADLINE_MAX);
+    for (const s of planSlides(r, ALL_SCENES)) expect(s.headline.length, `${s.scene}: ${s.headline}`).toBeLessThanOrEqual(HEADLINE_MAX);
   });
 
   it("respects excluded people and keywords", () => {
@@ -402,13 +405,22 @@ describe("options and narrative", () => {
 describe("periods that cross a year boundary", () => {
   it("draws a year-crossing period with the right year and range", () => {
     const r = withPeriod(richReport, { kind: "custom", start: "2025-11-01", end: "2026-02-28", label: "November 2025 – February 2026" });
-    const slides = planSlides(r);
+    const slides = planSlides(r, ALL_SCENES);
     const intro = slides.find((s) => s.scene === "intro") as SlideOf<"intro">;
     const summary = slides.find((s) => s.scene === "summary") as SlideOf<"summary">;
     const tl = slides.find((s) => s.scene === "milestones-timeline") as SlideOf<"milestones-timeline"> | undefined;
     expect(intro.data.year).toBe("2026");
     expect(summary.data.year).toBe("2026");
     if (tl) expect([tl.data.start, tl.data.end]).toEqual(["2025-11-01", "2026-02-28"]);
+  });
+});
+
+describe("story length", () => {
+  it("caps a rich story at 15 scenes by default, keeping intro, summary and share", () => {
+    const slides = planSlides(richReport);
+    expect(slides.length).toBeLessThanOrEqual(15);
+    const kinds = slides.map((s) => s.scene);
+    for (const k of ["intro", "summary", "share"] as const) expect(kinds).toContain(k);
   });
 });
 

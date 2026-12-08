@@ -3,6 +3,7 @@ import { WrappedSlide, type WrappedReport } from "@workwrapped/schema";
 import { AuthenticationError } from "../identity";
 import { verifyExportToken } from "../links";
 import { ADAPTIVE_CARD_META_KEY, PLAYER_META_KEY, runTool, type PlayerPayload } from "../tools";
+import { MemoryLedgerStore, OutdatedReportError } from "../store";
 import { ALICE, BOB, harness, sc, seed, textOf } from "./helpers";
 
 const meta = (r: { _meta?: Record<string, unknown> }) => r._meta?.[PLAYER_META_KEY] as PlayerPayload | undefined;
@@ -280,3 +281,17 @@ describe("generate_wrapped", () => {
     expect(await prod.store.forUser(ALICE).listReports()).toEqual([]);
   });
 });
+
+describe("outdated saved stories", () => {
+  it("asks the person to build again when their saved story no longer loads", async () => {
+    const inner = new MemoryLedgerStore();
+    const store = {
+      kind: "memory",
+      forUser: (id: Parameters<MemoryLedgerStore["forUser"]>[0]) => ({ ...inner.forUser(id), loadReport: async () => Promise.reject(new OutdatedReportError("rep_old")) }),
+    };
+    const h = harness({ store });
+    const r = await h.call("open_wrapped", { reportId: "rep_old" });
+    expect(textOf(r)).toMatch(/made by an older version of WorkWrapped\. Build it again to see it\./);
+  });
+});
+

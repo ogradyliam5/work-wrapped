@@ -111,6 +111,9 @@ function trimToMax(drafts: SlideDraft[], maxScenes: number | undefined): SlideDr
  * scene the data cannot genuinely support. Deterministic: the same report and options
  * always produce the same slides (copy variants and palettes are seeded by the report).
  */
+/** A story is at most this many scenes unless the caller asks otherwise (intro, summary and share always stay). */
+export const DEFAULT_MAX_SCENES = 15;
+
 export function planSlides(report: Omit<WrappedReport, "slides"> | WrappedReport, opts: PlanOptions = {}): WrappedSlide[] {
   const ctx = buildContext(report, opts);
   const env: SceneEnv = { ctx, plan: allocateMoments(ctx.moments), archetype: resolveArchetype(ctx) };
@@ -122,7 +125,7 @@ export function planSlides(report: Omit<WrappedReport, "slides"> | WrappedReport
     const draft = build(env);
     if (draft) drafts.push(draft);
   }
-  const kept = trimToMax(drafts, opts.maxScenes);
+  const kept = trimToMax(drafts, opts.maxScenes ?? DEFAULT_MAX_SCENES);
 
   const scenes: SceneKind[] = [...kept.map((d) => d.scene), "share"];
   const r = ctx.report;

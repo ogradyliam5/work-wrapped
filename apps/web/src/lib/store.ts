@@ -44,13 +44,21 @@ export async function saveReport(report: WrappedReport, source: "demo" | "graph"
   await set(INDEX, [summary, ...index.filter((r) => r.reportId !== report.reportId)]);
 }
 
-export async function loadReport(reportId: string): Promise<WrappedReport | undefined> {
+/** A saved story that no longer matches the schema: made by an older version, so it must be built again. */
+export interface OutdatedReport {
+  outdated: true;
+  reportId: string;
+}
+export type LoadedReport = WrappedReport | OutdatedReport;
+export const isOutdated = (r: LoadedReport | undefined): r is OutdatedReport => !!r && "outdated" in r && r.outdated === true;
+
+export async function loadReport(reportId: string): Promise<LoadedReport | undefined> {
   const raw = await get<unknown>(reportKey(reportId));
   if (!raw) return undefined;
   // The validator is loaded on demand so the landing page (which only lists reports) stays small.
   const { WrappedReport: Schema } = await import("@workwrapped/schema");
   const parsed = Schema.safeParse(raw);
-  return parsed.success ? parsed.data : (raw as WrappedReport);
+  return parsed.success ? parsed.data : { outdated: true, reportId };
 }
 
 export async function loadVersions(reportId: string): Promise<WrappedReport[]> {

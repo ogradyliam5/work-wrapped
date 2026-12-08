@@ -13,7 +13,7 @@ const slides = planSlides(report, { maxScenes: 18, preferences: { showArchetype:
 
 | Export | Purpose |
 | --- | --- |
-| `planSlides(report, opts?)` | Ordered, validated slides following `SCENE_ORDER`. `opts.maxScenes` caps the count (intro, summary and share are always kept). `opts.preferences` is a `Partial<UserPreferences>`. |
+| `planSlides(report, opts?)` | Ordered, validated slides following `SCENE_ORDER`. `opts.maxScenes` caps the count; it defaults to 15 (`DEFAULT_MAX_SCENES`), and `Infinity` plans every scene the data supports. Intro, summary and share are always kept. `opts.preferences` is a `Partial<UserPreferences>`. |
 | `deriveArchetype(report)` | Work-style archetype from observable work signals, or `undefined` when they are weak. |
 | `lookingAhead(report)` | Two to four reflective suggestions from the data, phrased as invitations. |
 | `planShareOptions(slides)` | Share options for shareable slides. Nothing that names colleagues is pre-selected. |
@@ -147,7 +147,7 @@ not requested, errored, or turned off in preferences.
 | 23 | summary | `buildSummaryStats` (source-diverse: people and projects, meetings, mail, chat, files, tasks and channels each get one stat, in that order, before any source gets a second; so files always appear when `files.touched` is above 0), the top 3 projects and themes, 3 regulars in alphabetical order, the archetype, the defining title, and `narrative.yearSummary` | never | "That was your {period}, {First}", "{First}'s {period}, wrapped". An AI year summary that fits becomes the headline. If its first sentence is 140 characters or less, that sentence becomes the kicker. The palette is the signature palette. |
 | 24 | share | `planShareOptions(slides)` | never | "Pick the moments you want to share". The footnote says "Nothing is shared unless you choose it". |
 
-When `maxScenes` forces a cut, optional scenes are dropped in this order: unexpected,
+A story has at most 15 scenes by default. When `maxScenes` forces a cut, optional scenes are dropped in this order: unexpected,
 project-journey, looking-ahead, milestones-timeline, growth, problems-solved, themes,
 rhythm, files, new-connections, connections, recognition, impact, meeting-marathon, work-style,
 biggest-project, standout-moments, circle, top-projects, year-in-motion and

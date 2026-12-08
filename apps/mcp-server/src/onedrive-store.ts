@@ -1,9 +1,9 @@
-import { OneDriveLedgerStore as GraphOneDriveLedgerStore } from "@workwrapped/graph";
+import { OneDriveLedgerStore as GraphOneDriveLedgerStore, StoredReportInvalidError } from "@workwrapped/graph";
 import { UserPreferences, WrappedReport } from "@workwrapped/schema";
 import type { EntraConfig } from "./config";
 import type { Identity } from "./identity";
 import { createOboTokenProvider, type TokenProvider } from "./auth/obo";
-import { sortNewestFirst, toListEntry, type LedgerStore, type ReportListEntry, type UserLedger } from "./store";
+import { OutdatedReportError, sortNewestFirst, toListEntry, type LedgerStore, type ReportListEntry, type UserLedger } from "./store";
 
 /**
  * Production ledger: the user's own OneDrive (/WorkWrapped, the same folder the web app writes) through @workwrapped/graph's
@@ -87,9 +87,16 @@ export class OneDriveLedgerAdapter implements LedgerStore {
         await (await get()).save(WrappedReport.parse(report));
       },
       loadReport: async (reportId) => {
-        const value = await (await get()).load(reportId);
+        let value: unknown;
+        try {
+          value = await (await get()).load(reportId);
+        } catch (err) {
+          if (err instanceof StoredReportInvalidError) throw new OutdatedReportError(err.reportId);
+          throw err;
+        }
+        if (value === undefined) return undefined;
         const parsed = WrappedReport.safeParse(value);
-        if (!parsed.success) return undefined;
+        if (!parsed.success) throw new OutdatedReportError(reportId ?? "latest");
         return reportId && parsed.data.reportId !== reportId ? undefined : parsed.data;
       },
       listReports: async () => asEntries(await (await get()).list()),

@@ -22,7 +22,7 @@ Microsoft 365 activity, in their own browser.
 ## What it is
 
 WorkWrapped reads a person's own email metadata, calendar, Teams chats, files, Planner and To Do
-tasks, finds the projects and moments that mattered, and tells the story in 15–25 short animated
+tasks, finds the projects and moments that mattered, and tells the story in up to 15 short animated
 scenes they can play, correct and choose to share.
 
 It's a celebration and an evidence-backed look back. It is not a productivity dashboard, a
@@ -114,7 +114,7 @@ flowchart LR
   subgraph Browser["Employee's browser"]
     A[Sign in with Microsoft] --> B[Read own data<br/>Microsoft Graph]
     B --> C[Analytics engine<br/>metrics · projects · milestones]
-    C --> D[Story planner<br/>15–25 scenes]
+    C --> D[Story planner<br/>up to 15 scenes]
     D --> E[Player]
     C -. optional .-> F[Copilot enrichment<br/>validated patch]
     F -.-> D

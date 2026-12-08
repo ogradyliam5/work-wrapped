@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EventCandidate, WrappedReport } from "@workwrapped/schema";
 import { PageHead } from "../components/Brand";
-import { deleteReportLocally, loadReport, loadVersions, reportSource, saveReport } from "../lib/store";
+import { OutdatedStory } from "../components/Outdated";
+import { deleteReportLocally, isOutdated, loadReport, loadVersions, reportSource, saveReport } from "../lib/store";
 import { chooseDefiningAchievement, editEvent, hideProject, mergeProjects, renameProject, setEventReview } from "../lib/review";
 import { go } from "../router";
 
@@ -40,8 +41,9 @@ export function ReportHub({ reportId, tab }: { reportId: string; tab: string }) 
   const [report, setReport] = useState<WrappedReport>();
   const [source, setSource] = useState<"demo" | "graph">("demo");
   const [missing, setMissing] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   useEffect(() => {
-    loadReport(reportId).then((r) => (r ? setReport(r) : setMissing(true)));
+    loadReport(reportId).then((r) => (isOutdated(r) ? setOutdated(true) : r ? setReport(r) : setMissing(true)));
     reportSource(reportId).then(setSource);
   }, [reportId]);
 
@@ -50,6 +52,13 @@ export function ReportHub({ reportId, tab }: { reportId: string; tab: string }) 
     setReport(next);
   }
 
+  if (outdated)
+    return (
+      <div className="page">
+        <PageHead />
+        <OutdatedStory />
+      </div>
+    );
   if (missing)
     return (
       <div className="page">

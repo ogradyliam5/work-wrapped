@@ -61,9 +61,9 @@ describe("analyse() on the synthetic demo year", () => {
     expect(JSON.stringify(analyse(ds))).toBe(JSON.stringify(report));
   });
 
-  it("plans 15–25 valid slides via @workwrapped/story", () => {
-    expect(report.slides.length).toBeGreaterThanOrEqual(15);
-    expect(report.slides.length).toBeLessThanOrEqual(25);
+  it("plans a full story of up to 15 valid slides via @workwrapped/story", () => {
+    expect(report.slides.length).toBeGreaterThanOrEqual(12);
+    expect(report.slides.length).toBeLessThanOrEqual(15);
     for (const s of report.slides) expect(() => WrappedSlide.parse(s)).not.toThrow();
   });
 

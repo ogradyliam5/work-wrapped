@@ -3,6 +3,17 @@ import { GraphClient, GraphError, type GraphClientOptions } from "./client";
 import { GRAPH_SCOPES } from "./scopes";
 import type { FetchLike, TokenProvider } from "./types";
 
+/** A stored report that no longer matches the schema (saved by an older version). */
+export class StoredReportInvalidError extends Error {
+  constructor(
+    readonly reportId: string,
+    details: string,
+  ) {
+    super(`Stored report ${reportId} failed validation: ${details}`);
+    this.name = "StoredReportInvalidError";
+  }
+}
+
 export interface LedgerIndexEntry {
   reportId: string;
   version: number;
@@ -137,7 +148,7 @@ export class OneDriveLedgerStore {
     const raw = await this.readJson(OneDriveLedgerStore.fileName(id));
     if (raw === undefined) return undefined;
     const parsed = WrappedReport.safeParse(raw);
-    if (!parsed.success) throw new Error(`Stored report ${id} failed validation: ${parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    if (!parsed.success) throw new StoredReportInvalidError(id, parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
     return parsed.data;
   }
 

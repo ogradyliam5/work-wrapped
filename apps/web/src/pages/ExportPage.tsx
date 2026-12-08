@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { WrappedReport } from "@workwrapped/schema";
 import { buildShareBundle, renderPortableHtml } from "@workwrapped/export";
 import { PageHead } from "../components/Brand";
-import { loadReport, saveReport } from "../lib/store";
+import { isOutdated, loadReport, saveReport } from "../lib/store";
 import { config, signInAvailable } from "../lib/config";
 
 /**
@@ -29,7 +29,8 @@ async function verifyToken(token: string): Promise<string[] | null | undefined> 
 
 async function loadAnywhere(reportId: string): Promise<WrappedReport | undefined> {
   const local = await loadReport(reportId);
-  if (local) return local;
+  // An outdated local copy can't be exported; the OneDrive copy below may still be current.
+  if (local && !isOutdated(local)) return local;
   if (!signInAvailable()) return undefined;
   const [{ browserTokenProvider, currentAccount }, { OneDriveLedgerStore }] = await Promise.all([import("../lib/auth"), import("@workwrapped/graph")]);
   if (!(await currentAccount())) return undefined;

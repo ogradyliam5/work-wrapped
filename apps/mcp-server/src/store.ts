@@ -21,9 +21,17 @@ export interface ReportListEntry {
   mode: WrappedReport["mode"];
 }
 
+/** A saved story exists but no longer parses: it was made by an older version and must be built again. */
+export class OutdatedReportError extends Error {
+  constructor(readonly reportId: string) {
+    super(`Report ${reportId} was made by an older version of WorkWrapped.`);
+    this.name = "OutdatedReportError";
+  }
+}
+
 export interface UserLedger {
   saveReport(report: WrappedReport): Promise<void>;
-  /** Latest report (by updatedAt) when no id is given. */
+  /** Latest report (by updatedAt) when no id is given. Throws OutdatedReportError when a stored report no longer parses. */
   loadReport(reportId?: string): Promise<WrappedReport | undefined>;
   listReports(): Promise<ReportListEntry[]>;
   /** Delete one report, or all reports when no id is given. Returns how many were removed. */
@@ -185,8 +193,11 @@ export class FileLedgerStore implements LedgerStore {
       },
       loadReport: async (reportId) => {
         if (reportId) {
-          const parsed = WrappedReport.safeParse(await readJson(reportPath(reportId)));
-          return parsed.success && parsed.data.reportId === reportId ? parsed.data : undefined;
+          const raw = await readJson(reportPath(reportId));
+          if (raw === undefined) return undefined;
+          const parsed = WrappedReport.safeParse(raw);
+          if (!parsed.success) throw new OutdatedReportError(reportId);
+          return parsed.data.reportId === reportId ? parsed.data : undefined;
         }
         const all = await readAll();
         const latest = sortNewestFirst(all.map(toListEntry))[0];

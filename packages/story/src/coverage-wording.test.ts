@@ -32,7 +32,7 @@ function realWorldCoverage() {
 }
 
 describe("coverage wording on real-world data", () => {
-  const slides = planSlides(realWorldCoverage());
+  const slides = planSlides(realWorldCoverage(), { maxScenes: Number.POSITIVE_INFINITY });
   const text = (s: (typeof slides)[number]) => `${s.kicker ?? ""} ${s.headline}`;
 
   it("never says 'at least' in a kicker or headline", () => {
@@ -56,7 +56,7 @@ describe("coverage wording on real-world data", () => {
   it("still says 'at least' when a source really stopped early", () => {
     const r = realWorldCoverage();
     r.coverage = r.coverage.map((c) => (c.source === "mail-sent" ? { ...c, status: "partial" as const, notes: ["Stopped after 3 retries (HTTP 503)."] } : c));
-    const again = planSlides(r);
+    const again = planSlides(r, { maxScenes: Number.POSITIVE_INFINITY });
     expect(again.find((s) => s.scene === "intro")!.footnote).toMatch(/couldn't be read/);
   });
 

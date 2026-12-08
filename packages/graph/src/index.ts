@@ -10,5 +10,5 @@ export { normaliseEvent } from "./sources/calendar";
 export { normaliseChatMessage, normaliseChannelMessage } from "./sources/teams";
 export { normaliseDriveItem } from "./sources/files";
 export { normalisePlannerTask, normaliseTodoTask } from "./sources/tasks";
-export { OneDriveLedgerStore, type LedgerIndex, type LedgerIndexEntry, type OneDriveLedgerStoreOptions } from "./store";
+export { OneDriveLedgerStore, StoredReportInvalidError, type LedgerIndex, type LedgerIndexEntry, type OneDriveLedgerStoreOptions } from "./store";
 export { stripHtml, AbortError } from "./util";
