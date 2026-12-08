@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import type { EventCandidate, WrappedReport } from "@workwrapped/schema";
+import type { EventCandidate, ReportingPeriod, WrappedReport } from "@workwrapped/schema";
+import { periodWords } from "@workwrapped/story";
 import { PageHead } from "../components/Brand";
 import { OutdatedStory } from "../components/Outdated";
 import { deleteReportLocally, isOutdated, loadReport, loadVersions, reportSource, saveReport } from "../lib/store";
 import { chooseDefiningAchievement, editEvent, hideProject, mergeProjects, renameProject, setEventReview } from "../lib/review";
 import { go } from "../router";
+
+/** "Niamh's 2026", "Niamh's last 12 months", "Niamh's promotion period". */
+export function hubTitle(firstName: string, period: Pick<ReportingPeriod, "kind" | "label" | "end"> & { name?: string }): string {
+  return `${firstName}'s ${periodWords(period).bare}`;
+}
 
 const TABS = [
   ["highlights", "Highlights"],
@@ -81,7 +87,7 @@ export function ReportHub({ reportId, tab }: { reportId: string; tab: string }) 
           <PageHeadInline />
           <div>
             <h1>
-              {report.user.firstName}'s {report.period.label}
+              {hubTitle(report.user.firstName, report.period)}
             </h1>
             <p className="hub-meta">
               {modeLabel(report)} {source === "demo" && <span className="badge warn">Sample data</span>} Version {report.version}, updated{" "}
