@@ -2,7 +2,7 @@
 /**
  * WorkWrapped CLI — run the pipeline headlessly.
  *
- *   pnpm cli demo [--out out/demo] [--premium-sim]       Synthetic year → report, story, HTML export, Cowork pack
+ *   pnpm cli demo [--out out/demo]                     Synthetic year → report, story, HTML export
  *   pnpm cli generate --client-id <id> [--tenant <id>]   Your own year via device-code sign-in (delegated)
  *   pnpm cli apply-patch --report r.json --patch p.json  Validate + apply an intelligence patch
  *   pnpm cli export --report r.json [--slides a,b]       Portable HTML of selected scenes
@@ -14,7 +14,7 @@ import { parseArgs } from "node:util";
 import { analyse } from "@workwrapped/analytics";
 import { generateDemoDataset, DEMO_GROUND_TRUTH } from "@workwrapped/demo-data";
 import { buildShareBundle, exportPortableHtmlFile } from "@workwrapped/export";
-import { applyPatch, buildCoworkHandoff, MockPremiumProvider, validatePatch } from "@workwrapped/providers";
+import { applyPatch, validatePatch } from "@workwrapped/providers";
 import { planSlides } from "@workwrapped/story";
 import { WrappedReport, defaultsForPeriod } from "./shared";
 
@@ -30,7 +30,6 @@ const { values } = parseArgs({
     "client-id": { type: "string" },
     tenant: { type: "string" },
     period: { type: "string" },
-    "premium-sim": { type: "boolean" },
     "metadata-only": { type: "boolean" },
   },
 });
@@ -49,20 +48,12 @@ async function main() {
       const t0 = performance.now();
       const dataset = generateDemoDataset({ contentAccess: values["metadata-only"] ? "metadata-only" : "metadata-and-snippets" });
       const t1 = performance.now();
-      let report = analyse(dataset);
+      const report = analyse(dataset);
       const t2 = performance.now();
       console.log(`Synthetic year: ${count(dataset)} records in ${(t1 - t0).toFixed(0)} ms; analysed in ${(t2 - t1).toFixed(0)} ms`);
       console.log(`Funnel: ${JSON.stringify(report.funnel)}`);
       console.log(`Scenes (${report.slides.length}): ${report.slides.map((s) => s.scene).join(", ")}`);
       write(join(out, "report.analytics.json"), JSON.stringify(report, null, 2));
-      if (values["premium-sim"]) {
-        const patch = await new MockPremiumProvider().enrich(report, { budgetGbp: 3 });
-        write(join(out, "patch.simulated-premium.json"), JSON.stringify(patch, null, 2));
-        report = applyPatch(report, patch, { replan: (r) => planSlides(r) });
-        write(join(out, "report.premium-simulated.json"), JSON.stringify(report, null, 2));
-      }
-      const pack = buildCoworkHandoff(report);
-      write(join(out, pack.fileName), pack.ledgerJson);
       const bundle = buildShareBundle(report, report.slides.filter((s) => s.shareable).map((s) => s.id));
       await exportPortableHtmlFile(bundle, join(out, "wrapped.html"));
       console.log(`  wrote ${join(out, "wrapped.html")}`);

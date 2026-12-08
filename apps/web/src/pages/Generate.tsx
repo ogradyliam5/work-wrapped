@@ -7,7 +7,6 @@ import { go } from "../router";
 const STAGES: Array<[Progress["stage"], string]> = [
   ["acquiring", "Reading your year"],
   ["analysing", "Finding projects, milestones and collaborators"],
-  ["enriching", "Sharpening highlights"],
   ["saving", "Saving privately"],
   ["complete", "Ready"],
 ];
@@ -34,7 +33,6 @@ export function Generate() {
     const period = makePeriod(pending.periodKind, { timeZone: browserTimeZone(), start: pending.customStart, end: pending.customEnd, year: pending.year });
     generateReport({
       source: pending.source,
-      mode: pending.mode,
       period,
       preferences: pending.preferences,
       syncToOneDrive: pending.syncToOneDrive,

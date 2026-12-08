@@ -170,7 +170,7 @@ function route(section: string | undefined, id: string | undefined, query: URLSe
       return <Setup source={signInAvailable() ? "graph" : "demo"} />;
     case "generate":
       // "#/generate?year=2026" from the agent starts at setup; generation always needs an explicit click.
-      if (query.has("year") || !sessionStorage.getItem("ww:pending-run")) return <Setup source={signInAvailable() ? "graph" : "demo"} year={Number(query.get("year")) || undefined} initialMode={query.get("mode") === "standard" ? "standard" : undefined} />;
+      if (query.has("year") || !sessionStorage.getItem("ww:pending-run")) return <Setup source={signInAvailable() ? "graph" : "demo"} year={Number(query.get("year")) || undefined} />;
       return <Generate />;
     case "wrapped":
       return id ? <PlayerPage reportId={id} start={Number(query.get("scene") ?? 0)} /> : <Landing />;

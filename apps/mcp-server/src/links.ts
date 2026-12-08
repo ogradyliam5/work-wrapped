@@ -17,14 +17,12 @@ export function webLinks(webOrigin: string) {
     home: () => `${base}/#/`,
     report: (reportId: string, slideId?: string) =>
       `${base}/#/report/${enc(reportId)}${slideId ? `?slide=${enc(slideId)}` : ""}`,
-    generate: (year?: number, mode?: "analytics" | "standard") => {
+    generate: (year?: number) => {
       const q = new URLSearchParams();
       if (year) q.set("year", String(year));
-      if (mode) q.set("mode", mode);
       const qs = q.toString();
       return `${base}/#/generate${qs ? `?${qs}` : ""}`;
     },
-    premium: (reportId: string) => `${base}/#/report/${enc(reportId)}?tab=premium`,
     export: (reportId: string, token: string) => `${base}/#/export/${enc(reportId)}?t=${enc(token)}`,
     settings: () => `${base}/#/settings`,
   };

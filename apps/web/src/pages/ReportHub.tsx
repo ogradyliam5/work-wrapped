@@ -3,7 +3,6 @@ import type { EventCandidate, WrappedReport } from "@workwrapped/schema";
 import { PageHead } from "../components/Brand";
 import { deleteReportLocally, loadReport, loadVersions, reportSource, saveReport } from "../lib/store";
 import { chooseDefiningAchievement, editEvent, hideProject, mergeProjects, renameProject, setEventReview } from "../lib/review";
-import { coworkPack, importPatch, runSimulatedPremium } from "../lib/research";
 import { go } from "../router";
 
 const TABS = [
@@ -11,7 +10,6 @@ const TABS = [
   ["projects", "Projects"],
   ["sources", "Sources and definitions"],
   ["versions", "Versions"],
-  ["premium", "Premium research"],
   ["privacy", "Privacy and data"],
 ] as const;
 
@@ -103,7 +101,6 @@ export function ReportHub({ reportId, tab }: { reportId: string; tab: string }) 
         {active === "projects" && <Projects report={report} commit={commit} />}
         {active === "sources" && <Sources report={report} />}
         {active === "versions" && <Versions report={report} />}
-        {active === "premium" && <Premium report={report} commit={commit} source={source} />}
         {active === "privacy" && <Privacy report={report} source={source} />}
       </main>
     </div>
@@ -351,7 +348,7 @@ function Sources({ report }: { report: WrappedReport }) {
       <h2 className="section">From raw records to highlights</h2>
       <p>
         {report.funnel.rawRecords.toLocaleString()} records → {report.funnel.candidateEvents} candidate moments → {report.funnel.significantCandidates} significant →{" "}
-        {report.funnel.highlights} highlights ({report.funnel.researchCandidates} flagged for optional research).
+        {report.funnel.highlights} highlights.
       </p>
     </>
   );
@@ -367,7 +364,7 @@ function Versions({ report }: { report: WrappedReport }) {
     });
   }, [report.reportId, report.version]);
   const base = versions.find((v) => v.version === baseVersion);
-  if (!versions.length) return <p className="lede">This is the first version. Enrich it with Copilot or premium research, or correct it yourself, and the changes will show here.</p>;
+  if (!versions.length) return <p className="lede">This is the first version. Correct it and the changes will show here.</p>;
   const before = new Map(base?.events.map((e) => [e.id, e]));
   const changed = report.events.filter((e) => {
     const b = before.get(e.id);
@@ -425,103 +422,6 @@ function Versions({ report }: { report: WrappedReport }) {
         })}
         {changed.length === 0 && <li className="item">No differences in moments.</li>}
       </ul>
-    </>
-  );
-}
-
-function Premium({ report, commit, source }: { report: WrappedReport; commit: (r: WrappedReport) => Promise<void>; source: "demo" | "graph" }) {
-  const [json, setJson] = useState("");
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string }>();
-  const premiumUsed = report.providersApplied.find((p) => p === "cowork" || p === "copilot-harness");
-  const candidates = report.events.filter((e) => e.researchCandidate).slice(0, 8);
-  return (
-    <>
-      <p className="lede">
-        Premium research takes the few highlights where a little digging would make the biggest difference — up to eight — and checks what happened, what you
-        contributed and what it achieved. It uses metered Copilot capacity, typically £1–£3 per Wrapped, and only runs when you ask.
-      </p>
-      {premiumUsed && <p className="callout">This Wrapped already includes premium research ({premiumUsed}). One premium provider per Wrapped keeps costs predictable.</p>}
-      <h2 className="section">Research candidates ({candidates.length})</h2>
-      <ul className="list">
-        {candidates.map((e) => (
-          <li className="item" key={e.id}>
-            <h3>{e.title}</h3>
-            <p>
-              Importance {Math.round(e.importance * 100)} · confidence {e.confidence}
-            </p>
-          </li>
-        ))}
-        {candidates.length === 0 && <li className="item">Nothing needs research — your highlights are already well evidenced.</li>}
-      </ul>
-      <div className="grid-2" style={{ marginTop: 24 }}>
-        <div className="item">
-          <h3>Microsoft 365 Copilot Cowork</h3>
-          <p>Download a private research pack, open Cowork, run the “workwrapped-research” skill with the pack attached, then import the result here.</p>
-          <div className="row">
-            <button
-              className="btn btn-primary"
-              disabled={!!premiumUsed || candidates.length === 0}
-              onClick={() => {
-                const pack = coworkPack(report);
-                download(pack.fileName, pack.ledgerJson);
-              }}
-            >
-              Download research pack
-            </button>
-          </div>
-        </div>
-        <div className="item">
-          <h3>WorkWrapped Premium agent</h3>
-          <p>Ask the WorkWrapped Premium agent in Microsoft 365 Copilot to research this Wrapped. It returns the same kind of result file to import here.</p>
-          {source === "demo" && (
-            <div className="row">
-              <button
-                className="btn btn-ghost"
-                disabled={!!premiumUsed}
-                onClick={async () => {
-                  const next = await runSimulatedPremium(report);
-                  await commit(next);
-                  setMessage({ kind: "ok", text: "Simulated premium research applied (sample data only — no Copilot capacity used)." });
-                }}
-              >
-                Simulate on sample data
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-      <h2 className="section">Import research results</h2>
-      <label htmlFor="patch" className="sr-only">
-        Paste the research result JSON
-      </label>
-      <textarea id="patch" placeholder='Paste the contents of workwrapped-patch-….json' value={json} onChange={(e) => setJson(e.target.value)} />
-      <div className="actions">
-        <button
-          className="btn btn-primary"
-          disabled={!json.trim()}
-          onClick={async () => {
-            try {
-              const next = importPatch(report, json);
-              await commit(next);
-              setJson("");
-              setMessage({ kind: "ok", text: `Imported. Your Wrapped is now version ${next.version}.` });
-            } catch (e) {
-              setMessage({ kind: "error", text: (e as Error).message });
-            }
-          }}
-        >
-          Import results
-        </button>
-        <label className="btn btn-quiet" style={{ cursor: "pointer" }}>
-          Or choose a file
-          <input type="file" accept="application/json,.json" className="sr-only" onChange={async (e) => setJson((await e.target.files?.[0]?.text()) ?? "")} />
-        </label>
-      </div>
-      {message && (
-        <p className={`callout ${message.kind === "error" ? "error" : ""}`} role="status" style={{ marginTop: 16 }}>
-          {message.text}
-        </p>
-      )}
     </>
   );
 }

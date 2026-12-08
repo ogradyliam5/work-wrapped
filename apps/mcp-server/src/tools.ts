@@ -8,7 +8,6 @@ import { signExportToken, webLinks } from "./links";
 import { applyReview, defaultPreferences, loadStoryPlanner, mergePreferences, ReviewError, type SlidePlanner } from "./review";
 import type { LedgerStore, UserLedger } from "./store";
 import { ConsentRequiredError } from "./auth/obo";
-import { buildHarnessRequest, importHandoffResult } from "@workwrapped/providers";
 import {
   achievementEvidence,
   coverageSummary,
@@ -545,33 +544,11 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     inputSchema: z.object({
       source: z.enum(["m365", "demo"]).optional().describe("'m365' (default): the user's real data via the web app. 'demo': synthetic sample data."),
       year: z.number().int().min(2015).max(2100).optional(),
-      mode: z
-        .enum(["analytics", "standard", "premium-cowork", "premium-harness"])
-        .optional()
-        .describe("'analytics' (no AI, default) or 'standard' (adds licence-included Microsoft 365 Copilot). Premium modes never run here: they return the premium research hand-off for an existing report."),
-      maxCredits: z.number().int().min(0).max(1000).optional().describe("Premium only: the Copilot Credit ceiling the user agreed to."),
       replace: z.boolean().optional().describe("Demo only: rebuild even if a demo report for that year already exists (discards reviews on it)."),
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    handler: async ({ source, year, replace, mode, maxCredits }, ctx) => {
-      if (mode === "premium-cowork" || mode === "premium-harness") {
-        const ledger = ledgerOf(ctx);
-        const loaded = await loadReport(ledger, undefined);
-        if ("result" in loaded) return loaded.result;
-        const premium = loaded.report.providersApplied.find((p) => p === "cowork" || p === "copilot-harness");
-        if (premium) return errorResult(`This WorkWrapped already includes premium research (${premium}). One premium provider per Wrapped.`, { reportId: loaded.report.reportId, premiumApplied: premium });
-        const premiumUrl = links.premium(loaded.report.reportId);
-        const text =
-          mode === "premium-cowork"
-            ? withLink(
-                `To research with Microsoft 365 Copilot Cowork: open your Wrapped's premium page, download the private research pack, then run the "workwrapped-research" skill in Cowork with the pack attached${maxCredits ? ` (agreed ceiling: ${maxCredits} Copilot Credits)` : ""}. Import the result file on the same page.`,
-                "Open premium research",
-                premiumUrl,
-              )
-            : `To research with the WorkWrapped Premium agent: open "WorkWrapped Premium" in Microsoft 365 Copilot and ask it to research your ${loaded.report.period.label} Wrapped${maxCredits ? ` (agreed ceiling: ${maxCredits} Copilot Credits)` : ""}. It reads a bounded research pack and writes the verified result back to your Wrapped.`;
-        return textResult(text, { generated: false, mode, reportId: loaded.report.reportId, premiumUrl, maxCredits: maxCredits ?? null });
-      }
-      const url = links.generate(year, mode === "standard" ? "standard" : mode === "analytics" ? "analytics" : undefined);
+    handler: async ({ source, year, replace }, ctx) => {
+      const url = links.generate(year);
       if (source !== "demo") {
         return textResult(
           withLink(
@@ -609,61 +586,6 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
           links.report(report.reportId),
         ),
         { generated: true, reportId: report.reportId, periodLabel: report.period.label, sceneCount: slides.length, demoSource, synthetic: true },
-      );
-    },
-  });
-
-  // 13 --------------------------------------------------------------- premium research pack
-  def({
-    name: "get_research_pack",
-    title: "Get WorkWrapped research pack",
-    description:
-      "Return the bounded premium-research input for the user's WorkWrapped: at most eight high-value highlights whose evidence, attribution or outcome is uncertain, with their existing evidence and the patch contract. Use this only inside the WorkWrapped Premium research flow after the user has explicitly asked for premium research. It never recalculates statistics.",
-    inputSchema: z.object({ reportId: reportIdArg }),
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    handler: async ({ reportId }, ctx) => {
-      const ledger = ledgerOf(ctx);
-      const loaded = await loadReport(ledger, reportId);
-      if ("result" in loaded) return loaded.result;
-      const premium = loaded.report.providersApplied.find((p) => p === "cowork" || p === "copilot-harness");
-      if (premium) return errorResult(`This WorkWrapped already includes premium research (${premium}). One premium provider per Wrapped keeps cost predictable.`, { reportId: loaded.report.reportId, premiumApplied: premium });
-      const pack = buildHarnessRequest(loaded.report);
-      return textResult(
-        `Research pack for ${loaded.report.period.label} (report version ${loaded.report.version}). Research only these candidates, then submit one intelligence patch with submit_research_result.`,
-        { reportId: loaded.report.reportId, version: loaded.report.version, pack: JSON.parse(pack.ledgerJson) as unknown, instructions: pack.instructions },
-      );
-    },
-  });
-
-  // 14 --------------------------------------------------------------- premium research result
-  def({
-    name: "submit_research_result",
-    title: "Submit WorkWrapped research result",
-    description:
-      "Validate and apply a premium research result (an IntelligencePatch JSON object produced by the WorkWrapped Premium agent or the workwrapped-research Cowork skill) to the user's WorkWrapped. Rejected patches change nothing and return the reasons. Use exactly once at the end of a premium research run.",
-    inputSchema: z.object({
-      reportId: reportIdArg,
-      patch: z.record(z.string(), z.unknown()).describe("IntelligencePatch object (schemaVersion 1.0.0). provider must be 'copilot-harness' or 'cowork'."),
-    }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    handler: async ({ reportId, patch }, ctx) => {
-      const ledger = ledgerOf(ctx);
-      const loaded = await loadReport(ledger, reportId);
-      if ("result" in loaded) return loaded.result;
-      const provider = (patch as { provider?: unknown }).provider;
-      if (provider !== "copilot-harness" && provider !== "cowork") return errorResult("Only premium research results (provider 'copilot-harness' or 'cowork') can be submitted here.", { accepted: false });
-      const premium = loaded.report.providersApplied.find((p) => p === "cowork" || p === "copilot-harness");
-      if (premium) return errorResult(`This WorkWrapped already includes premium research (${premium}).`, { accepted: false });
-      const plan = await planner();
-      const result = importHandoffResult(loaded.report, patch, { allowRebase: true, ...(plan ? { replan: (r: WrappedReport) => r.slides } : {}) });
-      if (!result.ok) return errorResult(`The research result was rejected, so nothing changed: ${result.errors.slice(0, 6).join("; ")}`, { accepted: false, errors: result.errors });
-      let next = result.report;
-      if (plan) next = { ...next, slides: (await plan(next)) ?? next.slides };
-      await ledger.saveReport({ ...next, updatedAt: now().toISOString() });
-      const changed = result.patch.operations.length;
-      return textResult(
-        withLink(`Applied ${changed} research update${changed === 1 ? "" : "s"}. Your WorkWrapped is now version ${next.version}.`, "Open in WorkWrapped", links.report(next.reportId)),
-        { accepted: true, reportId: next.reportId, version: next.version, operations: changed, warnings: result.warnings },
       );
     },
   });

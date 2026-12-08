@@ -18,14 +18,12 @@ const EXPECTED_TOOLS = [
   "get_achievement_evidence",
   "get_coverage_summary",
   "get_project_details",
-  "get_research_pack",
   "get_wrapped_report",
   "get_wrapped_scene",
   "get_wrapped_status",
   "open_wrapped",
   "request_report_export",
   "save_user_review",
-  "submit_research_result",
   "update_report_preferences",
 ];
 
@@ -97,7 +95,6 @@ describe("MCP protocol (in-memory transport)", () => {
       save_user_review: { eventId: "evt_cert", action: "accept" },
       delete_my_data: { confirm: false },
       get_wrapped_scene: { scene: "summary" },
-      submit_research_result: { patch: { provider: "user" } },
     };
     for (const name of EXPECTED_TOOLS) {
       const r = await client.callTool({ name, arguments: args[name] ?? {} });

@@ -3,7 +3,6 @@ import type { ReportingPeriod, UserPreferences } from "@workwrapped/schema";
 export const config = {
   clientId: import.meta.env.VITE_WW_CLIENT_ID?.trim() || "",
   tenantId: import.meta.env.VITE_WW_TENANT_ID?.trim() || "organizations",
-  copilotApis: (import.meta.env.VITE_WW_ENABLE_COPILOT_APIS ?? "true") !== "false",
   /** Origin of the WorkWrapped MCP server (verifies export links issued inside Copilot). */
   mcpOrigin: import.meta.env.VITE_WW_MCP_ORIGIN?.trim().replace(/\/+$/, "") || "",
   /** Delegated scope of the "WorkWrapped API" app, e.g. api://<id>/access_as_user. */
@@ -19,7 +18,6 @@ export interface RuntimeConfig {
   tenantId?: string;
   mcpOrigin?: string;
   apiScope?: string;
-  enableCopilotApis?: boolean;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -35,7 +33,6 @@ export function applyRuntimeConfig(raw: unknown): void {
   if (tenantId) config.tenantId = tenantId;
   if (mcpOrigin && /^https:\/\//.test(mcpOrigin)) config.mcpOrigin = mcpOrigin.replace(/\/+$/, "");
   if (apiScope) config.apiScope = apiScope;
-  if (typeof r.enableCopilotApis === "boolean") config.copilotApis = r.enableCopilotApis;
 }
 
 /** Loads ./config.json before the app renders. Absent or unreadable: build-time values stay. */

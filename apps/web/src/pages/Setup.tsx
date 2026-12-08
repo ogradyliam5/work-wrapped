@@ -8,7 +8,6 @@ import { go } from "../router";
 
 export interface PendingRun {
   source: "demo" | "graph";
-  mode: "analytics" | "standard";
   periodKind: PeriodKind;
   customStart?: string;
   customEnd?: string;
@@ -18,12 +17,11 @@ export interface PendingRun {
 }
 export const PENDING_KEY = "ww:pending-run";
 
-export function Setup({ source, year, initialMode }: { source: "demo" | "graph"; year?: number; initialMode?: "analytics" | "standard" }) {
+export function Setup({ source, year }: { source: "demo" | "graph"; year?: number }) {
   const [prefs, setPrefs] = useState<UserPreferences>(defaultPreferences());
   const [periodKind, setPeriodKind] = useState<PeriodKind>("calendar-year");
   const [customStart, setCustomStart] = useState(`${new Date().getFullYear()}-01-01`);
   const [customEnd, setCustomEnd] = useState(new Date().toISOString().slice(0, 10));
-  const [mode, setMode] = useState<"analytics" | "standard">(initialMode ?? "analytics");
   const [sync, setSync] = useState(true);
   const [excluded, setExcluded] = useState("");
   const [error, setError] = useState<string>();
@@ -51,7 +49,7 @@ export function Setup({ source, year, initialMode }: { source: "demo" | "graph";
     try {
       await savePreferences(preferences);
       // Saved first: a same-tab sign-in leaves this page and comes back to #/generate.
-      const pending: PendingRun = { source, mode, periodKind, customStart, customEnd, year, preferences, syncToOneDrive: sync };
+      const pending: PendingRun = { source, periodKind, customStart, customEnd, year, preferences, syncToOneDrive: sync };
       sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
       if (source === "graph") {
         // Sign-in and Graph code load only for real-data runs, never for the sample year.
@@ -163,23 +161,6 @@ export function Setup({ source, year, initialMode }: { source: "demo" | "graph";
           <input id="excluded" type="text" style={{ width: "100%" }} value={excluded} onChange={(e) => setExcluded(e.target.value)} placeholder="name@company.com" />
         </fieldset>
 
-        <fieldset>
-          <legend>Which version?</legend>
-          <div className="choice-row" role="radiogroup">
-            <label className="choice">
-              <input type="radio" name="mode" checked={mode === "analytics"} onChange={() => setMode("analytics")} />
-              <span>Analytics (no AI)</span>
-            </label>
-            <label className="choice">
-              <input type="radio" name="mode" checked={mode === "standard"} onChange={() => setMode("standard")} disabled={source === "demo" || !config.copilotApis} />
-              <span>Standard (adds Microsoft 365 Copilot)</span>
-            </label>
-          </div>
-          <p style={{ color: "var(--ink-soft)", margin: "10px 0 0" }}>
-            Analytics uses only conventional calculations and costs nothing extra. Standard asks Microsoft 365 Copilot — included with your Copilot licence — to sharpen project
-            names and highlights; numbers are never changed by AI. Premium research is a separate, optional step after your Wrapped is ready.
-          </p>
-        </fieldset>
 
         {source === "graph" && (
           <fieldset>
