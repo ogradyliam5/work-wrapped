@@ -42,20 +42,26 @@ export function TentativeNote({ confidence, evidenceIds, subject, className }: {
  * evidence button. The footnote panel also explains any provenance badge.
  */
 export function SceneFoot({ slide }: { slide: WrappedSlide }) {
-  const [open, setOpen] = useState(false);
-  const { openEvidence } = usePlayer();
-  const panelId = useId();
-  useHold(`footnote:${slide.id}`, open);
-  const badges = provenanceBadges(slide.provenance);
+  const [inlineOpen, setInlineOpen] = useState(false);
+  const { openEvidence, footnotePanel } = usePlayer();
+  const inlineId = useId();
+  // On wide screens the player shows the footnote in its side panel; otherwise it opens here.
+  const open = footnotePanel ? footnotePanel.openSlideId === slide.id : inlineOpen;
+  const panelId = footnotePanel ? footnotePanel.panelId : inlineId;
+  const setOpen = (next: boolean) => {
+    if (!footnotePanel) setInlineOpen(next);
+    else if (next !== open) footnotePanel.toggle(slide.id);
+  };
+  useHold(`footnote:${slide.id}`, inlineOpen && !footnotePanel);
   const hasFootnote = !!slide.footnote?.trim();
   if (!hasFootnote && slide.evidenceIds.length === 0) return null;
 
   return (
     <div className="ww-foot" data-ww-interactive="">
       <AnimatePresence>
-        {open && hasFootnote && (
+        {!footnotePanel && inlineOpen && hasFootnote && (
           <motion.div
-            id={panelId}
+            id={inlineId}
             className="ww-footnote"
             role="region"
             aria-label="How we counted"
@@ -72,12 +78,7 @@ export function SceneFoot({ slide }: { slide: WrappedSlide }) {
             }}
           >
             <p className="ww-footnote__title">How we counted</p>
-            <p className="ww-footnote__body">{slide.footnote}</p>
-            {badges.map((b) => (
-              <p key={b.key} className="ww-footnote__prov">
-                <strong>{b.label}.</strong> {b.description}
-              </p>
-            ))}
+            <FootnoteText slide={slide} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -88,7 +89,7 @@ export function SceneFoot({ slide }: { slide: WrappedSlide }) {
             className={cx("ww-chip", open && "ww-chip--on")}
             aria-expanded={open}
             aria-controls={open ? panelId : undefined}
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => setOpen(!open)}
             onKeyDown={(e) => {
               if (e.key === "Escape" && open) {
                 e.stopPropagation();
@@ -109,6 +110,20 @@ export function SceneFoot({ slide }: { slide: WrappedSlide }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** A slide's footnote and the meaning of any provenance badge on it: the body of "How we counted". */
+export function FootnoteText({ slide }: { slide: WrappedSlide }) {
+  return (
+    <>
+      <p className="ww-footnote__body">{slide.footnote}</p>
+      {provenanceBadges(slide.provenance).map((b) => (
+        <p key={b.key} className="ww-footnote__prov">
+          <strong>{b.label}.</strong> {b.description}
+        </p>
+      ))}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MotionGlobalConfig } from "motion/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,7 +20,20 @@ afterEach(() => {
 const indexOf = (kind: SceneKind) => sampleSlides.findIndex((s) => s.scene === kind);
 const slideOf = (kind: SceneKind) => sampleSlides[indexOf(kind)] as WrappedSlide;
 const root = () => document.querySelector(".ww-root") as HTMLElement;
+const stage = () => document.querySelector(".ww-stage") as HTMLElement;
 const press = (key: string, target: Element | Window = document.body) => act(() => void fireEvent.keyDown(target, { key }));
+
+/** A ResizeObserver that reports every observed element at the given content-box size. */
+function sizedObserver(width: number, height: number) {
+  return class {
+    constructor(private readonly cb: ResizeObserverCallback) {}
+    observe(target: Element) {
+      this.cb([{ target, contentRect: { width, height } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+}
 
 describe("SceneRenderer", () => {
   it.each(sampleSlides.map((s) => [s.scene, s] as const))("renders the %s scene from the fixture", (_kind, slide) => {
@@ -239,6 +252,18 @@ describe("WrappedPlayer", () => {
     expect(root().dataset.index).toBe("1");
   });
 
+  it("keeps 'How we counted' inside the card on a phone", () => {
+    vi.stubGlobal("ResizeObserver", sizedObserver(390, 844));
+    try {
+      render(<WrappedPlayer slides={sampleSlides} initialIndex={indexOf("meeting-marathon")} autoAdvance={false} />);
+      act(() => void fireEvent.click(screen.getByRole("button", { name: "How we counted" })));
+      const note = screen.getByRole("region", { name: "How we counted" });
+      expect(stage().contains(note)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fills its container when embedded and never offers full screen", () => {
     const onClose = vi.fn();
     render(<WrappedPlayer slides={sampleSlides} embedded onClose={onClose} autoAdvance={false} />);
@@ -247,5 +272,64 @@ describe("WrappedPlayer", () => {
     // Embedded players listen on their own element, not the host window.
     press("ArrowRight", root());
     expect(root().dataset.index).toBe("1");
+  });
+});
+
+describe("WrappedPlayer on a wide screen", () => {
+  // jsdom has no layout: a ResizeObserver stub reports the size the player's root would have
+  // (the same 1000px-wide, at-least-square threshold as the stylesheet's desktop block).
+  beforeEach(() => void vi.stubGlobal("ResizeObserver", sizedObserver(1280, 800)));
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("opens 'How we counted' in a panel beside the card; Esc closes it and focus returns", () => {
+    render(<WrappedPlayer slides={sampleSlides} initialIndex={indexOf("meeting-marathon")} autoAdvance={false} />);
+    const trigger = screen.getByRole("button", { name: "How we counted" });
+    act(() => {
+      trigger.focus();
+      fireEvent.click(trigger);
+    });
+
+    const panel = screen.getByRole("region", { name: "How we counted" });
+    expect(stage().contains(panel)).toBe(false);
+    expect(stage().parentElement?.contains(panel)).toBe(true);
+    expect(panel.textContent).toContain(slideOf("meeting-marathon").footnote);
+    expect(panel.querySelector("h2")?.textContent).toBe("How we counted");
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(root().dataset.paused).toBe("true");
+
+    press("Escape", document.activeElement!);
+    expect(screen.queryByRole("region", { name: "How we counted" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "How we counted" }));
+    expect(root().dataset.paused).toBe("false");
+  });
+
+  it("opens the evidence beside the card too", () => {
+    render(<WrappedPlayer slides={sampleSlides} evidence={sampleEvidence} initialIndex={indexOf("standout-moments")} autoAdvance={false} />);
+    const trigger = screen.getByRole("button", { name: /See the evidence/ });
+    act(() => {
+      trigger.focus();
+      fireEvent.click(trigger);
+    });
+
+    const panel = screen.getByRole("region", { name: "The evidence" });
+    expect(stage().contains(panel)).toBe(false);
+    expect(stage().parentElement?.contains(panel)).toBe(true);
+    expect(within(panel).getByText("Harbour is live")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
+    expect(panel.contains(document.activeElement)).toBe(true);
+
+    act(() => void fireEvent.click(within(panel).getByRole("button", { name: "Close the evidence" })));
+    expect(screen.queryByRole("region", { name: "The evidence" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /See the evidence/ }));
+  });
+
+  it("closes the panel when the story moves on", () => {
+    render(<WrappedPlayer slides={sampleSlides} initialIndex={indexOf("meeting-marathon")} autoAdvance={false} />);
+    act(() => void fireEvent.click(screen.getByRole("button", { name: "How we counted" })));
+    expect(screen.getByRole("region", { name: "How we counted" })).toBeTruthy();
+    press("ArrowRight");
+    expect(screen.queryByRole("region", { name: "How we counted" })).toBeNull();
+    expect(root().dataset.paused).toBe("false");
   });
 });

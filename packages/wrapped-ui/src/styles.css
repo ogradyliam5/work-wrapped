@@ -115,6 +115,12 @@
 
 /* ---------- ambient (outside the stage) ---------- */
 
+/* Its own stacking context, so the incoming palette layer (z-index 1) stays below the stage. */
+.ww-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
 .ww-ambient {
   position: absolute;
   inset: 0;
@@ -271,6 +277,13 @@
     width: 26px;
     height: 26px;
   }
+  /* One hint per line: a narrow column that stays clear of the card when a panel moves it aside. */
+  .ww-aside__hint {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .ww-aside__hint kbd {
     display: inline-block;
     min-width: 26px;
@@ -281,6 +294,89 @@
     font: inherit;
     font-size: 12px;
     text-align: center;
+  }
+
+  /* The card uses the window's height. */
+  .ww-stagewrap {
+    padding: 16px 0;
+  }
+
+  /* "How we counted" and the evidence open in a column right of the card (after the next button).
+     The card keeps its size where there is room, and shrinks only to leave the panel space:
+     40px margins + 2 x (52px button + 2 x 28px) + the panel. --ww-panel-w is set by the player. */
+  .ww-root--panel .ww-stage {
+    height: min(100%, calc((100cqw - 296px - var(--ww-panel-w, 360px)) * 16 / 9));
+  }
+  .ww-panelslot {
+    flex: none;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+  }
+  .ww-panel {
+    flex: none;
+    max-height: 100%;
+    overflow: auto;
+    padding: 18px 20px 22px 24px;
+    border-radius: 26px;
+    font-size: 15px;
+    line-height: 1.5;
+    box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.75);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .ww-panel--footnote {
+    background: color-mix(in srgb, var(--ww-bg) 86%, var(--ww-fg));
+    color: var(--ww-fg);
+    box-shadow:
+      0 40px 120px -30px rgb(0 0 0 / 0.75),
+      inset 0 0 0 1.5px color-mix(in srgb, var(--ww-fg) 22%, transparent);
+  }
+  .ww-panel--evidence {
+    background: var(--ww-fg);
+    color: var(--ww-bg);
+  }
+  .ww-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 -8px 8px 0;
+  }
+  .ww-panel__title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .ww-panel .ww-footnote__body,
+  .ww-panel .ww-footnote__prov {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .ww-panel .ww-footnote__prov {
+    margin-top: 10px;
+  }
+  .ww-panel .ww-evidence__intro {
+    margin-top: 0;
+  }
+  .ww-panel .ww-chip {
+    font-size: 13px;
+  }
+  .ww-panel--evidence .ww-icon-btn {
+    color: var(--ww-bg);
+  }
+  .ww-panel--evidence .ww-icon-btn:hover {
+    background: color-mix(in srgb, var(--ww-bg) 12%, transparent);
+  }
+  .ww-panel--evidence :focus-visible {
+    outline-color: var(--ww-bg);
+  }
+  .ww-panel--evidence .ww-chip {
+    background: var(--ww-bg);
+    color: var(--ww-fg);
   }
 }
 
@@ -398,7 +494,7 @@
   stroke-width: 2.4;
   stroke-linejoin: round;
 }
-.ww-ambient ~ .ww-aside .ww-glyph__day {
+.ww-backdrop ~ .ww-aside .ww-glyph__day {
   fill: var(--ww-accent);
 }
 .ww-wordmark {
@@ -3866,6 +3962,10 @@
   .ww-ambient__glow {
     animation: none !important;
   }
+}
+/* The player's reducedMotion prop stills the backdrop too, not only the OS setting. */
+.ww-reduced .ww-ambient__glow {
+  animation: none !important;
 }
 
 /* ==========================================================================

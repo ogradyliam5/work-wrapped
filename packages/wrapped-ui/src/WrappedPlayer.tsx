@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Evidence, ProcessingMode, SceneKind, WrappedSlide } from "@workwrapped/schema";
 import { PlayerContext, usePrefersReducedMotion, type PlayerContextValue } from "./context";
 import { SceneRenderer } from "./SceneRenderer";
 import { paletteVars } from "./palettes";
 import { BrandGlyph } from "./components/Wordmark";
-import { EvidenceSheet } from "./components/EvidenceSheet";
+import { EvidenceList, EvidenceSheet } from "./components/EvidenceSheet";
+import { FootnoteText } from "./components/Honesty";
+import { SidePanel } from "./components/SidePanel";
 import { IconChevronLeft, IconChevronRight, IconClose, IconExpand, IconPause, IconPlay, IconReplay, IconShrink } from "./components/Icons";
 import { cx, EASE_OUT, EASE_SNAP } from "./lib/cx";
+import { useFrame } from "./lib/frame";
 import { prepareInIdle } from "./lib/prepare";
 
 export interface WrappedPlayerProps {
@@ -155,6 +158,10 @@ const sceneVariants = {
   },
 };
 
+/** The backdrop's cross-fade between scene palettes, in seconds (a plain short fade under reduced motion). */
+const BACKDROP_FADE = 1.6;
+const BACKDROP_FADE_REDUCED = 0.35;
+
 /** How long a scene plays before the next one is warmed up: every entrance choreography is over by then. */
 const WARM_AFTER_MS = 4500;
 const WARM_STYLE: CSSProperties = { position: "absolute", inset: 0, zIndex: -1, visibility: "hidden", pointerEvents: "none", contain: "strict" };
@@ -245,6 +252,8 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
   const [docHidden, setDocHidden] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [evidenceIds, setEvidenceIds] = useState<string[] | null>(null);
+  /** On wide screens: the slide whose "How we counted" is open in the side panel. */
+  const [footnoteFor, setFootnoteFor] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flash, setFlash] = useState<"pause" | "play" | null>(null);
 
@@ -254,6 +263,9 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
+  const panelId = useId();
+  /** Where focus goes back to when the side panel closes: the button that opened it. */
+  const panelReturnRef = useRef<Element | null>(null);
 
   // Keep index valid when the slide list changes underneath us.
   useEffect(() => {
@@ -263,9 +275,38 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
   const slide = slides[Math.min(index, n - 1)];
   const kind = slide?.scene;
   const duration = kind ? SCENE_DURATIONS[kind] : 8000;
+  // Desktop frame: "How we counted" and the evidence open in a panel beside the card.
+  const frame = useFrame(rootRef, !!slide);
   const evidenceVisible = evidenceIds !== null && !!evidence && evidence.length > 0;
-  const paused = userPaused || pointerHeld || holds.size > 0 || docHidden || evidenceVisible;
+  const footnoteVisible = frame.wide && !!slide && footnoteFor === slide.id && !!slide.footnote?.trim();
+  const panelKind = !frame.wide ? null : evidenceVisible ? "evidence" : footnoteVisible ? "footnote" : null;
+  const paused = userPaused || pointerHeld || holds.size > 0 || docHidden || evidenceVisible || footnoteVisible;
   const canAuto = autoAdvance && index < n - 1;
+
+  // The panel exists only on wide screens; a footnote left open there doesn't follow to a phone.
+  useEffect(() => {
+    if (!frame.wide) setFootnoteFor(null);
+  }, [frame.wide]);
+
+  const closePanel = useCallback(() => {
+    setFootnoteFor(null);
+    setEvidenceIds(null);
+    const back = panelReturnRef.current;
+    panelReturnRef.current = null;
+    if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    else rootRef.current?.focus({ preventScroll: true });
+  }, []);
+  const footnoteForRef = useRef(footnoteFor);
+  footnoteForRef.current = footnoteFor;
+  const toggleFootnote = useCallback(
+    (slideId: string) => {
+      if (footnoteForRef.current === slideId) return closePanel();
+      panelReturnRef.current = typeof document !== "undefined" ? document.activeElement : null;
+      setEvidenceIds(null);
+      setFootnoteFor(slideId);
+    },
+    [closePanel],
+  );
 
   /* ---------- navigation ---------- */
 
@@ -280,9 +321,11 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
       setDir(target > cur ? 1 : -1);
       setIndex(target);
       setEvidenceIds(null);
-      // Don't strand keyboard focus inside a scene that's about to leave.
+      setFootnoteFor(null);
+      panelReturnRef.current = null;
+      // Don't strand keyboard focus inside a scene, or a panel, that's about to leave.
       const active = typeof document !== "undefined" ? document.activeElement : null;
-      if (active && stageRef.current?.contains(active)) rootRef.current?.focus({ preventScroll: true });
+      if (active && (stageRef.current?.contains(active) || active.closest(".ww-panelslot"))) rootRef.current?.focus({ preventScroll: true });
     },
     [clampIndex],
   );
@@ -405,6 +448,11 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
           go(n - 1);
           break;
         case "Escape":
+          if (panelKind) {
+            e.preventDefault();
+            closePanel();
+            return;
+          }
           if (evidenceIds !== null) {
             e.preventDefault();
             setEvidenceIds(null);
@@ -419,7 +467,7 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
           break;
       }
     },
-    [next, prev, togglePause, go, n, evidenceIds],
+    [next, prev, togglePause, go, n, evidenceIds, panelKind, closePanel],
   );
   const handleKeyRef = useRef(handleKey);
   handleKeyRef.current = handleKey;
@@ -532,12 +580,16 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
       hold,
       openEvidence: (ids) => {
         cbs.current.onOpenEvidence?.(ids);
-        if (hasEvidence) setEvidenceIds(ids);
+        if (!hasEvidence) return;
+        panelReturnRef.current = typeof document !== "undefined" ? document.activeElement : null;
+        setFootnoteFor(null);
+        setEvidenceIds(ids);
       },
       exportSlides: (ids) => cbs.current.onExport?.(ids),
       chooseDefiningAchievement: (id) => cbs.current.onChooseDefiningAchievement?.(id),
+      footnotePanel: frame.wide ? { openSlideId: footnoteFor, panelId, toggle: toggleFootnote } : undefined,
     }),
-    [reduced, mode, slides, evidence, hold, hasEvidence],
+    [reduced, mode, slides, evidence, hold, hasEvidence, frame.wide, footnoteFor, panelId, toggleFootnote],
   );
 
   if (!slide) {
@@ -550,46 +602,56 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
 
   const custom: TransitionCustom = { kind: ARRIVALS[slide.scene] ?? "push", dir, reduced };
   const position = `${index + 1} of ${n}`;
+  const rootStyle = paletteVars(slide.palette) as CSSProperties;
+  const fade = reduced ? BACKDROP_FADE_REDUCED : BACKDROP_FADE;
 
   return (
     <PlayerContext.Provider value={ctx}>
       <div
         ref={rootRef}
-        className={cx("ww-root", embedded && "ww-root--embedded", reduced && "ww-reduced", paused && "ww-paused", isFullscreen && "ww-root--fullscreen")}
+        className={cx("ww-root", embedded && "ww-root--embedded", reduced && "ww-reduced", paused && "ww-paused", isFullscreen && "ww-root--fullscreen", panelKind && "ww-root--panel")}
         tabIndex={-1}
         role="region"
         aria-roledescription="story"
         aria-label="Your WorkWrapped story"
         onKeyDown={embedded ? (e) => handleKey(e) : undefined}
-        style={paletteVars(slide.palette) as CSSProperties}
+        style={frame.wide ? ({ ...rootStyle, "--ww-panel-w": `${frame.panelWidth}px` } as CSSProperties) : rootStyle}
         data-index={index}
         data-paused={paused ? "true" : "false"}
       >
-        <AnimatePresence initial={false}>
-          <motion.div
-            key={slide.palette}
-            className={`ww-ambient ww-ambient--${slide.palette}`}
-            style={paletteVars(slide.palette) as CSSProperties}
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.9 }}
-          >
-            <span className="ww-ambient__glow ww-ambient__glow--a" />
-            <span className="ww-ambient__glow ww-ambient__glow--b" />
-          </motion.div>
-        </AnimatePresence>
+        {/* The backdrop takes each scene's palette. The new one fades in over the old, which
+            stays until it is covered, so the change never dips through black. */}
+        <div className="ww-backdrop" aria-hidden="true">
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={slide.palette}
+              className={`ww-ambient ww-ambient--${slide.palette}`}
+              style={paletteVars(slide.palette) as CSSProperties}
+              initial={{ opacity: 0, zIndex: 1 }}
+              animate={{ opacity: 1, zIndex: 1, transition: { duration: fade, ease: "easeInOut" } }}
+              exit={{ opacity: 0, zIndex: 0, transition: { delay: fade, duration: 0.1 } }}
+            >
+              <span className="ww-ambient__glow ww-ambient__glow--a" />
+              <span className="ww-ambient__glow ww-ambient__glow--b" />
+            </motion.div>
+          </AnimatePresence>
+        </div>
 
         <div className="ww-aside" aria-hidden="true">
           <span className="ww-aside__brand">
             <BrandGlyph /> WorkWrapped
           </span>
           <span className="ww-aside__hint">
-            <kbd>←</kbd> <kbd>→</kbd> move <kbd>Space</kbd> pause {onClose ? (
-              <>
+            <span>
+              <kbd>←</kbd> <kbd>→</kbd> move
+            </span>{" "}
+            <span>
+              <kbd>Space</kbd> pause
+            </span>{" "}
+            {onClose || panelKind ? (
+              <span>
                 <kbd>Esc</kbd> close
-              </>
+              </span>
             ) : null}
           </span>
         </div>
@@ -682,11 +744,27 @@ export function WrappedPlayer(props: WrappedPlayerProps): JSX.Element {
               )}
             </AnimatePresence>
 
-            {evidenceVisible && evidence && <EvidenceSheet ids={evidenceIds ?? []} evidence={evidence} onClose={() => setEvidenceIds(null)} onOpenLink={onOpenLink} />}
+            {evidenceVisible && evidence && !frame.wide && <EvidenceSheet ids={evidenceIds ?? []} evidence={evidence} onClose={() => setEvidenceIds(null)} onOpenLink={onOpenLink} />}
           </div>
           <button type="button" className="ww-side ww-side--next" onClick={next} disabled={index >= n - 1} aria-label="Next scene">
             <IconChevronRight />
           </button>
+          <AnimatePresence>
+            {panelKind && (
+              <SidePanel
+                key="panel"
+                id={panelId}
+                title={panelKind === "evidence" ? "The evidence" : "How we counted"}
+                closeLabel={panelKind === "evidence" ? "Close the evidence" : "Close How we counted"}
+                tone={panelKind}
+                width={frame.panelWidth}
+                reduced={reduced}
+                onClose={closePanel}
+              >
+                {panelKind === "evidence" && evidence ? <EvidenceList ids={evidenceIds ?? []} evidence={evidence} onOpenLink={onOpenLink} /> : <FootnoteText slide={slide} />}
+              </SidePanel>
+            )}
+          </AnimatePresence>
         </div>
 
         <div className="ww-sr" aria-live="polite" aria-atomic="true">

@@ -29,8 +29,6 @@ const ACCESS_NOTE: Partial<Record<Evidence["accessStatus"], string>> = {
  * handler they open in a new tab.
  */
 export function EvidenceSheet({ ids, evidence, onClose, onOpenLink }: { ids: string[]; evidence: Evidence[]; onClose: () => void; onOpenLink?: (url: string) => void }) {
-  const items = ids.map((id) => evidence.find((e) => e.id === id)).filter((e): e is Evidence => !!e);
-  const missing = ids.length - items.length;
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<Element | null>(null);
   useEffect(() => {
@@ -66,6 +64,17 @@ export function EvidenceSheet({ ids, evidence, onClose, onOpenLink }: { ids: str
           <IconClose />
         </button>
       </div>
+      <EvidenceList ids={ids} evidence={evidence} onOpenLink={onOpenLink} />
+    </motion.div>
+  );
+}
+
+/** The evidence items behind a scene: the body of the evidence sheet and of the desktop side panel. */
+export function EvidenceList({ ids, evidence, onOpenLink }: { ids: string[]; evidence: Evidence[]; onOpenLink?: (url: string) => void }) {
+  const items = ids.map((id) => evidence.find((e) => e.id === id)).filter((e): e is Evidence => !!e);
+  const missing = ids.length - items.length;
+  return (
+    <>
       <p className="ww-evidence__intro">These are the items this scene was built from. Only you can open them.</p>
       <ul className="ww-evidence__list">
         {items.map((e) => (
@@ -94,6 +103,6 @@ export function EvidenceSheet({ ids, evidence, onClose, onOpenLink }: { ids: str
           {missing} more {missing === 1 ? "item isn't" : "items aren't"} available to show here.
         </p>
       )}
-    </motion.div>
+    </>
   );
 }

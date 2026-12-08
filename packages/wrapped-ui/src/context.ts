@@ -16,6 +16,19 @@ export interface PlayerContextValue {
   openEvidence: (evidenceIds: string[]) => void;
   exportSlides: (selectedSlideIds: string[]) => void;
   chooseDefiningAchievement: (eventId: string) => void;
+  /**
+   * Set by the player on wide screens, where "How we counted" opens in a panel beside the card
+   * instead of inside the scene. Absent elsewhere: the scene shows its own footnote.
+   */
+  footnotePanel?: FootnotePanel;
+}
+
+export interface FootnotePanel {
+  /** The slide whose footnote the panel is showing, if it is open. */
+  openSlideId: string | null;
+  /** The panel's element id, for the trigger's aria-controls. */
+  panelId: string;
+  toggle: (slideId: string) => void;
 }
 
 const noop = () => {};
