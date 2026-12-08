@@ -51,6 +51,11 @@ export interface ServerConfig {
   dataDir: string;
   /** Allow generate_wrapped to build a synthetic demo report; server builds then use the sample year too. */
   allowDemo: boolean;
+  /**
+   * Whether the Copilot add-on may build stories on the server (WW_SERVER_BUILDS, default on).
+   * Off keeps today's link-out to the web app and leaves the generation tools out (the hosted variant).
+   */
+  serverBuilds: boolean;
   /** Server builds (Copilot add-on): builds at once on this instance (more wait as queued) and how long finished job state is kept. */
   generation: { maxConcurrent: number; jobTtlMinutes: number };
   devUser: { id: string; displayName: string };
@@ -160,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     store,
     dataDir: env.WW_DATA_DIR ?? ".data",
     allowDemo: bool(env.WW_ALLOW_DEMO, auth === "dev"),
+    serverBuilds: bool(env.WW_SERVER_BUILDS, true),
     generation: {
       maxConcurrent: Math.max(1, Math.floor(Number(env.WW_MAX_CONCURRENT_JOBS ?? 1)) || 1),
       jobTtlMinutes: Math.max(5, Math.floor(Number(env.WW_JOB_TTL_MINUTES ?? 30)) || 30),

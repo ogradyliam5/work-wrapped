@@ -13,10 +13,12 @@ import { buildMinimalReport } from "../minimal-report";
 import { testConfig } from "./helpers";
 
 const EXPECTED_TOOLS = [
+  "cancel_generation",
   "delete_my_data",
   "generate_wrapped",
   "get_achievement_evidence",
   "get_coverage_summary",
+  "get_generation_status",
   "get_project_details",
   "get_wrapped_report",
   "get_wrapped_scene",
@@ -24,6 +26,7 @@ const EXPECTED_TOOLS = [
   "open_wrapped",
   "request_report_export",
   "save_user_review",
+  "start_generation",
   "update_report_preferences",
 ];
 
@@ -51,6 +54,7 @@ describe("MCP protocol (in-memory transport)", () => {
     for (const t of tools) {
       expect(t.description!.length, t.name).toBeLessThan(1024);
       expect(t.inputSchema.type, t.name).toBe("object");
+      expect(t.outputSchema?.type, t.name).toBe("object");
       expect(typeof t.annotations?.readOnlyHint, t.name).toBe("boolean");
     }
     const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
@@ -63,6 +67,8 @@ describe("MCP protocol (in-memory transport)", () => {
     const open = tools.find((t) => t.name === "open_wrapped")!;
     expect((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri).toBe("ui://workwrapped/player.html");
     expect(open._meta?.["ui/resourceUri"]).toBe(PLAYER_RESOURCE_URI);
+    const start = tools.find((t) => t.name === "start_generation")!;
+    expect((start._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri).toBe("ui://workwrapped/player.html");
     const plain = tools.find((t) => t.name === "get_wrapped_report")!;
     expect(plain._meta?.ui).toBeUndefined();
   });
@@ -94,6 +100,7 @@ describe("MCP protocol (in-memory transport)", () => {
       get_achievement_evidence: { eventId: "evt_atlas_live" },
       save_user_review: { eventId: "evt_cert", action: "accept" },
       delete_my_data: { confirm: false },
+      cancel_generation: {},
       get_wrapped_scene: { scene: "summary" },
     };
     for (const name of EXPECTED_TOOLS) {
@@ -127,6 +134,18 @@ describe("MCP over Streamable HTTP (dev mode)", () => {
       expect((gen.structuredContent as { generated: boolean }).generated).toBe(true);
       const open = await client.callTool({ name: "open_wrapped", arguments: {} });
       expect((open._meta as Record<string, PlayerPayload>)[PLAYER_META_KEY]?.slides.length).toBeGreaterThan(0);
+
+      // A server build (sample year in dev), followed with progress notifications while waiting.
+      const started = await client.callTool({ name: "start_generation", arguments: { period: { year: 2025 } } });
+      expect((started.structuredContent as { started: boolean }).started).toBe(true);
+      const progress: number[] = [];
+      let done = false;
+      for (let i = 0; i < 20 && !done; i++) {
+        const status = await client.callTool({ name: "get_generation_status", arguments: { waitSeconds: 2 } }, undefined, { onprogress: (p) => void progress.push(p.progress) });
+        done = (status.structuredContent as { job: { stage: string } }).job.stage === "complete";
+      }
+      expect(done).toBe(true);
+      expect(progress.length).toBeGreaterThan(0);
       await client.close();
 
       const get = await fetch(`${base}/mcp`);

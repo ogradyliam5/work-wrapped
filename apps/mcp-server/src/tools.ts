@@ -1,13 +1,16 @@
 import { z } from "zod";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { ContentAccess, SCENE_ORDER, SourceType, type UserPreferences, type WrappedReport, type WrappedSlide } from "@workwrapped/schema";
+import { resolvePeriodChoice, type GenerationSettings, type PeriodRequest } from "@workwrapped/pipeline";
 import type { ServerConfig } from "./config";
 import { loadDemoReport, type DemoOptions, type DemoSource } from "./demo";
-import { AuthenticationError, type Identity } from "./identity";
+import { AuthenticationError, identityKey, type Identity } from "./identity";
 import { signExportToken, webLinks } from "./links";
 import { applyReview, defaultPreferences, loadStoryPlanner, mergePreferences, ReviewError, type SlidePlanner } from "./review";
 import { OutdatedReportError, type LedgerStore, type UserLedger } from "./store";
-import { ConsentRequiredError } from "./auth/obo";
+import { asConsentError, createOboTokenProvider, GRAPH_RESOURCE, type TokenProvider } from "./auth/obo";
+import { isActive, JobManager, type JobState } from "./generation/jobs";
+import { buildScopes, createJobRunner, runPreferences, type JobRunner } from "./generation/runner";
 import {
   achievementEvidence,
   coverageSummary,
@@ -29,9 +32,29 @@ export const PLAYER_RESOURCE_URI = "ui://workwrapped/player.html";
 export const PLAYER_META_KEY = "workwrapped/player";
 /** Result `_meta` key carrying an Adaptive Card summary (fallback for card-only channels). */
 export const ADAPTIVE_CARD_META_KEY = "workwrapped/adaptiveCard";
+/** Widget-private result `_meta` key for the MCP App's other views: setup, build progress and consent. */
+export const APP_META_KEY = "workwrapped/app";
+
+/** What the MCP App shows when there is no story to play (yet). */
+export type AppView =
+  | { view: "setup"; setup: SetupPayload }
+  | { view: "progress"; job: JobState }
+  | { view: "consent"; consent: { url: string; scopes: string[]; message: string } };
+
+/** The setup view: the app offers the period presets (`@workwrapped/pipeline/period`), custom dates with a name, and the detail level. */
+export interface SetupPayload {
+  /** Today's date (YYYY-MM-DD) on the server, so presets match what start_generation will accept. */
+  today: string;
+  detail: UserPreferences["contentAccess"];
+  hasReport: boolean;
+}
 
 export interface ToolContext {
   identity: Identity;
+  /** Cancelled when the client disconnects. */
+  signal?: AbortSignal;
+  /** Sends an MCP progress notification when the client asked for progress (progressToken). */
+  progress?: (progress: number, total: number, message: string) => Promise<void>;
 }
 
 export interface ServiceDeps {
@@ -41,6 +64,12 @@ export interface ServiceDeps {
   demoLoader?: (options: DemoOptions) => Promise<{ report: WrappedReport; source: DemoSource }>;
   /** Defaults to @workwrapped/story planSlides when available. */
   planner?: SlidePlanner | null;
+  /** Server builds (Copilot add-on). Defaults to one JobManager per tool set, sized from config.generation. */
+  jobs?: JobManager;
+  /** Turns a request into a build. Defaults to createJobRunner over this store. */
+  runner?: JobRunner;
+  /** Delegated Graph tokens for the caller (consent pre-flight). Defaults to on-behalf-of when a credential is configured. */
+  graphTokens?: (identity: Identity) => TokenProvider;
 }
 
 export interface PlayerPayload {
@@ -62,6 +91,8 @@ export interface ToolDefinition<S extends z.ZodObject = z.ZodObject> {
   title: string;
   description: string;
   inputSchema: S;
+  /** What structuredContent holds on success (loose: extra fields are allowed). */
+  outputSchema: z.ZodObject;
   annotations: ToolAnnotations;
   /** Attach the MCP App player UI to this tool. */
   ui?: boolean;
@@ -70,7 +101,77 @@ export interface ToolDefinition<S extends z.ZodObject = z.ZodObject> {
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
+const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
 const reportIdArg = z.string().min(1).max(200).optional().describe("Report id. Omit to use the user's latest WorkWrapped.");
+
+// ------------------------------------------------------------------ output schemas
+// Loose objects: every field the model relies on is declared; extra fields are allowed. "No story yet"
+// and "made by an older version" answers share each tool's schema, so most fields are optional.
+
+const noReportOut = { hasReport: z.boolean().optional(), generateUrl: z.string().optional(), outdated: z.boolean().optional() };
+const consentOut = { consentRequired: z.boolean().optional(), consentUrl: z.string().optional(), scopes: z.array(z.string()).optional() };
+const jobOut = z.looseObject({
+  jobId: z.string(),
+  stage: z.string(),
+  percent: z.number(),
+  message: z.string(),
+  counts: z.record(z.string(), z.number()),
+  startedAt: z.string(),
+  updatedAt: z.string(),
+  reportId: z.string().optional(),
+  error: z.looseObject({ code: z.string(), message: z.string() }).optional(),
+});
+const OUT = {
+  status: z.looseObject({
+    hasReport: z.boolean(),
+    latest: z.looseObject({ reportId: z.string(), periodLabel: z.string(), updatedAt: z.string(), version: z.number() }).nullable(),
+    reportCount: z.number(),
+    job: jobOut.nullable().optional(),
+    links: z.record(z.string(), z.string()),
+  }),
+  summary: z.looseObject({ reportId: z.string().optional(), periodLabel: z.string().optional(), link: z.string().optional(), ...noReportOut }),
+  open: z.looseObject({
+    view: z.enum(["story", "setup", "progress"]).optional(),
+    reportId: z.string().optional(),
+    periodLabel: z.string().optional(),
+    sceneCount: z.number().optional(),
+    startIndex: z.number().optional(),
+    scenes: z.array(z.looseObject({ slideId: z.string(), scene: z.string(), headline: z.string() })).optional(),
+    job: jobOut.optional(),
+    link: z.string().optional(),
+    ...noReportOut,
+  }),
+  scene: z.looseObject({ reportId: z.string().optional(), index: z.number().optional(), slide: z.looseObject({ id: z.string(), scene: z.string(), headline: z.string() }).optional(), link: z.string().optional(), ...noReportOut }),
+  project: z.looseObject({ reportId: z.string().optional(), projectId: z.string().optional(), name: z.string().optional(), sharePercent: z.number().optional(), link: z.string().optional(), ...noReportOut }),
+  evidence: z.looseObject({ reportId: z.string().optional(), evidence: z.array(z.looseObject({ evidenceId: z.string(), sourceType: z.string(), occurredAt: z.string() })).optional(), ...noReportOut }),
+  coverage: z.looseObject({ sources: z.array(z.looseObject({ source: z.string(), status: z.string() })).optional(), ...noReportOut }),
+  preferences: z.looseObject({ preferences: z.looseObject({ contentAccess: z.string(), sources: z.record(z.string(), z.boolean()) }), changed: z.array(z.string()), appliesOnNextGeneration: z.boolean() }),
+  review: z.looseObject({ reportId: z.string().optional(), version: z.number().optional(), eventId: z.string().optional(), reviewState: z.string().optional(), ...noReportOut }),
+  export: z.looseObject({ reportId: z.string().optional(), url: z.string().optional(), expiresAt: z.string().optional(), slideIds: z.array(z.string()).nullable().optional(), ...noReportOut }),
+  delete: z.looseObject({ deleted: z.boolean(), reports: z.number().optional(), preferences: z.boolean().optional(), jobsForgotten: z.number().optional() }),
+  generate: z.looseObject({ generated: z.boolean().optional(), started: z.boolean().optional(), alreadyRunning: z.boolean().optional(), job: jobOut.optional(), reportId: z.string().optional(), generateUrl: z.string().optional(), reason: z.string().optional(), ...consentOut }),
+  startGeneration: z.looseObject({ started: z.boolean(), alreadyRunning: z.boolean().optional(), job: jobOut.optional(), generateUrl: z.string().optional(), ...consentOut }),
+  generationStatus: z.looseObject({ found: z.boolean(), job: jobOut.optional(), ...consentOut }),
+} as const;
+
+/** Labels for the sources a build reads, in the person's words. */
+const SOURCE_LABELS: Record<SourceType, string> = {
+  "mail-sent": "emails you sent",
+  "mail-received": "emails you received",
+  calendar: "calendar",
+  "teams-chat": "Teams chats",
+  "teams-channel": "Teams channel posts",
+  files: "files",
+  planner: "Planner tasks",
+  todo: "To Do tasks",
+  transcript: "meeting transcripts",
+};
+/** Sources a build can read (transcripts are not used). */
+const BUILD_SOURCES: readonly SourceType[] = SourceType.options.filter((s) => s !== "transcript");
+
+/** "Mail.ReadBasic" rather than "https://graph.microsoft.com/Mail.ReadBasic", for the consent link. */
+const bareScope = (s: string) => (s.startsWith(`${GRAPH_RESOURCE}/`) ? s.slice(GRAPH_RESOURCE.length + 1) : s);
 const sceneArg = z.enum(SCENE_ORDER as [WrappedSlide["scene"], ...WrappedSlide["scene"][]]);
 
 // ------------------------------------------------------------------ result helpers
@@ -88,6 +189,7 @@ function errorResult(text: string, structuredContent: Record<string, unknown> = 
 }
 
 const withLink = (text: string, label: string, url: string) => `${text}\n\n${label}: ${url}`;
+const textOf = (r: CallToolResult) => (r.content[0]?.type === "text" ? r.content[0].text : "");
 
 /** What a person sees when their saved story was made by an older version. */
 export const OUTDATED_STORY = "This story was made by an older version of WorkWrapped. Build it again to see it.";
@@ -105,6 +207,102 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
   const ledgerOf = (ctx: ToolContext): UserLedger => store.forUser(ctx.identity);
   const prefsOf = async (ledger: UserLedger, ctx: ToolContext): Promise<UserPreferences> =>
     (await ledger.loadPreferences()) ?? defaultPreferences(ctx.identity.userId);
+
+  // ---------------------------------------------------------------- server builds
+  const jobs = deps.jobs ?? new JobManager({ maxConcurrent: config.generation.maxConcurrent, ttlMs: config.generation.jobTtlMinutes * 60_000, now });
+  const runner = deps.runner ?? createJobRunner({ config, ledgerFor: (identity, tokens) => store.forUser(identity, tokens), now });
+  const entra = config.entra;
+  const graphTokens =
+    deps.graphTokens ??
+    (entra?.credential
+      ? (identity: Identity): TokenProvider => {
+          if (!identity.accessToken) throw new AuthenticationError();
+          return createOboTokenProvider(entra, identity.accessToken, { tenantId: identity.tenantId });
+        }
+      : undefined);
+  /** Builds happen here when they're on and there's a way to read data: the sample year, or on-behalf-of Graph. */
+  const canBuild = config.serverBuilds && (config.allowDemo || !!graphTokens);
+
+  /** Which of `scopes` the person hasn't granted yet; undefined when all are granted. */
+  async function missingScopes(tokens: TokenProvider, scopes: string[]): Promise<string[] | undefined> {
+    try {
+      await tokens.getToken(scopes);
+      return undefined;
+    } catch (err) {
+      if (!asConsentError(err)) throw err;
+    }
+    // Entra doesn't say which permission is missing: ask for each one alone.
+    const results = await Promise.all(
+      scopes.map(async (s) => {
+        try {
+          await tokens.getToken([s]);
+          return undefined;
+        } catch (err) {
+          if (asConsentError(err)) return s;
+          throw err;
+        }
+      }),
+    );
+    const missing = results.filter((s): s is string => !!s);
+    return missing.length ? missing : scopes;
+  }
+
+  function consentResult(scopes: string[], extra: Record<string, unknown> = {}): CallToolResult {
+    const bare = [...new Set(scopes.map(bareScope))].sort();
+    const url = links.connect(bare);
+    const message = "WorkWrapped needs your permission to read this Microsoft 365 data for you. Open the link, sign in and approve, then ask me again.";
+    return textResult(withLink(message, "Give WorkWrapped permission", url), { consentRequired: true, consentUrl: url, scopes: bare, ...extra }, {
+      [APP_META_KEY]: { view: "consent", consent: { url, scopes: bare, message } } satisfies AppView,
+    });
+  }
+
+  function progressResult(text: string, structured: Record<string, unknown>, job: JobState): CallToolResult {
+    return textResult(text, structured, { [APP_META_KEY]: { view: "progress", job } satisfies AppView });
+  }
+
+  /**
+   * Start a server build for the caller: check the period, check consent for everything the run
+   * reads (starting nothing if any is missing), then hand the build to the JobManager.
+   */
+  async function startBuild(ctx: ToolContext, request: { period?: PeriodRequest; detail?: UserPreferences["contentAccess"]; sources?: SourceType[] }): Promise<CallToolResult> {
+    const chosen = resolvePeriodChoice(request.period ?? {}, now());
+    if (!chosen.ok) return errorResult(chosen.error, { started: false });
+    const ledger = ledgerOf(ctx);
+    const userKey = identityKey(ctx.identity);
+    const running = await jobs.get(userKey);
+    if (running && isActive(running)) {
+      return progressResult(`A WorkWrapped story is already being built (${running.percent}%: ${running.message}). I'll keep following it.`, { started: false, alreadyRunning: true, job: running }, running);
+    }
+    const demo = config.allowDemo;
+    const tokens = demo ? undefined : graphTokens?.(ctx.identity);
+    if (!demo && !tokens) return errorResult(withLink("Stories can't be built here. Build yours in the WorkWrapped web app instead.", "Build your WorkWrapped", links.generate()), { started: false, generateUrl: links.generate() });
+
+    // Consent first: profile, time zone and OneDrive need it before preferences can even be read.
+    const basePrefs = defaultPreferences(ctx.identity.userId);
+    const firstSources = (request.sources ?? BUILD_SOURCES.filter((s) => basePrefs.sources[s])).filter((s) => BUILD_SOURCES.includes(s));
+    const detail = request.detail ?? "metadata-only";
+    if (tokens) {
+      const first: GenerationSettings = { period: chosen.period, contentAccess: detail, sources: firstSources };
+      const missing = await missingScopes(tokens, buildScopes(runPreferences(basePrefs, first), { includeStore: config.store === "onedrive" }));
+      if (missing) return consentResult(missing, { started: false });
+    }
+    const prefs = await prefsOf(ledger, ctx);
+    const sources = (request.sources ?? BUILD_SOURCES.filter((s) => prefs.sources[s])).filter((s) => BUILD_SOURCES.includes(s));
+    if (!sources.length) return errorResult("Choose at least one source, for example calendar or emails you sent.", { started: false });
+    const settings: GenerationSettings = { period: chosen.period, contentAccess: detail, sources };
+    if (tokens && !request.sources) {
+      // Saved preferences may turn on sources the first check didn't cover.
+      const missing = await missingScopes(tokens, buildScopes(runPreferences(prefs, settings), { includeStore: config.store === "onedrive" }));
+      if (missing) return consentResult(missing, { started: false });
+    }
+
+    const { state, existing } = await jobs.start(userKey, runner({ identity: ctx.identity, settings, preferences: prefs }));
+    const period = chosen.period;
+    const text = existing
+      ? `A WorkWrapped story is already being built (${state.percent}%: ${state.message}). I'll keep following it.`
+      : `Started building your WorkWrapped for ${period.label} (${period.start} to ${period.end}; ${detail === "metadata-only" ? "metadata only, no message text" : "metadata and short previews"}; ${sources.map((s) => SOURCE_LABELS[s]).join(", ")}) here, so there's no need to leave Copilot. It usually takes a few minutes and saves only to ${config.store === "onedrive" ? "your OneDrive (/WorkWrapped)" : "your WorkWrapped storage"}. Follow it with get_generation_status.`;
+    return progressResult(text, { started: !existing, alreadyRunning: existing, job: state }, state);
+  }
 
   function noReport(): CallToolResult {
     const url = links.generate();
@@ -157,12 +355,15 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     description:
       "Check whether the signed-in user has a WorkWrapped (their private, evidence-backed year in review of Microsoft 365 work) and its state: latest period, last update, number of slides, saved preferences and next steps. Use this first when the user mentions their WorkWrapped, Wrapped or year in review and you don't yet know whether one exists.",
     inputSchema: z.object({}),
+    outputSchema: OUT.status,
     annotations: READ_ONLY,
     handler: async (_args, ctx) => {
       const ledger = ledgerOf(ctx);
-      const [reports, prefs] = await Promise.all([ledger.listReports(), ledger.loadPreferences()]);
+      const [reports, prefs, job] = await Promise.all([ledger.listReports(), ledger.loadPreferences(), canBuild ? jobs.get(identityKey(ctx.identity)) : undefined]);
       const latest = reports[0];
+      const jobLine = job && isActive(job) ? ` A story is being built right now (${job.percent}%: ${job.message}); follow it with get_generation_status.` : "";
       const structured = {
+        job: job ?? null,
         hasReport: !!latest,
         latest: latest ?? null,
         reportCount: reports.length,
@@ -174,7 +375,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       if (!latest) {
         return textResult(
           withLink(
-            `You don't have a WorkWrapped yet.${config.allowDemo ? " You can generate a demo from synthetic data, or" : ""} Generate your real one in the WorkWrapped web app.`,
+            `You don't have a WorkWrapped yet.${jobLine}${canBuild ? " I can build it here without leaving Copilot (start_generation), or you can" : config.allowDemo ? " You can generate a demo from synthetic data, or" : ""} ${canBuild ? "build" : "Generate"} your real one in the WorkWrapped web app.`,
             "Create your WorkWrapped",
             links.generate(),
           ),
@@ -183,7 +384,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       }
       return textResult(
         withLink(
-          `Your latest WorkWrapped covers ${latest.periodLabel} (version ${latest.version}, updated ${latest.updatedAt.slice(0, 10)}). You have ${reports.length} report${reports.length === 1 ? "" : "s"}.`,
+          `Your latest WorkWrapped covers ${latest.periodLabel} (version ${latest.version}, updated ${latest.updatedAt.slice(0, 10)}). You have ${reports.length} report${reports.length === 1 ? "" : "s"}.${jobLine}`,
           "Open in WorkWrapped",
           links.report(latest.reportId),
         ),
@@ -199,6 +400,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     description:
       "Get a text summary of the user's WorkWrapped: headline metrics (meeting hours, collaborators, busiest month...), top projects, top achievements with their event ids, and data coverage. Use this to answer questions about the user's year in words, e.g. 'what were my biggest achievements?'. Contains no message excerpts. To show the animated story, use open_wrapped instead.",
     inputSchema: z.object({ reportId: reportIdArg }),
+    outputSchema: OUT.summary,
     annotations: READ_ONLY,
     handler: async ({ reportId }, ctx) => {
       const ledger = ledgerOf(ctx);
@@ -222,6 +424,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       reportId: reportIdArg,
       startAt: sceneArg.optional().describe("Scene to start on, e.g. 'meeting-marathon', 'top-projects', 'defining-achievement'."),
     }),
+    outputSchema: OUT.open,
     annotations: READ_ONLY,
     ui: true,
     handler: async ({ reportId, startAt }, ctx) => {
@@ -267,6 +470,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       scene: sceneArg.optional().describe("Scene kind, e.g. 'meeting-marathon', 'circle', 'top-projects'."),
       slideId: z.string().max(200).optional().describe("Exact slide id (from open_wrapped)."),
     }),
+    outputSchema: OUT.scene,
     annotations: READ_ONLY,
     ui: true,
     handler: async ({ reportId, scene, slideId }, ctx) => {
@@ -302,6 +506,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       projectId: z.string().max(200).optional(),
       name: z.string().max(200).optional().describe("Project name or alias, e.g. 'Atlas'."),
     }),
+    outputSchema: OUT.project,
     annotations: READ_ONLY,
     handler: async ({ reportId, projectId, name }, ctx) => {
       const loaded = await loadReport(ledgerOf(ctx), reportId);
@@ -339,6 +544,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       eventId: z.string().max(200).optional(),
       evidenceIds: z.array(z.string().max(200)).max(20).optional().describe("Specific evidence ids (used by the story UI)."),
     }),
+    outputSchema: OUT.evidence,
     annotations: READ_ONLY,
     handler: async ({ reportId, achievementId, eventId, evidenceIds }, ctx) => {
       const loaded = await loadReport(ledgerOf(ctx), reportId);
@@ -367,6 +573,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     description:
       "Explain how complete the user's WorkWrapped data is: which Microsoft 365 sources were included (mail, calendar, Teams chats and channels, files, Planner, To Do, transcripts), record counts, retention gaps, search-based lower bounds and missing permissions. Use this when the user asks what data was used, why something is missing, or how accurate the numbers are.",
     inputSchema: z.object({ reportId: reportIdArg }),
+    outputSchema: OUT.coverage,
     annotations: READ_ONLY,
     handler: async ({ reportId }, ctx) => {
       const loaded = await loadReport(ledgerOf(ctx), reportId);
@@ -402,6 +609,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       invitationOptOut: z.boolean().optional(),
       snoozeInvitationsUntil: z.string().datetime({ offset: true }).nullable().optional(),
     }),
+    outputSchema: OUT.preferences,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     handler: async (args, ctx) => {
       const ledger = ledgerOf(ctx);
@@ -442,6 +650,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
         .optional()
         .describe("Required for action 'edit'."),
     }),
+    outputSchema: OUT.review,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     handler: async ({ reportId, eventId, action, edits }, ctx) => {
       const ledger = ledgerOf(ctx);
@@ -482,6 +691,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       reportId: reportIdArg,
       slideIds: z.array(z.string().min(1).max(200)).max(40).optional().describe("Pre-select these slides; omit to choose on the export page."),
     }),
+    outputSchema: OUT.export,
     annotations: READ_ONLY,
     handler: async ({ reportId, slideIds }, ctx) => {
       const ledger = ledgerOf(ctx);
@@ -521,6 +731,7 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
       reportId: z.string().min(1).max(200).optional().describe("Delete only this report. Omit to delete everything."),
       confirm: z.boolean().describe("Must be true, after the user explicitly confirmed the deletion."),
     }),
+    outputSchema: OUT.delete,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     handler: async ({ reportId, confirm }, ctx) => {
       if (confirm !== true) {
@@ -538,10 +749,12 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
           ? textResult(`Deleted WorkWrapped report ${reportId}.`, { deleted: true, reports: n, preferences: false })
           : errorResult(`No WorkWrapped report with id ${reportId} was found for you; nothing was deleted.`, { deleted: false });
       }
+      // A build in progress would save a story after the deletion: cancel and forget it first.
+      const jobsForgotten = await jobs.forget(identityKey(ctx.identity));
       const result = await ledger.deleteAll();
       return textResult(
-        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}. Your Microsoft 365 content was not touched.`,
-        { deleted: true, ...result },
+        `Deleted all your WorkWrapped data: ${result.reports} report${result.reports === 1 ? "" : "s"}${result.preferences ? " and your preferences" : ""}${jobsForgotten ? ", and stopped any build in progress" : ""}. Your Microsoft 365 content was not touched.`,
+        { deleted: true, ...result, jobsForgotten },
       );
     },
   });
@@ -551,15 +764,17 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     name: "generate_wrapped",
     title: "Generate WorkWrapped",
     description:
-      "Create or refresh the user's WorkWrapped. Real Microsoft 365 data is analysed in the WorkWrapped web app under the user's own sign-in, so by default this returns a link to start generation there. In demo environments, source 'demo' builds a sample Wrapped from synthetic data. Use this when the user asks to create, generate, refresh or rebuild their Wrapped.",
+      "Create or refresh the user's WorkWrapped for a calendar year. With source 'm365' (default) it builds the story here, on the user's behalf and under their own sign-in, and saves it to their OneDrive (same as start_generation for that year; follow it with get_generation_status). Where server builds are off it returns a link to build it in the WorkWrapped web app instead. In demo environments, source 'demo' builds a sample Wrapped from synthetic data. Use this when the user asks to create, generate, refresh or rebuild their Wrapped; for other periods use start_generation.",
     inputSchema: z.object({
       source: z.enum(["m365", "demo"]).optional().describe("'m365' (default): the user's real data via the web app. 'demo': synthetic sample data."),
       year: z.number().int().min(2015).max(2100).optional(),
       replace: z.boolean().optional().describe("Demo only: rebuild even if a demo report for that year already exists (discards reviews on it)."),
     }),
+    outputSchema: OUT.generate,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     handler: async ({ source, year, replace }, ctx) => {
       const url = links.generate(year);
+      if (source !== "demo" && canBuild) return startBuild(ctx, { period: { year: year ?? now().getUTCFullYear() } });
       if (source !== "demo") {
         return textResult(
           withLink(
@@ -601,11 +816,94 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     },
   });
 
+  // 13-15 ----------------------------------------------------------- server builds (Copilot add-on)
+  if (!config.serverBuilds) return tools;
+
+  def({
+    name: "start_generation",
+    title: "Build my WorkWrapped here",
+    description:
+      "Build the user's WorkWrapped story here in Copilot, so there's no need to leave it: their own Microsoft 365 activity (mail, calendar, Teams chats, files, Planner and To Do) is read under their own sign-in and the story is saved only to their OneDrive (/WorkWrapped). period: a calendar year (year), a rolling preset ('last-12-months', 'last-6-months'), or any dates (from, to) with an optional short name ('Promotion period'); default this year so far. detail: 'metadata-only' (default, never reads message text) or 'metadata-and-snippets' (short previews). sources: optional, default the user's saved choice. Call only when the user asks for a story and has agreed the period. If a permission is missing it returns a link to grant it and starts nothing. Returns a job; follow it with get_generation_status, then open_wrapped.",
+    inputSchema: z.object({
+      period: z
+        .object({
+          year: z.number().int().min(2015).max(2100).optional().describe("Calendar year."),
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Start date (YYYY-MM-DD) of a custom period."),
+          to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("End date (YYYY-MM-DD). Default: today."),
+          preset: z.enum(["last-12-months", "last-6-months"]).optional().describe("A rolling period ending today."),
+          name: z.string().max(60).optional().describe("The user's own short name for the period."),
+        })
+        .optional()
+        .describe("The period to cover. Omit for this year so far."),
+      detail: ContentAccess.optional().describe("'metadata-only' (default) or 'metadata-and-snippets'."),
+      sources: z.array(SourceType).max(9).optional().describe("Sources to read. Default: the user's saved choice."),
+    }),
+    outputSchema: OUT.startGeneration,
+    annotations: WRITE,
+    ui: true,
+    handler: async ({ period, detail, sources }, ctx) => {
+      if (!canBuild) {
+        const url = links.generate();
+        return errorResult(withLink("Stories can't be built here. Build yours in the WorkWrapped web app instead.", "Build your WorkWrapped", url), { started: false, generateUrl: url });
+      }
+      return startBuild(ctx, { period, detail, sources });
+    },
+  });
+
+  def({
+    name: "get_generation_status",
+    title: "WorkWrapped build progress",
+    description:
+      "Check the user's WorkWrapped build: stage, percentage, per-source record counts and, when finished, the report id. Pass waitSeconds (up to 20) to wait for the next change, which keeps each call short. Use after start_generation; when it is complete, call open_wrapped. If the build needs a permission it returns the link to grant it.",
+    inputSchema: z.object({
+      jobId: z.string().max(80).optional().describe("Job id from start_generation. Omit for the latest build."),
+      waitSeconds: z.number().int().min(0).max(20).optional().describe("Wait up to this many seconds for the next change."),
+    }),
+    outputSchema: OUT.generationStatus,
+    annotations: READ_ONLY,
+    handler: async ({ jobId, waitSeconds }, ctx) => {
+      const userKey = identityKey(ctx.identity);
+      let job = await jobs.get(userKey, jobId);
+      if (!job) return textResult("There's no WorkWrapped build running or recently finished for you.", { found: false });
+      const deadline = Date.now() + (waitSeconds ?? 0) * 1000;
+      while (isActive(job) && Date.now() < deadline && !ctx.signal?.aborted) {
+        await ctx.progress?.(job.percent, 100, job.message);
+        job = (await jobs.waitForChange(userKey, job.jobId, deadline - Date.now(), ctx.signal)) ?? job;
+      }
+      await ctx.progress?.(job.percent, 100, job.message);
+      const text =
+        job.stage === "complete"
+          ? `Your WorkWrapped story is ready (report ${job.reportId}). Call open_wrapped to play it.`
+          : job.stage === "failed" || job.stage === "cancelled"
+            ? `The build ${job.stage === "failed" ? "failed" : "was cancelled"}: ${job.error?.message ?? job.message}`
+            : `Still building: ${job.percent}% (${job.message}).`;
+      if (job.error?.code === "consent_required") {
+        const consent = consentResult(job.error.scopes ?? [], { found: true, job });
+        return { ...consent, content: [{ type: "text", text: `${text}\n\n${textOf(consent)}` }] };
+      }
+      return textResult(text, { found: true, job });
+    },
+  });
+
+  def({
+    name: "cancel_generation",
+    title: "Cancel WorkWrapped build",
+    description: "Cancel the user's WorkWrapped build that is in progress. Nothing partial is saved. Use when the user asks to stop or cancel.",
+    inputSchema: z.object({ jobId: z.string().max(80).optional() }),
+    outputSchema: OUT.generationStatus,
+    annotations: WRITE,
+    handler: async ({ jobId }, ctx) => {
+      const job = await jobs.cancel(identityKey(ctx.identity), jobId);
+      if (!job) return textResult("Nothing is running, so there was nothing to cancel.", { found: false });
+      return textResult(isActive(job) ? "Cancelling the build. Nothing will be saved." : job.stage === "cancelled" ? "That build was already cancelled. Nothing was saved." : `That build had already ${job.stage === "complete" ? "finished" : "stopped"}.`, { found: true, job });
+    },
+  });
+
   return tools;
 }
 
 /** Run a tool handler for an identity, mapping auth/consent failures to safe tool errors. */
-export async function runTool(tool: ToolDefinition, args: unknown, resolveIdentity: () => Identity): Promise<CallToolResult> {
+export async function runTool(tool: ToolDefinition, args: unknown, resolveIdentity: () => Identity, extras: Omit<ToolContext, "identity"> = {}): Promise<CallToolResult> {
   let identity: Identity;
   try {
     identity = resolveIdentity();
@@ -614,9 +912,10 @@ export async function runTool(tool: ToolDefinition, args: unknown, resolveIdenti
     throw err;
   }
   try {
-    return await tool.handler(args as never, { identity });
+    return await tool.handler(args as never, { identity, ...extras });
   } catch (err) {
-    if (err instanceof ConsentRequiredError) return errorResult(err.message, { consentRequired: true });
+    const consent = asConsentError(err);
+    if (consent) return errorResult(consent.message, { consentRequired: true, scopes: consent.scopes });
     if (err instanceof z.ZodError) return errorResult("The stored WorkWrapped data didn't pass validation.", { validation: true });
     // Generic message: never leak tokens, paths or stack traces to the model.
     console.error(`[mcp] ${tool.name} failed:`, err instanceof Error ? err.message : err);

@@ -9,6 +9,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
  *   #/generate             generate a new Wrapped in the browser under the user's identity
  *   #/export/{reportId}?t= export page; `t` is a signed, expiring export token
  *   #/settings             preferences and data controls
+ *   #/connect?scopes=      grant WorkWrapped the listed Microsoft Graph permissions (space-separated)
  */
 export function webLinks(webOrigin: string) {
   const base = webOrigin.replace(/\/+$/, "");
@@ -25,6 +26,7 @@ export function webLinks(webOrigin: string) {
     },
     export: (reportId: string, token: string) => `${base}/#/export/${enc(reportId)}?t=${enc(token)}`,
     settings: () => `${base}/#/settings`,
+    connect: (scopes: readonly string[]) => `${base}/#/connect?scopes=${enc(scopes.join(" "))}`,
   };
 }
 

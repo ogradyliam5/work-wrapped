@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { WrappedSlide, type WrappedReport } from "@workwrapped/schema";
 import { AuthenticationError } from "../identity";
 import { verifyExportToken } from "../links";
-import { ADAPTIVE_CARD_META_KEY, PLAYER_META_KEY, runTool, type PlayerPayload } from "../tools";
+import { ADAPTIVE_CARD_META_KEY, APP_META_KEY, PLAYER_META_KEY, runTool, type PlayerPayload } from "../tools";
 import { MemoryLedgerStore, OutdatedReportError } from "../store";
-import { ALICE, BOB, harness, sc, seed, textOf } from "./helpers";
+import { ConsentRequiredError, qualifyScopes } from "../auth/obo";
+import { JobManager, type JobState } from "../generation/jobs";
+import type { JobRunner } from "../generation/runner";
+import { ALICE, BOB, harness, sc, seed, textOf, type Harness } from "./helpers";
 
 const meta = (r: { _meta?: Record<string, unknown> }) => r._meta?.[PLAYER_META_KEY] as PlayerPayload | undefined;
 
@@ -259,8 +262,8 @@ describe("delete_my_data", () => {
 });
 
 describe("generate_wrapped", () => {
-  it("returns the web-app deep link for real data", async () => {
-    const h = harness();
+  it("keeps the web-app link-out for real data when server builds are off", async () => {
+    const h = harness({}, { WW_SERVER_BUILDS: "off" });
     const r = await h.call("generate_wrapped", { year: 2026 });
     expect(sc(r)).toMatchObject({ generated: false, generateUrl: "https://wrapped.example/#/generate?year=2026" });
     expect(await h.store.forUser(ALICE).listReports()).toEqual([]);
@@ -295,3 +298,176 @@ describe("outdated saved stories", () => {
   });
 });
 
+
+// ------------------------------------------------------------------ server builds (Copilot add-on)
+
+/** Follow a job until it finishes, as Copilot does with waitSeconds. */
+async function untilDone(h: Harness, jobId: string): Promise<JobState> {
+  for (let i = 0; i < 50; i++) {
+    const r = await h.call("get_generation_status", { jobId, waitSeconds: 1 });
+    const job = sc<{ job: JobState }>(r).job;
+    if (!["queued", "connecting", "acquiring", "analysing", "saving"].includes(job.stage)) return job;
+  }
+  throw new Error("job did not finish");
+}
+
+/** A runner whose build waits for `release` and records the signal it was given. */
+function gatedRunner() {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const seen: { signal?: AbortSignal; saved: boolean } = { saved: false };
+  const runner: JobRunner = () => async ({ signal }) => {
+    seen.signal = signal;
+    await Promise.race([gate, new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }))]);
+    seen.saved = true;
+    return { reportId: "rep_gated" };
+  };
+  return { runner, release, seen };
+}
+
+describe("start_generation, get_generation_status and cancel_generation", () => {
+  it("builds a story on the server (demo runner), reports progress and plays it", async () => {
+    const h = harness({ planner: undefined }, { WW_ALLOW_DEMO: "true" });
+    const started = await h.call("start_generation", { period: { preset: "last-6-months", name: "H2 review" }, sources: ["calendar", "mail-sent"] });
+    expect(sc(started)).toMatchObject({ started: true, job: { jobId: expect.stringMatching(/^job_/) } });
+    expect(started._meta?.[APP_META_KEY]).toMatchObject({ view: "progress" });
+    expect(textOf(started)).toMatch(/H2 review/);
+    expect(textOf(started)).toMatch(/metadata only/);
+    const job = await untilDone(h, sc<{ job: JobState }>(started).job.jobId);
+    expect(job).toMatchObject({ stage: "complete", percent: 100 });
+    const report = await h.store.forUser(ALICE).loadReport(job.reportId);
+    expect(report?.builtOn).toBe("server");
+    expect(report?.period.label).toBe("H2 review");
+    const status = await h.call("get_generation_status", {});
+    expect(textOf(status)).toMatch(/open_wrapped/);
+    const open = await h.call("open_wrapped", { reportId: job.reportId });
+    expect(meta(open)?.reportId).toBe(job.reportId);
+  });
+
+  it("refuses an impossible period and starts nothing", async () => {
+    const h = harness({}, { WW_ALLOW_DEMO: "true" });
+    const r = await h.call("start_generation", { period: { from: "2026-08-31", to: "2026-03-01" } });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toMatch(/before the start/);
+    expect(sc(await h.call("get_generation_status", {})).found).toBe(false);
+  });
+
+  it("returns the same job to a second start from the same person, and says so", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    const first = await h.call("start_generation", {});
+    const second = await h.call("start_generation", { period: { year: 2025 } });
+    expect(sc(second)).toMatchObject({ started: false, alreadyRunning: true });
+    expect(sc<{ job: JobState }>(second).job.jobId).toBe(sc<{ job: JobState }>(first).job.jobId);
+    expect(textOf(second)).toMatch(/already being built/);
+    g.release();
+  });
+
+  it("long-polls for up to waitSeconds and returns early on a change", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    const { job } = sc<{ job: JobState }>(await h.call("start_generation", {}));
+    const t0 = Date.now();
+    setTimeout(g.release, 100);
+    const r = await h.call("get_generation_status", { jobId: job.jobId, waitSeconds: 20 });
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(sc(r)).toMatchObject({ found: true });
+    expect(h.tools.get("get_generation_status")!.inputSchema.safeParse({ waitSeconds: 21 }).success).toBe(false);
+  });
+
+  it("cancelling stops the build through its AbortSignal and saves nothing", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    const { job } = sc<{ job: JobState }>(await h.call("start_generation", {}));
+    await new Promise((r) => setTimeout(r, 5));
+    const cancelled = await h.call("cancel_generation", {});
+    expect(textOf(cancelled)).toMatch(/Nothing .*saved/);
+    expect(g.seen.signal?.aborted).toBe(true);
+    expect((await untilDone(h, job.jobId)).stage).toBe("cancelled");
+    expect(g.seen.saved).toBe(false);
+    expect(await h.store.forUser(ALICE).listReports()).toEqual([]);
+    const nothing = await h.call("cancel_generation", {});
+    expect(textOf(nothing)).toMatch(/already cancelled|Nothing is running/);
+  });
+
+  it("keeps each person's builds apart", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    const { job } = sc<{ job: JobState }>(await h.call("start_generation", {}, ALICE));
+    expect(sc(await h.call("get_generation_status", { jobId: job.jobId }, BOB)).found).toBe(false);
+    expect(sc(await h.call("cancel_generation", { jobId: job.jobId }, BOB)).found).toBe(false);
+    expect(g.seen.signal?.aborted).toBeFalsy();
+    g.release();
+  });
+
+  it("asks for consent with a link to #/connect listing exactly the missing scopes, and starts nothing", async () => {
+    const granted = new Set(qualifyScopes(["User.Read", "MailboxSettings.Read", "Calendars.ReadBasic"]));
+    const asked: string[][] = [];
+    const graphTokens = () => ({
+      getToken: async (scopes: string[]) => {
+        asked.push(scopes);
+        const missing = qualifyScopes(scopes).filter((s) => !granted.has(s));
+        if (missing.length) throw new ConsentRequiredError(qualifyScopes(scopes));
+        return "token";
+      },
+    });
+    let ran = false;
+    const runner: JobRunner = () => async () => ((ran = true), { reportId: "x" });
+    const h = harness({ runner, graphTokens }, { WW_ALLOW_DEMO: "false" });
+    const r = await h.call("start_generation", { sources: ["calendar", "mail-sent", "teams-chat"] });
+    expect(r.isError).toBeFalsy();
+    const url = sc<{ consentUrl: string }>(r).consentUrl;
+    expect(url.startsWith("https://wrapped.example/#/connect?scopes=")).toBe(true);
+    expect(new URLSearchParams(url.split("?")[1]).get("scopes")!.split(" ").sort()).toEqual(["Chat.Read", "Mail.ReadBasic"]);
+    expect(sc(r)).toMatchObject({ consentRequired: true, started: false, scopes: ["Chat.Read", "Mail.ReadBasic"] });
+    expect(textOf(r).split("\n")[0]).toMatch(/permission/i);
+    expect(r._meta?.[APP_META_KEY]).toMatchObject({ view: "consent", consent: { url } });
+    expect(sc(await h.call("get_generation_status", {})).found).toBe(false);
+    expect(ran).toBe(false);
+  });
+
+  it("never asks up front for a permission only an administrator can grant", async () => {
+    const asked: string[] = [];
+    const graphTokens = () => ({ getToken: async (scopes: string[]) => (asked.push(...scopes), "token") });
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner, graphTokens }, { WW_ALLOW_DEMO: "false" });
+    await h.call("start_generation", { sources: ["teams-channel", "calendar"] });
+    expect(asked.join(" ")).not.toContain("ChannelMessage.Read.All");
+    g.release();
+  });
+
+  it("generate_wrapped for Microsoft 365 starts a server build of the calendar year", async () => {
+    const g = gatedRunner();
+    const h = harness({ runner: g.runner }, { WW_ALLOW_DEMO: "true" });
+    const r = await h.call("generate_wrapped", { year: 2025 });
+    expect(sc(r)).toMatchObject({ started: true, job: { stage: expect.any(String) } });
+    expect(textOf(r)).toMatch(/2025/);
+    g.release();
+  });
+
+  it("leaves the generation tools out and keeps the link-out when WW_SERVER_BUILDS=off", async () => {
+    const h = harness({}, { WW_SERVER_BUILDS: "off" });
+    for (const name of ["start_generation", "get_generation_status", "cancel_generation"]) expect(h.tools.has(name), name).toBe(false);
+    const r = await h.call("generate_wrapped", {});
+    expect(sc(r)).toMatchObject({ generated: false, reason: "generation-runs-in-browser" });
+  });
+
+  it("every tool declares an output schema and a description under 1,024 characters", () => {
+    const h = harness();
+    for (const [name, tool] of h.tools) {
+      expect(tool.outputSchema, name).toBeDefined();
+      expect(tool.description.length, name).toBeLessThan(1024);
+    }
+  });
+
+  it("delete_my_data with everything cancels a build in progress", async () => {
+    const g = gatedRunner();
+    const jobs = new JobManager();
+    const h = harness({ runner: g.runner, jobs }, { WW_ALLOW_DEMO: "true" });
+    await h.call("start_generation", {});
+    await new Promise((r) => setTimeout(r, 5));
+    await h.call("delete_my_data", { confirm: true });
+    expect(g.seen.signal?.aborted).toBe(true);
+    expect(sc(await h.call("get_generation_status", {})).found).toBe(false);
+  });
+});

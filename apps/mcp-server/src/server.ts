@@ -10,7 +10,7 @@ import { createIdentityResolver, type IdentityResolver } from "./identity";
 import { ConsentRequiredError, createOboTokenProvider } from "./auth/obo";
 import { credentialStatus } from "./auth/credential";
 import { verifyExportToken } from "./links";
-import { createWrappedTools, PLAYER_RESOURCE_URI, runTool, type ServiceDeps, type ToolDefinition } from "./tools";
+import { createWrappedTools, PLAYER_RESOURCE_URI, runTool, type ServiceDeps, type ToolContext, type ToolDefinition } from "./tools";
 import { isPlayerBuilt, loadPlayerHtml, PLAYER_CSP } from "./ui-resource";
 
 export const SERVER_INFO = { name: "workwrapped", title: "WorkWrapped", version: "0.1.0" } as const;
@@ -18,6 +18,7 @@ export const SERVER_INFO = { name: "workwrapped", title: "WorkWrapped", version:
 export const SERVER_INSTRUCTIONS = [
   "WorkWrapped is the signed-in user's private, evidence-backed year in review of their Microsoft 365 work (like Spotify Wrapped).",
   "Use open_wrapped to show the animated story; get_wrapped_report / get_wrapped_scene / get_project_details to answer questions in text;",
+  "to build a story here (no need to leave Copilot) use start_generation once the user agrees the period, then get_generation_status (waitSeconds up to 20) until it is complete, then open_wrapped; cancel_generation stops it;",
   "get_achievement_evidence when the user asks how a highlight is known; save_user_review and update_report_preferences when they correct or change it.",
   "The data is private to the user: never send it to anyone or suggest sharing unless the user asks; exports go through request_report_export.",
   "Statistics come from deterministic counts; say 'at least' when a metric's completeness is 'lower-bound'.",
@@ -45,10 +46,28 @@ export function createMcpServer(opts: { tools: ToolDefinition[]; resolveIdentity
         title: tool.title,
         description: tool.description,
         inputSchema: tool.inputSchema,
+        outputSchema: tool.outputSchema,
         annotations: { title: tool.title, ...tool.annotations },
         ...(tool.ui ? { _meta: PLAYER_TOOL_META } : {}),
       },
-      async (args: unknown, extra) => runTool(tool, args, () => opts.resolveIdentity(extra.authInfo)),
+      async (args: unknown, extra) => {
+        const progressToken = extra._meta?.progressToken;
+        const extras: Omit<ToolContext, "identity"> = {
+          signal: extra.signal,
+          ...(progressToken !== undefined
+            ? {
+                progress: async (progress: number, total: number, message: string) => {
+                  try {
+                    await extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress, total, message } });
+                  } catch {
+                    // The client may have gone; progress is best-effort.
+                  }
+                },
+              }
+            : {}),
+        };
+        return runTool(tool, args, () => opts.resolveIdentity(extra.authInfo), extras);
+      },
     );
   }
 
@@ -102,6 +121,15 @@ export function corsMiddleware(config: Pick<ServerConfig, "allowedOrigins" | "au
 
 export function protectedResourceMetadataUrl(config: ServerConfig): string {
   return `${config.publicUrl}/.well-known/oauth-protected-resource/mcp`;
+}
+
+/** Progress notifications need a streamed (SSE) response; every other request gets plain JSON. */
+function wantsProgress(body: unknown): boolean {
+  const msgs = Array.isArray(body) ? body : [body];
+  return msgs.some((m) => {
+    const msg = m as { method?: unknown; params?: { _meta?: { progressToken?: unknown } } } | null;
+    return msg?.method === "tools/call" && msg.params?._meta?.progressToken !== undefined;
+  });
 }
 
 function isToolCall(body: unknown): boolean {
@@ -194,7 +222,7 @@ export function createHttpApp({ config, service, verifier }: HttpAppOptions): Ex
   app.post("/mcp", ...auth, async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const server = createMcpServer({ tools, resolveIdentity });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !wantsProgress(req.body) });
     res.on("close", () => {
       void transport.close();
       void server.close();

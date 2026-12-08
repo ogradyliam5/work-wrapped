@@ -18,6 +18,11 @@ export interface Identity {
   accessToken?: string;
 }
 
+/** Key for per-person server-side state (jobs): tenant + object id, from the validated token. Never from tool arguments. */
+export function identityKey(identity: Pick<Identity, "userId" | "tenantId">): string {
+  return `${identity.tenantId ?? "dev"}:${identity.userId}`;
+}
+
 export class AuthenticationError extends Error {
   constructor(message = "Not signed in. Sign in to WorkWrapped and try again.") {
     super(message);

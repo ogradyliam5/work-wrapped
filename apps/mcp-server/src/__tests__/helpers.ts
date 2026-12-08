@@ -44,7 +44,10 @@ export function harness(overrides: Partial<ServiceDeps> = {}, env: Record<string
       const tool = tools.get(name);
       if (!tool) throw new Error(`unknown tool ${name}`);
       const parsed = tool.inputSchema.parse(args);
-      return runTool(tool, parsed, () => identity);
+      const result = await runTool(tool, parsed, () => identity);
+      // As the MCP SDK does: a successful result must match the tool's declared output schema.
+      if (!result.isError) tool.outputSchema.parse(result.structuredContent);
+      return result;
     },
   };
 }
