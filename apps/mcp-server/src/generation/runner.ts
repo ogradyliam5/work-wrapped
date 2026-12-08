@@ -5,10 +5,10 @@ import type { EntraConfig, ServerConfig } from "../config";
 import type { Identity } from "../identity";
 import type { UserLedger } from "../store";
 import { asConsentError, createJobTokenProvider, type JobTokenProvider, type TokenProvider } from "../auth/obo";
-import { CANCELLED_MESSAGE, JobFailure, type JobTask } from "./jobs";
+import { CANCELLED_MESSAGE, CONSENT_MESSAGE, JobFailure, NO_ENTRA_MESSAGE, SIGN_IN_EXPIRED, type JobTask } from "./jobs";
 
 /** What a person sees when their sign-in can't be renewed during a long build. */
-export const SIGN_IN_EXPIRED = "Your sign-in expired during the build. Start again.";
+export { SIGN_IN_EXPIRED };
 
 /** Permissions only an administrator can grant: never asked for up front, so a missing one marks its source "denied" instead of blocking. */
 const ADMIN_ONLY = new Set<string>(GRAPH_SCOPES.teamsChannel);
@@ -87,7 +87,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
       stopRunning = () => stop.abort();
       try {
         if (!demo) {
-          if (!entra) throw new JobFailure("failed", "Building stories here needs Microsoft Entra sign-in, which this server doesn't have.");
+          if (!entra) throw new JobFailure("failed", NO_ENTRA_MESSAGE);
           if (!tokens || tokens.expired) throw new JobFailure("sign_in_expired", SIGN_IN_EXPIRED);
           onProgress({ stage: "connecting", percent: 1, message: "Connecting to Microsoft 365 as you" });
         }
@@ -117,7 +117,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
         if (tokens?.expired) throw new JobFailure("sign_in_expired", SIGN_IN_EXPIRED);
         if (signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
         const consent = asConsentError(err);
-        if (consent) throw new JobFailure("consent_required", "WorkWrapped needs your permission to read your profile, time zone or OneDrive folder.", consent.scopes);
+        if (consent) throw new JobFailure("consent_required", CONSENT_MESSAGE, consent.scopes);
         throw err;
       } finally {
         stopRunning = undefined;

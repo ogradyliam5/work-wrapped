@@ -48,7 +48,10 @@ export interface JobTask {
   dispose?: () => void;
 }
 
-/** A failure whose message is safe to show the person (everything else becomes a generic message). */
+/**
+ * A failure the person is told about. Its message reaches job state only if it is one of the fixed
+ * texts below; any other text (and any other error) becomes the fixed text for its code.
+ */
 export class JobFailure extends Error {
   constructor(
     readonly code: JobFailureCode,
@@ -60,10 +63,26 @@ export class JobFailure extends Error {
   }
 }
 
+// Job state holds only fixed, content-free text: these, and the pipeline's progress lines (stage, source
+// labels and counts). Nothing Microsoft 365 or an error says is kept, as it can quote ids, names or addresses.
 export const CANCELLED_MESSAGE = "The build was cancelled. Nothing was saved.";
 export const FAILED_MESSAGE = "The build stopped because of an error. Nothing was saved; you can start again.";
 export const INTERRUPTED_MESSAGE = "That build was interrupted. Start again.";
+export const SIGN_IN_EXPIRED = "Your sign-in expired during the build. Start again.";
+export const CONSENT_MESSAGE = "WorkWrapped needs your permission to read your profile, time zone or OneDrive folder.";
+export const NO_ENTRA_MESSAGE = "Building stories here needs Microsoft Entra sign-in, which this server doesn't have.";
+/** Shown, instead of Microsoft Graph's error text, while a source that couldn't be read is skipped. */
+export const SOURCE_PROBLEM_MESSAGE = "Some of your data couldn't be read.";
 const WAITING_MESSAGE = "Waiting for a free slot (other stories are being built)";
+
+const FAILURE_MESSAGES: Record<JobFailureCode, string> = {
+  consent_required: CONSENT_MESSAGE,
+  sign_in_expired: SIGN_IN_EXPIRED,
+  cancelled: CANCELLED_MESSAGE,
+  interrupted: INTERRUPTED_MESSAGE,
+  failed: FAILED_MESSAGE,
+};
+const FIXED_FAILURE_MESSAGES: ReadonlySet<string> = new Set([...Object.values(FAILURE_MESSAGES), NO_ENTRA_MESSAGE]);
 
 interface Entry {
   userKey: string;
@@ -324,7 +343,8 @@ export class JobManager {
       this.update(entry, { stage: "connecting", message: "Starting" }, true);
       const { reportId } = await task({
         signal: entry.controller.signal,
-        onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.message, ...(p.counts ? { counts: p.counts } : {}) }),
+        // A source's own error text stays out of job state: it becomes a fixed line.
+        onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.problem ? SOURCE_PROBLEM_MESSAGE : p.message, ...(p.counts ? { counts: p.counts } : {}) }),
         checkIn: async () => {
           this.persist(entry, true);
           await entry.writes;
@@ -381,13 +401,15 @@ export class JobManager {
     const failure = err instanceof JobFailure ? err : aborted ? new JobFailure("cancelled", CANCELLED_MESSAGE) : new JobFailure("failed", FAILED_MESSAGE);
     // Internals stay in the server log only, by message; never in job state.
     if (!(err instanceof JobFailure) && !aborted) console.error("[jobs] build failed:", err instanceof Error ? err.message : err);
+    if (err instanceof JobFailure && !FIXED_FAILURE_MESSAGES.has(err.message)) console.error(`[jobs] build failed (${err.code}) with a message that isn't kept`);
+    const message = FIXED_FAILURE_MESSAGES.has(failure.message) ? failure.message : FAILURE_MESSAGES[failure.code];
     clearInterval(entry.heartbeat);
     this.update(
       entry,
       {
         stage: failure.code === "cancelled" ? "cancelled" : "failed",
-        message: failure.message,
-        error: { code: failure.code, message: failure.message, ...(failure.scopes ? { scopes: failure.scopes } : {}) },
+        message,
+        error: { code: failure.code, message, ...(failure.scopes ? { scopes: failure.scopes } : {}) },
         completedAt: this.now().toISOString(),
       },
       true,

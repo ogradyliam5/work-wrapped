@@ -21,6 +21,11 @@ export interface GenerationProgress {
   message: string;
   /** Records counted so far per source label (numbers only, never content). */
   counts?: Record<string, number>;
+  /**
+   * A source couldn't be read, or Microsoft 365 refused it. `message` then carries Microsoft Graph's
+   * own error text, which can quote ids, names or addresses: fine to show on the person's device, never to keep.
+   */
+  problem?: boolean;
 }
 
 export interface PipelineOptions {
@@ -133,6 +138,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport>
           percent: Math.round(Math.min(70, 5 + p.percent * 0.65)),
           message: p.message ?? progressMessage(SOURCE_LABELS[p.source ?? ""] ?? "Microsoft 365", p.recordsRetrieved, p.expected),
           counts: { ...counts },
+          ...(p.phase === "failed" || p.phase === "denied" ? { problem: true } : {}),
         });
       },
     });

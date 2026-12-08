@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fakeGraph, json, type Handler } from "@workwrapped/graph/testing/fake-graph";
+import { fakeGraph, graphError, json, type Handler } from "@workwrapped/graph/testing/fake-graph";
 import { calendarEvent } from "@workwrapped/graph/testing/fixtures";
 import { UserPreferences } from "@workwrapped/schema";
 import type { GenerationSettings } from "@workwrapped/pipeline";
-import { isActive, JobManager, type JobState } from "../generation/jobs";
+import { isActive, JobManager, SOURCE_PROBLEM_MESSAGE, type JobState } from "../generation/jobs";
+import { MemoryJobStore } from "../generation/job-store";
 import { createJobRunner, SIGN_IN_EXPIRED } from "../generation/runner";
 import { MemoryLedgerStore } from "../store";
 import { OneDriveLedgerAdapter } from "../onedrive-store";
@@ -169,6 +170,46 @@ describe("createJobRunner", () => {
     expect(exchanges()).toHaveLength(1);
     expect(t.tokenRequests.some((b) => b.get("grant_type") === "refresh_token")).toBe(true);
     expect((await store.forUser(USER).loadReport(done?.reportId))?.builtOn).toBe("server");
+  });
+
+  it("keeps Microsoft Graph's error text out of job state and the stored row", async () => {
+    const clock = { now: Date.parse("2026-12-06T12:00:00Z") };
+    const t = tenant({
+      calendar: () => {
+        clock.now += 10_000; // long enough since the last write that the failure is written through
+        return graphError(400, "BadRequest", "Couldn't read chat 19:meeting_Zm9vYmFy@thread.v2 shared with carol@fabrikam.example");
+      },
+    });
+    /** Every state the job manager writes to the store. */
+    class RecordingStore extends MemoryJobStore {
+      readonly written: JobState[] = [];
+      override async claim(userKey: string, state: JobState) {
+        this.written.push(structuredClone(state));
+        return super.claim(userKey, state);
+      }
+      override async update(userKey: string, state: JobState) {
+        this.written.push(structuredClone(state));
+        return super.update(userKey, state);
+      }
+    }
+    const jobStore = new RecordingStore(() => new Date(clock.now));
+    const store = new MemoryLedgerStore();
+    const runner = createJobRunner({ config: testConfig(entraEnv), ledgerFor: (id) => store.forUser(id), fetchImpl: t.graph.fetch, tokenFetch: t.tokenFetch, now: () => new Date(clock.now) });
+    const jobs = new JobManager({ store: jobStore, now: () => new Date(clock.now) });
+    const { state } = await jobs.start("t:alice", runner({ identity: USER, settings, preferences }));
+    const seen: Array<JobState | undefined> = [];
+    let current = await jobs.get("t:alice", state.jobId);
+    for (let i = 0; i < 100 && current && isActive(current); i++) {
+      seen.push(current);
+      current = await jobs.waitForChange("t:alice", state.jobId, 10_000);
+    }
+    seen.push(current);
+    await tick();
+    const everything = JSON.stringify([...jobStore.written, ...seen, await jobStore.get("t:alice")]);
+    expect(everything).not.toContain("carol@fabrikam.example");
+    expect(everything).not.toContain("19:meeting_Zm9vYmFy@thread.v2");
+    // The source's failure did reach the store, as a fixed line.
+    expect(jobStore.written.map((w) => w.message)).toContain(SOURCE_PROBLEM_MESSAGE);
   });
 
   it("cancelling stops the pipeline and saves nothing", async () => {

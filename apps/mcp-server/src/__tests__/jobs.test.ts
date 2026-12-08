@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isActive, JobFailure, JobManager, type JobState, type JobTask } from "../generation/jobs";
+import { FAILED_MESSAGE, isActive, JobFailure, JobManager, type JobState, type JobTask } from "../generation/jobs";
 import { MemoryJobStore } from "../generation/job-store";
 
 const deferred = <T = void>() => {
@@ -224,6 +224,25 @@ describe("JobManager", () => {
     })).state;
     const c = await jobs.waitForChange("t:u2", consent.jobId, 1000);
     expect(c?.error).toMatchObject({ code: "consent_required", scopes: ["https://graph.microsoft.com/User.Read"] });
+  });
+
+  it("holds only fixed, content-free text when a build fails, whatever its error said", async () => {
+    const store = new MemoryJobStore();
+    const jobs = new JobManager({ store, maxConcurrent: 2 });
+    const content = "Couldn't read chat 19:meeting_Zm9vYmFy@thread.v2 shared with carol@fabrikam.example";
+    const failed = (await jobs.start("t:u1", async () => {
+      throw new JobFailure("failed", content);
+    })).state;
+    const expired = (await jobs.start("t:u2", async () => {
+      throw new JobFailure("sign_in_expired", content);
+    })).state;
+    const f = await finished(jobs, "t:u1", failed.jobId);
+    const e = await finished(jobs, "t:u2", expired.jobId);
+    expect(f).toMatchObject({ stage: "failed", message: FAILED_MESSAGE, error: { code: "failed", message: FAILED_MESSAGE } });
+    expect(e).toMatchObject({ stage: "failed", error: { code: "sign_in_expired", message: "Your sign-in expired during the build. Start again." } });
+    const rows = JSON.stringify([await store.get("t:u1"), await store.get("t:u2"), f, e]);
+    expect(rows).not.toContain("carol@fabrikam.example");
+    expect(rows).not.toContain("19:meeting");
   });
 
   it("holds only progress in job state: no settings, content or tokens", async () => {
