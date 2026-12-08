@@ -74,6 +74,8 @@ interface Entry {
   forgotten?: boolean;
   heartbeat?: ReturnType<typeof setInterval>;
   lastWrite?: { at: number; stage: GenerationStage };
+  /** The job's store writes, one after another in the order they were made (never rejects). */
+  writes: Promise<void>;
 }
 
 export interface JobManagerOptions {
@@ -163,6 +165,7 @@ export class JobManager {
       task,
       queued: true,
       lastWrite: { at: this.now().getTime(), stage: state.stage },
+      writes: Promise.resolve(),
     };
     this.byUser.set(userKey, [entry, ...this.entries(userKey)].slice(0, 3));
     // The instance that took the build keeps its row fresh, so other instances know it is alive.
@@ -365,14 +368,20 @@ export class JobManager {
     this.persist(entry, force);
   }
 
-  /** Write through to the store: at once on a new stage, otherwise at most every few seconds. Never fatal. */
+  /**
+   * Write through to the store: at once on a new stage, otherwise at most every few seconds. Never fatal.
+   * A job's writes go one at a time, in order, so a slow early write can't land after a later one.
+   */
   private persist(entry: Entry, force: boolean) {
     if (entry.forgotten) return;
     const t = this.now().getTime();
     const last = entry.lastWrite;
     if (!force && last && last.stage === entry.state.stage && t - last.at < WRITE_EVERY_MS) return;
     entry.lastWrite = { at: t, stage: entry.state.stage };
-    void this.store.put(entry.userKey, structuredClone(entry.state)).catch((err: unknown) => this.logStoreError(err));
+    const state = structuredClone(entry.state);
+    entry.writes = entry.writes
+      .then(() => (entry.forgotten ? undefined : this.store.put(entry.userKey, state)))
+      .catch((err: unknown) => this.logStoreError(err));
   }
 
   /**

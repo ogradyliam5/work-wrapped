@@ -88,6 +88,25 @@ describe("JobManager", () => {
     gate.resolve();
   });
 
+  it("writes a job's states to the store in order, so the last one written is the last one", async () => {
+    /** An early progress write is slow and the final one fast: sent unordered, the early one lands last. */
+    class VariableLatencyStore extends MemoryJobStore {
+      override async put(userKey: string, state: JobState) {
+        await new Promise((r) => setTimeout(r, isActive(state) ? 40 : 0));
+        return super.put(userKey, state);
+      }
+    }
+    const store = new VariableLatencyStore();
+    const jobs = new JobManager({ store });
+    const { state } = await jobs.start("t:u1", async ({ onProgress }) => {
+      onProgress({ stage: "acquiring", percent: 10, message: "Reading Meetings (3 so far)" });
+      return { reportId: "r" };
+    });
+    expect(await finished(jobs, "t:u1", state.jobId)).toMatchObject({ stage: "complete" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await store.get("t:u1")).toMatchObject({ jobId: state.jobId, stage: "complete", reportId: "r" });
+  });
+
   it("queues beyond maxConcurrent (default 1) and runs in order", async () => {
     const jobs = new JobManager();
     const a = deferred();
