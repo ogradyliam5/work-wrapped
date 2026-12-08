@@ -1,0 +1,54 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const readme = read("../README.md");
+const rollout = read("./rollout-kit.md");
+const status = read("./status.md");
+const deployment = read("./deployment.md");
+const mcpApps = read("./mcp-apps.md");
+
+/**
+ * Claims a data protection officer or an admin would hold us to. The README is shared publicly, so it
+ * must not promise more than the product does.
+ */
+describe("public claims", () => {
+  it("never promises that IT or admins can't reach a story; OneDrive copies follow the organisation's compliance tools", () => {
+    for (const [name, text] of [["README", readme], ["rollout kit", rollout]] as const) {
+      expect(text, name).not.toMatch(/IT included|including IT|Admins can't see stories|Controlled by the person/i);
+    }
+    expect(readme).toMatch(/compliance tools/i);
+    expect(rollout).toMatch(/compliance tools|retention policies/i);
+  });
+
+  it("sends anyone changing tier to Redeploy or the script, never a fresh click on the button", () => {
+    expect(readme).not.toMatch(/nothing is lost, because/i);
+    expect(readme).toMatch(/Redeploy/);
+  });
+
+  it("points to the full list of untried parts instead of counting them", () => {
+    expect(readme).not.toMatch(/Two parts haven't yet been tried/i);
+    expect(readme).toMatch(/docs\/deployment\.md#not-yet-verified-in-a-real-tenant/);
+  });
+
+  it("lists every UNVERIFIED item from status.md in the deployment guide too", () => {
+    expect(deployment).toMatch(/\$count/);
+    expect(deployment).toMatch(/widget origin/i);
+    expect(status).toMatch(/deployment\.md#not-yet-verified-in-a-real-tenant/);
+  });
+
+  it("tells admins to upload the Teams app again after the Copilot step and check Agents", () => {
+    const copilot = readme.slice(readme.indexOf("## Copilot add-on"));
+    expect(copilot).toMatch(/teams-app\.zip/);
+    expect(copilot).toMatch(/\*\*Agents\*\*/);
+  });
+
+  it("doesn't present Copilot Studio as a supported host", () => {
+    expect(mcpApps).not.toMatch(/Copilot Studio/);
+  });
+
+  it("states which currency the prices are in", () => {
+    expect(readme).toMatch(/US dollars/);
+  });
+});

@@ -89,24 +89,24 @@ template (`packages/export/dist/portable-template.html`, CSP `default-src 'none'
 
 ## Verified host support (Microsoft Learn, checked 2026-12-06)
 
-| Capability | M365 Copilot (declarative agent, MCP plugin) | Copilot Studio agent in Microsoft Copilot / preview chat | Copilot Studio in Teams or web chat |
-| --- | --- | --- | --- |
-| Renders MCP Apps (`_meta.ui.resourceUri`, `text/html;profile=mcp-app`) | ✅ | ✅ | ❌ (use deep link) |
-| Tool input / result to the view, incl. result `_meta` | ✅ (`params._meta` supported) | ✅ | – |
-| `callServerTool` / `tools/call` from the view | ✅ | ✅ | – |
-| `resources/read` from the view | not listed | ✅ | – |
-| `openLink` | ✅ | ✅ (http/https) | – |
-| `sendMessage` (`ui/message`) | ✅ | ✅ | – |
-| `updateModelContext` | ✅ (replacement for widget state) | ✅ (runtime limits) | – |
-| `requestDisplayMode` | ✅ fullscreen only; not in every Copilot host | ✅ inline + fullscreen in side pane | – |
-| `getHostContext()` theme / locale / displayMode | ✅ | ✅ partial (theme, language/region, display mode) | – |
-| `availableDisplayModes`, `onhostcontextchanged`, `onteardown`, `sendLog`, `ontoolcancelled`, partial input | ❌ | ❌ cancellation, partial input, logging | – |
-| File download / upload from the view | ❌ | ❌ download | – |
-| `_meta.ui.visibility` | ✅ | – | – |
-| `_meta.ui.csp` connect/resource domains | ✅ (`frameDomains`, `baseUriDomains`, `domain`, `prefersBorder` ❌) | ✅ (undeclared domains blocked) | – |
-| Annotations | `readOnlyHint` ✅; destructive/idempotent/openWorld ❌ | – | – |
-| Auth | OAuth 2.1, Entra SSO; anonymous for dev only | None / API key / OAuth 2.0 (dynamic discovery, dynamic, manual) | – |
-| Transport | remote MCP server | Streamable HTTP only (SSE dropped after Aug 2025) | – |
+| Capability | M365 Copilot (declarative agent, MCP plugin) |
+| --- | --- |
+| Renders MCP Apps (`_meta.ui.resourceUri`, `text/html;profile=mcp-app`) | ✅ |
+| Tool input / result to the view, incl. result `_meta` | ✅ (`params._meta` supported) |
+| `callServerTool` / `tools/call` from the view | ✅ |
+| `resources/read` from the view | not listed |
+| `openLink` | ✅ |
+| `sendMessage` (`ui/message`) | ✅ |
+| `updateModelContext` | ✅ (replacement for widget state) |
+| `requestDisplayMode` | ✅ fullscreen only; not in every Copilot host |
+| `getHostContext()` theme / locale / displayMode | ✅ |
+| `availableDisplayModes`, `onhostcontextchanged`, `onteardown`, `sendLog`, `ontoolcancelled`, partial input | ❌ |
+| File download / upload from the view | ❌ |
+| `_meta.ui.visibility` | ✅ |
+| `_meta.ui.csp` connect/resource domains | ✅ (`frameDomains`, `baseUriDomains`, `domain`, `prefersBorder` ❌) |
+| Annotations | `readOnlyHint` ✅; destructive/idempotent/openWorld ❌ |
+| Auth | OAuth 2.1, Entra SSO; anonymous for dev only |
+| Transport | remote MCP server |
 
 Notes that shaped the implementation:
 
@@ -130,8 +130,6 @@ Sources:
 [MCP app UX guidelines](https://learn.microsoft.com/plugins/plugin-mcp-apps-ui-guidelines) ·
 [Entra SSO for MCP plugins](https://learn.microsoft.com/microsoft-365/copilot/extensibility/plugin-authentication-entra-sso) ·
 [Build an MCP plugin](https://learn.microsoft.com/plugins/build-mcp-plugins) ·
-[MCP apps in Copilot Studio](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/mcp-apps) ·
-[Connect Copilot Studio to an MCP server](https://learn.microsoft.com/microsoft-copilot-studio/mcp-add-existing-server-to-agent) ·
 [GA statement (Power Apps)](https://learn.microsoft.com/power-apps/maker/model-driven-apps/generate-mcp-app-widgets) ·
 [Debug plugins with dev tunnels](https://learn.microsoft.com/plugins/plugin-debug-local)
 

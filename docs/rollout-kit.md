@@ -32,8 +32,8 @@ Paste into a Teams post, Viva Engage or an email. Replace the bracketed parts.
 > projects you drove, the milestones you hit and the people you worked with most, built from your own
 > Microsoft 365.
 >
-> It's private to you. It runs in your browser with your own sign-in, nobody else (including IT and
-> your manager) can see your story, and you decide whether to share any of it.
+> It's private to you. It runs in your browser with your own sign-in, WorkWrapped gives your manager
+> and IT no way to see your story, and you decide whether to share any of it.
 >
 > Open it from the **WorkWrapped** app in Teams, or at [your web address]. It takes a minute or two
 > to build; a very busy mailbox can take longer.
@@ -60,7 +60,7 @@ You choose: this year so far, last year, the last 12 or 6 months, or any dates u
 name of your own, such as "Promotion period".
 
 **Is this keeping tabs on me?**
-No. Nobody else sees your story, and it isn't compared with anyone else's. It counts things like
+No. WorkWrapped has no admin or manager view, and your story isn't compared with anyone else's. It counts things like
 meetings and messages only to tell your story, and says plainly what each number means: meetings are
 "scheduled", never "attended".
 
@@ -90,9 +90,9 @@ A summary for data protection officers and works councils. The details are in
 |---|---|
 | Lawful scope | Each person processes their own data, with their own delegated permissions, on their own device. |
 | Central collection | None. No server stores anyone's mailbox, calendar, chat or file content. With the optional Copilot add-on, your own App Service builds a person's story in memory when they ask for it in Copilot, saves it to their OneDrive and drops the data; it keeps only build progress (stage and counts). |
-| Admin access | Admins deploy the app. They can't open, generate or read anyone's report. |
+| Admin access | Admins deploy the app. WorkWrapped gives them no way to open, generate or read anyone's report. A copy in the person's OneDrive is covered by the organisation's usual compliance tools (eDiscovery, retention), like any other file there. |
 | Storage | The person's browser (IndexedDB) and, optionally, their own OneDrive folder `/WorkWrapped`. |
 | AI processing | Optional, and only when the person asks Copilot to reword their story. Microsoft 365 Copilot runs inside your tenant's Copilot boundary; its changes are wording only and are validated before use. |
-| Retention | Controlled by the person; deleting the OneDrive folder and the browser data removes it. |
+| Retention | The person can delete their story at any time (the OneDrive folder and the browser data). Your organisation's retention policies apply to the OneDrive copy, as to any other file. |
 | Reporting across people | None: there is no aggregation, no comparison between people and no admin view. |
 | Third parties | None. The app talks only to Microsoft Entra ID, Microsoft Graph and your own WorkWrapped App Service. |

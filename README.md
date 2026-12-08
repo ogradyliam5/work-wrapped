@@ -22,7 +22,8 @@ tasks, finds the projects, moments and people that shaped their year, and plays 
 short scenes they can check, correct and choose to share.
 
 - **For the person, not their manager.** It runs with their own sign-in and builds the story on their
-  device. Nobody else, IT included, can open it unless they share it.
+  device. WorkWrapped has no admin view: nobody else can open a story through it unless the person
+  shares it.
 - **Numbers you can check.** Every figure says how it was counted, and highlights link to the mail,
   meetings and chats they came from. Meetings are "scheduled", never "attended"; message counts are
   never presented as output.
@@ -76,9 +77,10 @@ which you can change. Free is the default.
 | **Team** | Up to ~2,000 | App Service B1, always on; several Copilot builds at once | ~€12 |
 | **Organisation** | 2,000+ | App Service P0v3 with autoscale (1 to 3 instances), and Table storage for Copilot build progress | ~€56–€170, plus a few cents for storage |
 
-Prices are Azure's retail prices for North Europe on 8 December 2026. A custom domain needs Team or
-above. Moving to another tier means deploying again; nothing is lost, because the server keeps no
-user content.
+Prices are Azure's retail prices for North Europe on 8 December 2026, in euro; the portal form shows
+the same estimates in US dollars. A custom domain needs Team or above. To change tier later, use
+**Redeploy** on the deployment in the Azure portal, or run the Cloud Shell script with `-Tier`: both
+keep your custom domain and Copilot settings. Clicking the button afresh starts from the defaults.
 
 **Then, in about 15 minutes:**
 
@@ -86,7 +88,8 @@ user content.
    default consent policy doesn't let people approve mail, calendar or file access themselves.
 2. **Upload the Teams app.** Download it from `https://<your app>/teams-app.zip`, upload it in the
    Teams admin center and pin it for a pilot group with a setup policy. Staff then see **My Wrapped**
-   in Teams. Or just share the web address.
+   in Teams. Or just share the web address. Adding Copilot? Finish its step below first, so the
+   package includes the agent.
 3. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
    the questions staff ask, and a summary for your data protection officer.
 
@@ -99,10 +102,10 @@ git checkout v1.0.0                  # a release: its template runs its own pack
 ./deploy/deploy.ps1 -Tier free       # or team, organisation; add -CopilotAddOn for Copilot chat
 ```
 
-Two parts haven't yet been tried in a real tenant: creating the app registration from a portal
-deployment, and App Service fetching the release package from GitHub. If the button stops at either,
-the Cloud Shell script is the way through. The **[deployment guide](docs/deployment.md)** has the
-roles you need, each permission explained, updating, removing it, and these fallbacks in full.
+Some parts haven't been tried in a real tenant yet, such as a portal deployment creating the app
+registration, and App Service fetching the release package from GitHub. The deployment guide
+[lists each one with its fallback](docs/deployment.md#not-yet-verified-in-a-real-tenant), along with
+the roles you need, each permission explained, updating and removing it.
 
 ## Copilot add-on (optional)
 
@@ -115,7 +118,9 @@ are off-limits to it. Everyone else uses the web app or the Teams tab as before.
 It needs one guided step after deploying, because Microsoft requires single sign-on for Copilot to be
 registered in the Teams Developer Portal: the deployment's outputs link to the page and list the
 values to enter, and you then deploy again with the two values it gives back
-([how](docs/deployment.md#the-copilot-add-on)).
+([how](docs/deployment.md#the-copilot-add-on)). Then download `/teams-app.zip` again, upload the new
+version in the Teams admin center, and check under **Agents** in the Microsoft 365 admin center that
+WorkWrapped is available to the people you chose.
 
 ## Privacy by design
 
@@ -123,8 +128,10 @@ values to enter, and you then deploy again with the two values it gives back
   Copilot builds run on your own App Service, in memory, and the data is dropped when the build ends.
 - **Kept by the person.** A story is stored in their own browser and, if they choose, their own
   OneDrive (`/WorkWrapped`). They can delete it at any time.
-- **Admins can't see stories.** Every read is delegated: WorkWrapped acts only as the signed-in
-  person and sees only what they can already see. There is no admin view and no bulk export.
+- **No admin view.** Every read is delegated: WorkWrapped acts only as the signed-in person and sees
+  only what they can already see. There is no admin view and no bulk export. A copy saved to
+  OneDrive is covered by your organisation's usual compliance tools (retention, eDiscovery), like any
+  other file there.
 - **Nothing kept on the server.** No tokens and no content at rest. The server proves its identity
   with a managed identity, not a client secret; on the Organisation tier it keeps only build progress
   (stage and counts).
@@ -169,11 +176,15 @@ verified so far.
 
 ## Scales to heavy mailboxes
 
+Built for people with hundreds of thousands of emails and files a year. It is tested against a
+simulated Microsoft Graph; a very large real mailbox has not been run through it yet.
+
 - **No caps.** Every email, meeting and chat in the period is read, however many there are. The only
   limit is 30 minutes of reading in total, for extreme cases.
 - **Parallel but polite.** Mail is read a month at a time, several months at once, within Outlook's
   limit of four requests at a time per mailbox, and Microsoft's requests to slow down are honoured.
-  Mail is counted up front, so the progress bar is honest.
+  Mail is counted up front where Outlook allows it, so progress can show how much is left (not yet
+  confirmed on a real tenant; without a count, progress simply counts up).
 - **In the background.** Reading and analysis run in a Web Worker, so the page stays responsive on a
   laptop or a phone.
 - **Exact numbers.** A number is exact once its source has been read in full. "At least" appears only
