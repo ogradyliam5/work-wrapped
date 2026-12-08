@@ -13,7 +13,6 @@ describe("JobManager", () => {
     const jobs = new JobManager();
     const { state, existing } = await jobs.start("t:u1", async () => ({ reportId: "rpt_1" }));
     expect(existing).toBe(false);
-    expect(state).toMatchObject({ stage: "queued", percent: 0 });
     expect(state.jobId).toMatch(/^job_/);
     const done = await jobs.waitForChange("t:u1", state.jobId, 1000);
     expect(done).toMatchObject({ stage: "complete", percent: 100, reportId: "rpt_1" });

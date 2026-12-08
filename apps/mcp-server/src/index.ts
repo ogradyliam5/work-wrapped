@@ -15,8 +15,9 @@ export { createHttpApp, createMcpServer, corsMiddleware, PLAYER_TOOL_META, PLAYE
 export { createEntraTokenVerifier } from "./auth/entra";
 export { createOboTokenProvider, createJobTokenProvider, ConsentRequiredError, SignInExpiredError, asConsentError, qualifyScopes } from "./auth/obo";
 export { JobManager, JobFailure, isActive, type JobState, type JobTask } from "./generation/jobs";
+export { createJobStore, jobPartitionKey, MemoryJobStore, TableJobStore, type JobStore } from "./generation/job-store";
 export { createJobRunner, buildScopes, SIGN_IN_EXPIRED, type JobRunner, type JobRequest } from "./generation/runner";
-export { managedIdentityAssertion, clientAuthFields, credentialStatus, CredentialUnavailableError, type ClientCredential } from "./auth/credential";
+export { managedIdentityAssertion, managedIdentityToken, clientAuthFields, credentialStatus, CredentialUnavailableError, type ClientCredential } from "./auth/credential";
 export { OneDriveLedgerAdapter } from "./onedrive-store";
 export { buildMinimalReport } from "./minimal-report";
 export { loadDemoReport } from "./demo";

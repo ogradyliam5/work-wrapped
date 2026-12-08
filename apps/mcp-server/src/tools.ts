@@ -11,6 +11,7 @@ import { OutdatedReportError, type LedgerStore, type UserLedger } from "./store"
 import { asConsentError, createOboTokenProvider, GRAPH_RESOURCE, type TokenProvider } from "./auth/obo";
 import { isActive, JobManager, type JobState } from "./generation/jobs";
 import { buildScopes, createJobRunner, runPreferences, type JobRunner } from "./generation/runner";
+import { createJobStore, type JobStore } from "./generation/job-store";
 import {
   achievementEvidence,
   coverageSummary,
@@ -68,6 +69,8 @@ export interface ServiceDeps {
   jobs?: JobManager;
   /** Turns a request into a build. Defaults to createJobRunner over this store. */
   runner?: JobRunner;
+  /** Where build progress is written through to. Defaults to Table storage when WW_JOB_TABLE_URL is set, memory otherwise. */
+  jobStore?: JobStore;
   /** Delegated Graph tokens for the caller (consent pre-flight). Defaults to on-behalf-of when a credential is configured. */
   graphTokens?: (identity: Identity) => TokenProvider;
 }
@@ -210,7 +213,15 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     (await ledger.loadPreferences()) ?? defaultPreferences(ctx.identity.userId);
 
   // ---------------------------------------------------------------- server builds
-  const jobs = deps.jobs ?? new JobManager({ maxConcurrent: config.generation.maxConcurrent, ttlMs: config.generation.jobTtlMinutes * 60_000, now });
+  const jobs =
+    deps.jobs ??
+    new JobManager({
+      maxConcurrent: config.generation.maxConcurrent,
+      ...(config.generation.maxConcurrentTotal !== undefined ? { maxConcurrentTotal: config.generation.maxConcurrentTotal } : {}),
+      ttlMs: config.generation.jobTtlMinutes * 60_000,
+      now,
+      store: deps.jobStore ?? createJobStore(config),
+    });
   const runner = deps.runner ?? createJobRunner({ config, ledgerFor: (identity, tokens) => store.forUser(identity, tokens), now });
   const entra = config.entra;
   const graphTokens =
@@ -912,8 +923,12 @@ export function createWrappedTools(deps: ServiceDeps): ToolDefinition[] {
     outputSchema: OUT.generationStatus,
     annotations: WRITE,
     handler: async ({ jobId }, ctx) => {
-      const job = await jobs.cancel(identityKey(ctx.identity), jobId);
+      const userKey = identityKey(ctx.identity);
+      const job = await jobs.cancel(userKey, jobId);
       if (!job) return textResult("Nothing is running, so there was nothing to cancel.", { found: false });
+      if (isActive(job) && !jobs.runsHere(userKey, job.jobId)) {
+        return textResult("That build is running on another WorkWrapped server instance, so it can't be cancelled from here. Ask again in a moment.", { found: true, job });
+      }
       return textResult(isActive(job) ? "Cancelling the build. Nothing will be saved." : job.stage === "cancelled" ? "That build was already cancelled. Nothing was saved." : `That build had already ${job.stage === "complete" ? "finished" : "stopped"}.`, { found: true, job });
     },
   });

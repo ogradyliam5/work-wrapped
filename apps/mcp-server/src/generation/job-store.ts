@@ -1,0 +1,214 @@
+import { createHash } from "node:crypto";
+import type { ServerConfig } from "../config";
+import { managedIdentityToken } from "../auth/credential";
+import type { JobState } from "./jobs";
+
+/**
+ * Where build progress lives between requests. One row per person (their latest build), holding
+ * only JobState: stage, percentage, message, per-source counts, report id and error text. Never
+ * content, settings or tokens.
+ *
+ * MemoryJobStore is the default (one instance). On the Organisation tier TableJobStore keeps the
+ * rows in Azure Table storage so any instance can answer a progress check and builds can be limited
+ * across instances. A build still runs, and holds its Graph token, only on the instance that took it.
+ */
+export interface JobStore {
+  /** Save a person's latest job state (`userKey` is `tid:oid`; stores only ever see a hash of it). */
+  put(userKey: string, state: JobState): Promise<void>;
+  get(userKey: string): Promise<JobState | undefined>;
+  /** Forget a person's job (delete_my_data). */
+  delete(userKey: string): Promise<void>;
+  /** Builds running on any instance now: not queued, not finished, and updated within the last two minutes. */
+  activeCount(): Promise<number>;
+}
+
+/** A running instance writes progress at least this often; a job silent for STALE_MS lost its instance. */
+export const HEARTBEAT_MS = 30_000;
+export const STALE_MS = 2 * 60_000;
+
+const RUNNING: ReadonlySet<JobState["stage"]> = new Set(["connecting", "acquiring", "analysing", "saving"]);
+
+/** Running (not queued or finished) and heard from within STALE_MS of `now`. */
+export function isRunningFresh(state: Pick<JobState, "stage" | "updatedAt">, now: number): boolean {
+  return RUNNING.has(state.stage) && now - Date.parse(state.updatedAt) < STALE_MS;
+}
+
+/** Table PartitionKey for a person: a hash of `tid:oid`, never the raw ids. */
+export function jobPartitionKey(userKey: string): string {
+  return createHash("sha256").update(`workwrapped-job:${userKey}`).digest("hex");
+}
+
+export class MemoryJobStore implements JobStore {
+  private readonly rows = new Map<string, JobState>();
+  constructor(private readonly now: () => Date = () => new Date()) {}
+
+  async put(userKey: string, state: JobState): Promise<void> {
+    this.rows.set(jobPartitionKey(userKey), structuredClone(state));
+  }
+  async get(userKey: string): Promise<JobState | undefined> {
+    const row = this.rows.get(jobPartitionKey(userKey));
+    return row ? structuredClone(row) : undefined;
+  }
+  async delete(userKey: string): Promise<void> {
+    this.rows.delete(jobPartitionKey(userKey));
+  }
+  async activeCount(): Promise<number> {
+    const t = this.now().getTime();
+    return [...this.rows.values()].filter((s) => isRunningFresh(s, t)).length;
+  }
+}
+
+/** One table row: JobState's fields only (objects as JSON text), keyed by the hashed person. */
+interface JobEntity {
+  PartitionKey: string;
+  RowKey: string;
+  JobId: string;
+  Stage: string;
+  Percent: number;
+  Message: string;
+  Counts: string;
+  StartedAt: string;
+  UpdatedAt: string;
+  CompletedAt?: string;
+  ReportId?: string;
+  Error?: string;
+}
+
+const ROW_KEY = "latest";
+const TABLE_API_VERSION = "2020-12-06";
+
+function toEntity(userKey: string, s: JobState): JobEntity {
+  return {
+    PartitionKey: jobPartitionKey(userKey),
+    RowKey: ROW_KEY,
+    JobId: s.jobId,
+    Stage: s.stage,
+    Percent: s.percent,
+    Message: s.message,
+    Counts: JSON.stringify(s.counts),
+    StartedAt: s.startedAt,
+    UpdatedAt: s.updatedAt,
+    ...(s.completedAt ? { CompletedAt: s.completedAt } : {}),
+    ...(s.reportId ? { ReportId: s.reportId } : {}),
+    ...(s.error ? { Error: JSON.stringify(s.error) } : {}),
+  };
+}
+
+function parseJson<T>(text: string | undefined, fallback: T): T {
+  try {
+    return text ? (JSON.parse(text) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function fromEntity(e: JobEntity): JobState {
+  return {
+    jobId: e.JobId,
+    stage: e.Stage as JobState["stage"],
+    percent: Number(e.Percent) || 0,
+    message: e.Message ?? "",
+    counts: parseJson<Record<string, number>>(e.Counts, {}),
+    startedAt: e.StartedAt,
+    updatedAt: e.UpdatedAt,
+    ...(e.CompletedAt ? { completedAt: e.CompletedAt } : {}),
+    ...(e.ReportId ? { reportId: e.ReportId } : {}),
+    ...(e.Error ? { error: parseJson<NonNullable<JobState["error"]>>(e.Error, { code: "failed", message: "" }) } : {}),
+  };
+}
+
+export interface TableJobStoreOptions {
+  /** https://<account>.table.core.windows.net/<table> (WW_JOB_TABLE_URL). */
+  tableUrl: string;
+  /** Bearer token for https://storage.azure.com/ (the managed identity). */
+  getToken: () => Promise<string>;
+  fetch?: typeof fetch;
+  now?: () => Date;
+}
+
+/**
+ * Azure Table storage over its REST API with `fetch` (no SDK): insert-or-replace entity, get entity,
+ * delete entity and a filtered query. Authenticated with a managed-identity token (Storage Table
+ * Data Contributor on the table).
+ */
+export class TableJobStore implements JobStore {
+  private readonly base: string;
+  private readonly doFetch: typeof fetch;
+  private readonly now: () => Date;
+
+  constructor(private readonly opts: TableJobStoreOptions) {
+    this.base = opts.tableUrl.replace(/\/+$/, "");
+    this.doFetch = opts.fetch ?? fetch;
+    this.now = opts.now ?? (() => new Date());
+  }
+
+  private async request(path: string, init: { method: string; body?: unknown; headers?: Record<string, string> }): Promise<Response> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${await this.opts.getToken()}`,
+      "x-ms-version": TABLE_API_VERSION,
+      "x-ms-date": this.now().toUTCString(),
+      Accept: "application/json;odata=nometadata",
+      ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    };
+    const res = await this.doFetch(`${this.base}${path}`, {
+      method: init.method,
+      headers,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res;
+  }
+
+  private entityPath(userKey: string): string {
+    return `(PartitionKey='${jobPartitionKey(userKey)}',RowKey='${ROW_KEY}')`;
+  }
+
+  async put(userKey: string, state: JobState): Promise<void> {
+    const res = await this.request(this.entityPath(userKey), { method: "PUT", body: toEntity(userKey, state) });
+    if (!res.ok) throw new Error(`Job progress couldn't be saved (Table storage ${res.status}).`);
+  }
+
+  async get(userKey: string): Promise<JobState | undefined> {
+    const res = await this.request(this.entityPath(userKey), { method: "GET" });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`Job progress couldn't be read (Table storage ${res.status}).`);
+    return fromEntity((await res.json()) as JobEntity);
+  }
+
+  async delete(userKey: string): Promise<void> {
+    const res = await this.request(this.entityPath(userKey), { method: "DELETE", headers: { "If-Match": "*" } });
+    if (!res.ok && res.status !== 404) throw new Error(`Job progress couldn't be deleted (Table storage ${res.status}).`);
+  }
+
+  async activeCount(): Promise<number> {
+    const now = this.now().getTime();
+    const since = new Date(now - STALE_MS).toISOString();
+    const filter = `UpdatedAt ge '${since}'`;
+    let count = 0;
+    let next: { pk?: string; rk?: string } | undefined = {};
+    while (next) {
+      const q = new URLSearchParams({ $filter: filter, $select: "Stage,UpdatedAt" });
+      if (next.pk) q.set("NextPartitionKey", next.pk);
+      if (next.rk) q.set("NextRowKey", next.rk);
+      const res = await this.request(`()?${q.toString()}`, { method: "GET" });
+      if (!res.ok) throw new Error(`Job progress couldn't be counted (Table storage ${res.status}).`);
+      const page = (await res.json()) as { value?: Array<Pick<JobEntity, "Stage" | "UpdatedAt">> };
+      count += (page.value ?? []).filter((e) => isRunningFresh({ stage: e.Stage as JobState["stage"], updatedAt: e.UpdatedAt }, now)).length;
+      const pk = res.headers.get("x-ms-continuation-NextPartitionKey") ?? undefined;
+      const rk = res.headers.get("x-ms-continuation-NextRowKey") ?? undefined;
+      next = pk ? { pk, rk } : undefined;
+    }
+    return count;
+  }
+}
+
+/** Table storage when WW_JOB_TABLE_URL is set (Organisation tier), memory otherwise. */
+export function createJobStore(config: Pick<ServerConfig, "generation" | "managedIdentityClientId">): JobStore {
+  const tableUrl = config.generation.tableUrl;
+  if (!tableUrl) return new MemoryJobStore();
+  return new TableJobStore({
+    tableUrl,
+    getToken: managedIdentityToken({ resource: "https://storage.azure.com/", ...(config.managedIdentityClientId ? { clientId: config.managedIdentityClientId } : {}) }),
+  });
+}

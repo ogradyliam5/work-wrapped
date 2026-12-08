@@ -40,12 +40,22 @@ interface CachedAssertion {
   expiresAt: number;
 }
 
+/** Token for `api://AzureADTokenExchange`: the federated assertion for on-behalf-of (its outcome is reported by /healthz). */
+export function managedIdentityAssertion(options: ManagedIdentityOptions = {}): () => Promise<string> {
+  return managedIdentityToken({ ...options, resource: TOKEN_EXCHANGE_AUDIENCE, reportStatus: true });
+}
+
 /**
- * Token for `api://AzureADTokenExchange` from the managed identity endpoint.
+ * Token for any Azure resource (for example `https://storage.azure.com/` for job progress in Table
+ * storage) from the managed identity endpoint, cached until five minutes before it expires.
  * App Service and Container Apps expose IDENTITY_ENDPOINT + IDENTITY_HEADER (api-version
  * 2019-08-01); elsewhere we fall back to the Azure Instance Metadata Service.
  */
-export function managedIdentityAssertion(options: ManagedIdentityOptions = {}): () => Promise<string> {
+export function managedIdentityToken(options: ManagedIdentityOptions & { resource: string; reportStatus?: boolean }): () => Promise<string> {
+  const resource = options.resource;
+  const report = (patch: Partial<typeof credentialStatus>) => {
+    if (options.reportStatus) Object.assign(credentialStatus, patch);
+  };
   const doFetch = options.fetch ?? fetch;
   const env = options.env ?? process.env;
   const now = options.now ?? Date.now;
@@ -60,13 +70,13 @@ export function managedIdentityAssertion(options: ManagedIdentityOptions = {}): 
     if (endpoint && header) {
       url = new URL(endpoint);
       url.searchParams.set("api-version", "2019-08-01");
-      url.searchParams.set("resource", TOKEN_EXCHANGE_AUDIENCE);
+      url.searchParams.set("resource", resource);
       if (options.clientId) url.searchParams.set("client_id", options.clientId);
       headers["X-IDENTITY-HEADER"] = header;
     } else {
       url = new URL("http://169.254.169.254/metadata/identity/oauth2/token");
       url.searchParams.set("api-version", "2018-02-01");
-      url.searchParams.set("resource", TOKEN_EXCHANGE_AUDIENCE);
+      url.searchParams.set("resource", resource);
       if (options.clientId) url.searchParams.set("client_id", options.clientId);
       headers.Metadata = "true";
     }
@@ -81,7 +91,7 @@ export function managedIdentityAssertion(options: ManagedIdentityOptions = {}): 
     const expiresOn = Number(json.expires_on);
     const expiresAt = Number.isFinite(expiresOn) && expiresOn > 0 ? expiresOn * 1000 : now() + Number(json.expires_in ?? 3600) * 1000;
     cached = { token: json.access_token, expiresAt };
-    Object.assign(credentialStatus, { state: "ok", checkedAt: new Date(now()).toISOString(), detail: undefined });
+    report({ state: "ok", checkedAt: new Date(now()).toISOString(), detail: undefined });
     return json.access_token;
   }
 
@@ -89,7 +99,7 @@ export function managedIdentityAssertion(options: ManagedIdentityOptions = {}): 
     if (cached && cached.expiresAt - 5 * 60_000 > now()) return cached.token;
     inflight ??= request()
       .catch((err: unknown) => {
-        Object.assign(credentialStatus, { state: "failed", checkedAt: new Date(now()).toISOString(), detail: err instanceof Error ? err.message : "unknown" });
+        report({ state: "failed", checkedAt: new Date(now()).toISOString(), detail: err instanceof Error ? err.message : "unknown" });
         throw err;
       })
       .finally(() => {

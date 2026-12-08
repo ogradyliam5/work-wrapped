@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { GenerationProgress, GenerationStage } from "@workwrapped/pipeline";
+import { HEARTBEAT_MS, MemoryJobStore, STALE_MS, type JobStore } from "./job-store";
 
 /**
  * Short-lived generation job state: the only thing the server keeps between requests about a
@@ -47,25 +48,45 @@ export class JobFailure extends Error {
 
 export const CANCELLED_MESSAGE = "The build was cancelled. Nothing was saved.";
 export const FAILED_MESSAGE = "The build stopped because of an error. Nothing was saved; you can start again.";
+export const INTERRUPTED_MESSAGE = "That build was interrupted. Start again.";
+const WAITING_MESSAGE = "Waiting for a free slot (other stories are being built)";
 
 interface Entry {
+  userKey: string;
   state: JobState;
   controller: AbortController;
   waiters: Set<() => void>;
   expiresAt: number;
-  /** Set while the job waits for a free slot; cancelling a queued job removes it. */
-  queued?: () => void;
+  task: JobTask;
+  /** Set while the job waits in this instance's queue. */
+  queued: boolean;
+  /** Forgotten (delete_my_data): nothing about it is written again. */
+  forgotten?: boolean;
+  heartbeat?: ReturnType<typeof setInterval>;
+  lastWrite?: { at: number; stage: GenerationStage };
 }
 
 export interface JobManagerOptions {
   /** Builds at once on this instance (WW_MAX_CONCURRENT_JOBS, default 1); more wait as "queued". */
   maxConcurrent?: number;
+  /** Builds at once across every instance sharing the store (WW_MAX_CONCURRENT_JOBS_TOTAL). Unset: per instance only. */
+  maxConcurrentTotal?: number;
   /** How long a finished job's state is kept (WW_JOB_TTL_MINUTES). */
   ttlMs?: number;
   now?: () => Date;
+  /** Where job state is written through to: memory (default) or Azure Table storage (Organisation tier). */
+  store?: JobStore;
+  /** A build's instance writes progress at least this often (default 30 s). */
+  heartbeatMs?: number;
+  /** A job over the total limit re-checks this often (default 15 s). */
+  recheckMs?: number;
+  /** How often a progress check for a build on another instance re-reads the store (default 1 s). */
+  pollMs?: number;
 }
 
 const ACTIVE: ReadonlySet<GenerationStage> = new Set(["queued", "connecting", "acquiring", "analysing", "saving"]);
+/** Progress is written at most this often, except when the stage changes. */
+const WRITE_EVERY_MS = 5_000;
 
 export const isActive = (s: Pick<JobState, "stage">) => ACTIVE.has(s.stage);
 
@@ -73,76 +94,79 @@ export class JobManager {
   private readonly byUser = new Map<string, Entry[]>();
   private readonly queue: Entry[] = [];
   private running = 0;
+  private recheck?: ReturnType<typeof setTimeout>;
   private readonly maxConcurrent: number;
+  private readonly maxConcurrentTotal?: number;
   private readonly ttlMs: number;
   private readonly now: () => Date;
+  private readonly store: JobStore;
+  private readonly heartbeatMs: number;
+  private readonly recheckMs: number;
+  private readonly pollMs: number;
 
   constructor(opts: JobManagerOptions = {}) {
     this.maxConcurrent = Math.max(1, opts.maxConcurrent ?? 1);
+    this.maxConcurrentTotal = opts.maxConcurrentTotal;
     this.ttlMs = opts.ttlMs ?? 30 * 60_000;
     this.now = opts.now ?? (() => new Date());
+    this.store = opts.store ?? new MemoryJobStore(this.now);
+    this.heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
+    this.recheckMs = opts.recheckMs ?? 15_000;
+    this.pollMs = opts.pollMs ?? 1_000;
   }
 
-  /** Start a job, or return the person's job that is already active (one active job per person). */
+  /** Start a job, or return the person's job that is already active here or on another instance. */
   async start(userKey: string, task: JobTask): Promise<{ state: JobState; existing: boolean }> {
     this.sweep();
-    const active = this.entries(userKey).find((e) => isActive(e.state));
-    if (active) return { state: this.snapshot(active), existing: true };
+    const local = this.entries(userKey).find((e) => isActive(e.state));
+    if (local) return { state: this.snapshot(local), existing: true };
+    const remote = await this.remote(userKey);
+    if (remote && isActive(remote)) return { state: remote, existing: true };
 
     const ts = this.now().toISOString();
     const entry: Entry = {
+      userKey,
       state: { jobId: `job_${randomUUID()}`, stage: "queued", percent: 0, message: "Waiting to start", counts: {}, startedAt: ts, updatedAt: ts },
       controller: new AbortController(),
       waiters: new Set(),
       expiresAt: this.now().getTime() + this.ttlMs,
+      task,
+      queued: true,
     };
     this.byUser.set(userKey, [entry, ...this.entries(userKey)].slice(0, 3));
-
-    const run = async () => {
-      entry.queued = undefined;
-      this.running++;
-      try {
-        if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
-        const { reportId } = await task({
-          signal: entry.controller.signal,
-          onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.message, ...(p.counts ? { counts: p.counts } : {}) }),
-        });
-        if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
-        this.update(entry, { stage: "complete", percent: 100, message: "Your story is ready", reportId, completedAt: this.now().toISOString() });
-      } catch (err) {
-        this.fail(entry, err);
-      } finally {
-        this.running--;
-        this.next();
-      }
-    };
-
-    if (this.running < this.maxConcurrent) void run();
-    else {
-      entry.queued = () => void run();
-      this.queue.push(entry);
-      this.update(entry, { message: "Waiting for a free slot (another story is being built)" });
-    }
+    // The instance that took the build keeps its row fresh, so other instances know it is alive.
+    entry.heartbeat = setInterval(() => this.update(entry, {}, true), this.heartbeatMs);
+    entry.heartbeat.unref?.();
+    this.persist(entry, true);
+    this.queue.push(entry);
+    await this.pump();
+    if (entry.queued && entry.state.message !== WAITING_MESSAGE) this.update(entry, { message: WAITING_MESSAGE }, true);
     return { state: this.snapshot(entry), existing: false };
   }
 
-  /** The caller's job by id, or their most recent job. */
+  /** The caller's job by id, or their most recent job; a build on another instance comes from the store. */
   async get(userKey: string, jobId?: string): Promise<JobState | undefined> {
     this.sweep();
     const entry = this.find(userKey, jobId);
-    return entry ? this.snapshot(entry) : undefined;
+    if (entry) return this.snapshot(entry);
+    const remote = await this.remote(userKey);
+    return remote && (!jobId || remote.jobId === jobId) ? remote : undefined;
   }
 
-  /** Cancel the caller's job (by id, or their active one). A queued job is cancelled at once. */
+  /** Whether this instance runs the job (and so can cancel it). */
+  runsHere(userKey: string, jobId?: string): boolean {
+    return !!this.find(userKey, jobId);
+  }
+
+  /** Cancel the caller's job (by id, or their active one) on this instance. A queued job is cancelled at once. */
   async cancel(userKey: string, jobId?: string): Promise<JobState | undefined> {
     const list = this.entries(userKey);
     const entry = jobId ? list.find((e) => e.state.jobId === jobId) : list.find((e) => isActive(e.state));
-    if (!entry) return undefined;
+    if (!entry) return this.get(userKey, jobId);
     if (isActive(entry.state)) {
       entry.controller.abort();
       if (entry.queued) {
-        this.queue.splice(this.queue.indexOf(entry), 1);
-        entry.queued = undefined;
+        this.dequeue(entry);
         this.fail(entry, new JobFailure("cancelled", CANCELLED_MESSAGE));
       }
     }
@@ -152,7 +176,8 @@ export class JobManager {
   /** Resolve when the job changes or `timeoutMs` passes (long-poll for progress). */
   async waitForChange(userKey: string, jobId: string, timeoutMs: number, signal?: AbortSignal): Promise<JobState | undefined> {
     const entry = this.find(userKey, jobId);
-    if (!entry || !isActive(entry.state)) return entry ? this.snapshot(entry) : undefined;
+    if (!entry) return this.pollRemote(userKey, jobId, timeoutMs, signal);
+    if (!isActive(entry.state)) return this.snapshot(entry);
     await new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);
@@ -171,15 +196,17 @@ export class JobManager {
   async forget(userKey: string): Promise<number> {
     const list = this.entries(userKey);
     for (const e of list) {
-      if (!isActive(e.state)) continue;
-      e.controller.abort();
-      if (e.queued) {
-        this.queue.splice(this.queue.indexOf(e), 1);
-        e.queued = undefined;
+      e.forgotten = true;
+      if (isActive(e.state)) {
+        e.controller.abort();
+        if (e.queued) this.dequeue(e);
       }
+      clearInterval(e.heartbeat);
     }
     this.byUser.delete(userKey);
-    return list.length;
+    const remote = list.length ? undefined : await this.remote(userKey);
+    await this.store.delete(userKey).catch((err: unknown) => this.logStoreError(err));
+    return list.length + (remote ? 1 : 0);
   }
 
   /** Builds running on this instance now. */
@@ -187,8 +214,53 @@ export class JobManager {
     return this.running;
   }
 
-  private next() {
-    while (this.running < this.maxConcurrent && this.queue.length) this.queue.shift()?.queued?.();
+  // ---------------------------------------------------------------- running
+
+  private async pump(): Promise<void> {
+    while (this.queue.length && this.running < this.maxConcurrent) {
+      if (this.maxConcurrentTotal !== undefined) {
+        const busy = await this.store.activeCount().catch((err: unknown) => (this.logStoreError(err), 0));
+        if (busy >= this.maxConcurrentTotal) {
+          // Over the limit across instances: wait as queued and look again shortly.
+          for (const e of this.queue) if (e.state.message !== WAITING_MESSAGE) this.update(e, { message: WAITING_MESSAGE }, true);
+          clearTimeout(this.recheck);
+          this.recheck = setTimeout(() => void this.pump(), this.recheckMs);
+          this.recheck.unref?.();
+          return;
+        }
+        if (!this.queue.length || this.running >= this.maxConcurrent) return;
+      }
+      const entry = this.queue.shift()!;
+      void this.run(entry);
+    }
+  }
+
+  private async run(entry: Entry): Promise<void> {
+    entry.queued = false;
+    this.running++;
+    try {
+      if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
+      // Running from now on, for the limit across instances too.
+      this.update(entry, { stage: "connecting", message: "Starting" }, true);
+      const { reportId } = await entry.task({
+        signal: entry.controller.signal,
+        onProgress: (p) => this.update(entry, { stage: p.stage, percent: p.percent, message: p.message, ...(p.counts ? { counts: p.counts } : {}) }),
+      });
+      if (entry.controller.signal.aborted) throw new JobFailure("cancelled", CANCELLED_MESSAGE);
+      this.update(entry, { stage: "complete", percent: 100, message: "Your story is ready", reportId, completedAt: this.now().toISOString() }, true);
+    } catch (err) {
+      this.fail(entry, err);
+    } finally {
+      clearInterval(entry.heartbeat);
+      this.running--;
+      void this.pump();
+    }
+  }
+
+  private dequeue(entry: Entry) {
+    const i = this.queue.indexOf(entry);
+    if (i >= 0) this.queue.splice(i, 1);
+    entry.queued = false;
   }
 
   private fail(entry: Entry, err: unknown) {
@@ -196,13 +268,20 @@ export class JobManager {
     const failure = err instanceof JobFailure ? err : aborted ? new JobFailure("cancelled", CANCELLED_MESSAGE) : new JobFailure("failed", FAILED_MESSAGE);
     // Internals stay in the server log only, by message; never in job state.
     if (!(err instanceof JobFailure) && !aborted) console.error("[jobs] build failed:", err instanceof Error ? err.message : err);
-    this.update(entry, {
-      stage: failure.code === "cancelled" ? "cancelled" : "failed",
-      message: failure.message,
-      error: { code: failure.code, message: failure.message, ...(failure.scopes ? { scopes: failure.scopes } : {}) },
-      completedAt: this.now().toISOString(),
-    });
+    clearInterval(entry.heartbeat);
+    this.update(
+      entry,
+      {
+        stage: failure.code === "cancelled" ? "cancelled" : "failed",
+        message: failure.message,
+        error: { code: failure.code, message: failure.message, ...(failure.scopes ? { scopes: failure.scopes } : {}) },
+        completedAt: this.now().toISOString(),
+      },
+      true,
+    );
   }
+
+  // ---------------------------------------------------------------- state
 
   private find(userKey: string, jobId?: string): Entry | undefined {
     const list = this.entries(userKey);
@@ -213,12 +292,67 @@ export class JobManager {
     return this.byUser.get(userKey) ?? [];
   }
 
-  private update(entry: Entry, patch: Partial<JobState>) {
+  private update(entry: Entry, patch: Partial<JobState>, force = false) {
     // Progress never goes backwards and never claims 100% before completion.
     const percent = patch.percent === undefined ? entry.state.percent : patch.stage === "complete" ? 100 : Math.min(99, Math.max(entry.state.percent, patch.percent));
     entry.state = { ...entry.state, ...patch, percent, updatedAt: this.now().toISOString() };
     entry.expiresAt = this.now().getTime() + this.ttlMs;
     for (const w of [...entry.waiters]) w();
+    this.persist(entry, force);
+  }
+
+  /** Write through to the store: at once on a new stage, otherwise at most every few seconds. Never fatal. */
+  private persist(entry: Entry, force: boolean) {
+    if (entry.forgotten) return;
+    const t = this.now().getTime();
+    const last = entry.lastWrite;
+    if (!force && last && last.stage === entry.state.stage && t - last.at < WRITE_EVERY_MS) return;
+    entry.lastWrite = { at: t, stage: entry.state.stage };
+    void this.store.put(entry.userKey, structuredClone(entry.state)).catch((err: unknown) => this.logStoreError(err));
+  }
+
+  /**
+   * The person's job as another instance last wrote it. A build that went quiet for two minutes lost its
+   * instance (restart or scale-in): its token went with it, so it is reported as interrupted.
+   */
+  private async remote(userKey: string): Promise<JobState | undefined> {
+    const state = await this.store.get(userKey).catch((err: unknown) => (this.logStoreError(err), undefined));
+    if (!state) return undefined;
+    const t = this.now().getTime();
+    const age = t - Date.parse(state.updatedAt);
+    if (isActive(state) && age >= STALE_MS) {
+      const interrupted: JobState = {
+        ...state,
+        stage: "failed",
+        message: INTERRUPTED_MESSAGE,
+        error: { code: "interrupted", message: INTERRUPTED_MESSAGE },
+        completedAt: new Date(t).toISOString(),
+        updatedAt: new Date(t).toISOString(),
+      };
+      void this.store.put(userKey, interrupted).catch((err: unknown) => this.logStoreError(err));
+      return interrupted;
+    }
+    if (!isActive(state) && age > this.ttlMs) return undefined;
+    return state;
+  }
+
+  private async pollRemote(userKey: string, jobId: string, timeoutMs: number, signal?: AbortSignal): Promise<JobState | undefined> {
+    const first = await this.get(userKey, jobId);
+    if (!first || !isActive(first)) return first;
+    const deadline = Date.now() + Math.max(0, timeoutMs);
+    let current = first;
+    while (Date.now() < deadline && !signal?.aborted) {
+      await new Promise((r) => setTimeout(r, Math.min(this.pollMs, Math.max(0, deadline - Date.now()))));
+      const next = await this.get(userKey, jobId);
+      if (!next) return current;
+      if (next.updatedAt !== current.updatedAt || next.stage !== current.stage) return next;
+      current = next;
+    }
+    return current;
+  }
+
+  private logStoreError(err: unknown) {
+    console.error("[jobs] job store:", err instanceof Error ? err.message : err);
   }
 
   private snapshot(entry: Entry): JobState {

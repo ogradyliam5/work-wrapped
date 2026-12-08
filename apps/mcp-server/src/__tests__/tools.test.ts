@@ -6,6 +6,7 @@ import { ADAPTIVE_CARD_META_KEY, APP_META_KEY, PLAYER_META_KEY, runTool, type Pl
 import { MemoryLedgerStore, OutdatedReportError } from "../store";
 import { ConsentRequiredError, qualifyScopes } from "../auth/obo";
 import { JobManager, type JobState } from "../generation/jobs";
+import { MemoryJobStore } from "../generation/job-store";
 import type { JobRunner } from "../generation/runner";
 import { ALICE, BOB, harness, sc, seed, textOf, type Harness } from "./helpers";
 
@@ -496,5 +497,26 @@ describe("open_wrapped without a story (MCP App setup and progress views)", () =
     const r = await h.call("open_wrapped", {});
     expect(sc(r)).toMatchObject({ hasReport: false, generateUrl: "https://wrapped.example/#/generate" });
     expect(r._meta?.[APP_META_KEY]).toBeUndefined();
+  });
+});
+
+describe("builds across instances (Organisation tier)", () => {
+  it("answers 'that build was interrupted, start again' after the building instance restarts", async () => {
+    const clock = { now: new Date("2026-12-06T12:00:00Z") };
+    const jobStore = new MemoryJobStore(() => clock.now);
+    const never: JobRunner = () => () => new Promise(() => undefined);
+    const a = harness({ runner: never, jobStore, now: () => clock.now }, { WW_ALLOW_DEMO: "true" });
+    const b = harness({ runner: never, jobStore, now: () => clock.now }, { WW_ALLOW_DEMO: "true" });
+    const started = sc<{ job: JobState }>(await a.call("start_generation", {})).job;
+    // Another instance answers from the shared store while the build is alive...
+    expect(sc(await b.call("get_generation_status", {}))).toMatchObject({ found: true, job: { jobId: started.jobId } });
+    const cancel = await b.call("cancel_generation", {});
+    expect(textOf(cancel)).toMatch(/another/i);
+    // ...and once it has been silent for over two minutes (its instance restarted), says so instead of "not found".
+    clock.now = new Date(clock.now.getTime() + 3 * 60_000);
+    const r = await b.call("get_generation_status", { jobId: started.jobId });
+    expect(sc(r)).toMatchObject({ found: true, job: { stage: "failed", error: { code: "interrupted" } } });
+    expect(textOf(r)).toMatch(/That build was interrupted\. Start again\./);
+    expect(sc(await b.call("start_generation", {}))).toMatchObject({ started: true });
   });
 });

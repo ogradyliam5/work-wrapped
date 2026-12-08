@@ -57,8 +57,17 @@ export interface ServerConfig {
    */
   serverBuilds: boolean;
   /** Server builds (Copilot add-on): builds at once on this instance (more wait as queued) and how long finished job state is kept. */
-  generation: { maxConcurrent: number; jobTtlMinutes: number };
+  generation: {
+    maxConcurrent: number;
+    jobTtlMinutes: number;
+    /** Organisation tier: Azure Table for build progress (WW_JOB_TABLE_URL), so any instance can answer a progress check. */
+    tableUrl?: string;
+    /** Builds at once across all instances (WW_MAX_CONCURRENT_JOBS_TOTAL); unset means a per-instance limit only. */
+    maxConcurrentTotal?: number;
+  };
   devUser: { id: string; displayName: string };
+  /** User-assigned managed identity (WW_MANAGED_IDENTITY_CLIENT_ID): the on-behalf-of credential and, on Organisation, Table storage access. */
+  managedIdentityClientId?: string;
   entra?: EntraConfig;
 }
 
@@ -169,8 +178,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     generation: {
       maxConcurrent: Math.max(1, Math.floor(Number(env.WW_MAX_CONCURRENT_JOBS ?? 1)) || 1),
       jobTtlMinutes: Math.max(5, Math.floor(Number(env.WW_JOB_TTL_MINUTES ?? 30)) || 30),
+      ...(env.WW_JOB_TABLE_URL ? { tableUrl: trimSlash(env.WW_JOB_TABLE_URL) } : {}),
+      ...(Number(env.WW_MAX_CONCURRENT_JOBS_TOTAL) >= 1 ? { maxConcurrentTotal: Math.floor(Number(env.WW_MAX_CONCURRENT_JOBS_TOTAL)) } : {}),
     },
     devUser: { id: env.WW_DEV_USER_ID ?? "dev-user", displayName: env.WW_DEV_USER_NAME ?? "Dev User" },
+    ...(env.WW_MANAGED_IDENTITY_CLIENT_ID ? { managedIdentityClientId: env.WW_MANAGED_IDENTITY_CLIENT_ID } : {}),
     entra,
   };
 }
