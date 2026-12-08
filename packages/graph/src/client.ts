@@ -214,6 +214,22 @@ export class GraphClient {
     }
   }
 
+  /**
+   * How many items a collection holds (GET {path}/$count, with an optional $filter). Returns
+   * undefined when the service can't count them; only cancellation is ever thrown.
+   */
+  async count(path: string, filter: string | undefined, scopes: string[]): Promise<number | undefined> {
+    const qs = filter ? `?$filter=${encodeURIComponent(filter).replace(/%24/g, "$")}` : "";
+    try {
+      const text = await this.request<string>(`${path}/$count${qs}`, { scopes, raw: true, headers: { ConsistencyLevel: "eventual" } });
+      const n = Number(String(text).trim());
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    } catch (e) {
+      if (isAbortError(e)) throw e;
+      return undefined;
+    }
+  }
+
   get<T = unknown>(pathOrUrl: string, scopes: string[], headers?: Record<string, string>): Promise<T> {
     return this.request<T>(pathOrUrl, { scopes, headers });
   }

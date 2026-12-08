@@ -150,8 +150,11 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
 
   const requested = SOURCE_ORDER.filter((s) => prefs.sources?.[s]);
   let finished = 0;
-  const progress = (p: Omit<AcquisitionProgress, "percent">) =>
-    opts.onProgress?.({ ...p, percent: requested.length ? Math.round((finished / requested.length) * 100) : 100 });
+  const expected = new Map<SourceType, number>();
+  const progress = (p: Omit<AcquisitionProgress, "percent" | "expected">) => {
+    const total = p.source ? expected.get(p.source) : undefined;
+    opts.onProgress?.({ ...p, ...(total !== undefined ? { expected: total } : {}), percent: requested.length ? Math.round((finished / requested.length) * 100) : 100 });
+  };
 
   const cover = (source: SourceType, patch: Partial<SourceCoverage> & Pick<SourceCoverage, "status">): SourceCoverage => {
     const records = sinks.get(source) ?? [];
@@ -230,6 +233,10 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
       },
       note: (m) => notes.push(m),
       timeUp,
+      expect: (total) => {
+        expected.set(source, total);
+        progress({ source, phase: "page", recordsRetrieved: sink.length, pages: checkpoint.pages });
+      },
     };
     try {
       const outcome = await runner(ctx);

@@ -84,4 +84,6 @@ export interface AcquisitionProgress {
   /** Overall progress across requested sources, 0..100. */
   percent: number;
   message?: string;
+  /** How many items the source is expected to hold, when known (mail counts its folders up front). */
+  expected?: number;
 }

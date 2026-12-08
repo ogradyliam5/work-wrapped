@@ -27,6 +27,8 @@ export interface SourceContext {
   note(message: string): void;
   /** True once the run's reading ceiling (limits.maxDurationMs) has passed: stop paging and mark the source truncated. */
   timeUp(): boolean;
+  /** How many items this source is expected to hold, when the service can say: progress reads "of about N". */
+  expect(total: number): void;
 }
 
 /** The note a source writes when the reading ceiling stops it. */

@@ -127,7 +127,7 @@ describe("acquireDataset", () => {
     const summer: ReportingPeriod = { kind: "custom", start: "2026-04-01", end: "2026-09-30", timeZone: "Europe/Dublin", label: "Summer" };
     await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: summer, preferences: prefs({ sources: { "mail-sent": true, calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
     // Mail is read month by month (in the user's zone); together the slices cover the DST-correct period.
-    const filters = g.calls.filter((c) => c.path.startsWith("/me/mailFolders/sentitems/messages") && c.url.searchParams.get("$filter")).map((c) => c.url.searchParams.get("$filter")!);
+    const filters = g.calls.filter((c) => c.path.startsWith("/me/mailFolders/sentitems/messages?") && c.url.searchParams.get("$filter")).map((c) => c.url.searchParams.get("$filter")!);
     expect(filters).toContain("sentDateTime ge 2026-03-31T23:00:00Z and sentDateTime lt 2026-04-30T23:00:00Z");
     expect(filters).toContain("sentDateTime ge 2026-08-31T23:00:00Z and sentDateTime lt 2026-09-30T23:00:00Z");
     expect(filters).toHaveLength(6);
@@ -353,7 +353,7 @@ describe("acquireDataset", () => {
       [
         "/me/mailFolders/sentitems/messages",
         (r) => {
-          if (!throttled && (r.url.searchParams.get("$filter") ?? "").includes("ge 2026-05-31T23:00:00Z")) {
+          if (!throttled && !r.path.includes("$count") && (r.url.searchParams.get("$filter") ?? "").includes("ge 2026-05-31T23:00:00Z")) {
             throttled = true;
             return graphError(429, "TooManyRequests", "Slow down", { "Retry-After": "0" });
           }
@@ -365,6 +365,21 @@ describe("acquireDataset", () => {
     expect(throttled).toBe(true);
     expect(dataset.mail.map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
     expect(dataset.coverage.find((c) => c.source === "mail-sent")?.status).toBe("complete");
+  });
+
+  it("tells progress how many messages to expect when Outlook can count them", async () => {
+    const g = tenant([["/me/mailFolders/sentitems/messages/$count", () => json(40)]]);
+    const seen: AcquisitionProgress[] = [];
+    await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep, onProgress: (p) => seen.push(p) });
+    expect(seen.some((p) => p.source === "mail-sent" && p.expected === 480)).toBe(true);
+  });
+
+  it("reads normally when counting isn't supported", async () => {
+    const g = tenant([["/me/mailFolders/sentitems/messages/$count", () => graphError(400, "BadRequest", "Unsupported")]]);
+    const seen: AcquisitionProgress[] = [];
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep, onProgress: (p) => seen.push(p) });
+    expect(seen.some((p) => p.expected !== undefined)).toBe(false);
+    expect(dataset.mail.map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
   });
 });
 

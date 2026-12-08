@@ -96,13 +96,9 @@ const SLICE_CONCURRENCY = 4;
 
 /** GET /me/mailFolders/sentitems/messages filtered on sentDateTime, one slice per month. */
 export async function fetchSentMail(ctx: SourceContext): Promise<SourceOutcome> {
-  const url = (sl: MailSlice) =>
-    `/me/mailFolders/sentitems/messages${query({
-      $filter: `sentDateTime ge ${odataDate(sl.start)} and sentDateTime lt ${odataDate(sl.end)}`,
-      $select: select(ctx.snippets),
-      $top: ctx.limits.mailPageSize,
-    })}`;
-  return readSlices(ctx, url, "sent", () => true);
+  const collection = "/me/mailFolders/sentitems/messages";
+  const filter = (sl: MailSlice) => `sentDateTime ge ${odataDate(sl.start)} and sentDateTime lt ${odataDate(sl.end)}`;
+  return readSlices(ctx, collection, filter, "sent", () => true);
 }
 
 /**
@@ -113,13 +109,8 @@ export async function fetchSentMail(ctx: SourceContext): Promise<SourceOutcome> 
  */
 export async function fetchReceivedMail(ctx: SourceContext): Promise<SourceOutcome> {
   const excluded = await resolveExcludedFolderIds(ctx);
-  const url = (sl: MailSlice) =>
-    `/me/messages${query({
-      $filter: `receivedDateTime ge ${odataDate(sl.start)} and receivedDateTime lt ${odataDate(sl.end)} and isDraft eq false`,
-      $select: select(ctx.snippets),
-      $top: ctx.limits.mailPageSize,
-    })}`;
-  return readSlices(ctx, url, "received", (m) => !(m.parentFolderId && excluded.has(m.parentFolderId)));
+  const filter = (sl: MailSlice) => `receivedDateTime ge ${odataDate(sl.start)} and receivedDateTime lt ${odataDate(sl.end)} and isDraft eq false`;
+  return readSlices(ctx, "/me/messages", filter, "received", (m) => !(m.parentFolderId && excluded.has(m.parentFolderId)));
 }
 
 const EXCLUDED_FOLDERS = ["sentitems", "drafts", "outbox", "junkemail"] as const;
@@ -144,10 +135,23 @@ async function resolveExcludedFolderIds(ctx: SourceContext): Promise<Set<string>
  * this; it also keeps any overlap from being counted twice). The checkpoint records each slice's
  * next page, so a cancelled run resumes without re-reading finished months.
  */
-async function readSlices(ctx: SourceContext, url: (sl: MailSlice) => string, direction: "sent" | "received", keep: (m: Message) => boolean): Promise<SourceOutcome> {
+async function readSlices(
+  ctx: SourceContext,
+  collection: string,
+  filter: (sl: MailSlice) => string,
+  direction: "sent" | "received",
+  keep: (m: Message) => boolean,
+): Promise<SourceOutcome> {
+  const url = (sl: MailSlice) => `${collection}${query({ $filter: filter(sl), $select: select(ctx.snippets), $top: ctx.limits.mailPageSize })}`;
   const prior = parseCursor<MailCursor>(ctx.checkpoint.cursor);
   const state: MailCursor = prior?.v === 1 && prior.slices ? prior : { v: 1, slices: {} };
   const slices = mailSlices(ctx.start, ctx.end, ctx.period.timeZone).filter((sl) => state.slices[sl.key] !== "done");
+  // On a fresh run, ask Outlook how much there is, so progress can say "of about N". Optional: if any
+  // month can't be counted, progress just counts up.
+  if (!prior && slices.length) {
+    const counts = await Promise.all(slices.map((sl) => ctx.client.count(collection, filter(sl), ctx.scopes)));
+    if (counts.every((n): n is number => n !== undefined)) ctx.expect(counts.reduce((a, b) => a + b, 0));
+  }
   let count = 0;
   let truncated = false;
   let stop = false;

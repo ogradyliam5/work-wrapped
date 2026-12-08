@@ -47,6 +47,12 @@ const SOURCE_LABELS: Record<string, string> = {
   todo: "To Do tasks",
 };
 
+/** "Reading Emails sent (12,000 of about 150,000)", or "(12,000 so far)" when the total isn't known. */
+export function progressMessage(label: string, retrieved: number, expected?: number): string {
+  const n = (v: number) => v.toLocaleString("en-GB");
+  return expected !== undefined ? `Reading ${label} (${n(retrieved)} of about ${n(expected)})` : `Reading ${label} (${n(retrieved)} so far)`;
+}
+
 export function countBySource(d: Dataset): Record<string, number> {
   return {
     "Emails sent": d.mail.filter((m) => m.direction === "sent").length,
@@ -123,7 +129,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport>
         onProgress({
           stage: "acquiring",
           percent: Math.round(Math.min(70, 5 + p.percent * 0.65)),
-          message: p.message ?? `Reading ${SOURCE_LABELS[p.source ?? ""] ?? "Microsoft 365"} (${p.recordsRetrieved.toLocaleString("en-GB")} so far)`,
+          message: p.message ?? progressMessage(SOURCE_LABELS[p.source ?? ""] ?? "Microsoft 365", p.recordsRetrieved, p.expected),
           counts: { ...counts },
         });
       },

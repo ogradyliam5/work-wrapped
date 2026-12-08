@@ -1,6 +1,6 @@
 import { UserPreferences } from "@workwrapped/schema";
 import { describe, expect, it } from "vitest";
-import { runPipeline, type GenerationProgress } from "./run";
+import { progressMessage, runPipeline, type GenerationProgress } from "./run";
 
 const today = () => new Date("2026-12-06T12:00:00Z");
 
@@ -60,6 +60,13 @@ describe("runPipeline (demo)", () => {
     for (const s of report.slides) expect(`${s.kicker ?? ""} ${s.headline}`, s.scene).not.toMatch(/at least/i);
     const summary = report.slides.find((s) => s.scene === "summary")!;
     expect(JSON.stringify((summary.data as { stats: unknown }).stats)).not.toMatch(/\d\+/);
+  });
+});
+
+describe("progress wording", () => {
+  it("says 'of about' in progress when a total is expected", () => {
+    expect(progressMessage("Emails sent", 12_000, 150_000)).toBe("Reading Emails sent (12,000 of about 150,000)");
+    expect(progressMessage("Emails sent", 12_000)).toBe("Reading Emails sent (12,000 so far)");
   });
 });
 

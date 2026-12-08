@@ -50,6 +50,10 @@ new OneDriveLedgerStore({ tokenProvider, fetchImpl? }).save/load/list/delete
   - Up to 4 slices are read at once, and each pages through its own `$filter`.
   - A record is kept only when it falls inside its slice.
   - The checkpoint is `{ "v": 1, "slices": { "<slice start>": "<next page>" | "done" } }`, so a cancelled run resumes without re-reading finished months.
+- **Sizing:**
+  - On a fresh run, each mail slice is counted first, with `GET {collection}/$count?$filter=…` and `ConsistencyLevel: eventual`.
+  - When every slice answers, progress reads "12,000 of about 150,000". Received mail is approximate, because some folders and your own mail are excluded afterwards.
+  - Counting is optional: any error means progress just counts up. Counts are never used as headline numbers. **UNVERIFIED** on a real tenant: whether Outlook answers `$count` with this filter.
 - **Mailbox lane:** across every source, at most 4 requests to the mailbox (`/me/messages`, `/me/mailFolders`, `/me/calendarView`, `/me/events`, `/me/calendar`, `/me/mailboxSettings`) are in flight at once, as Outlook allows. A slot is released before any retry wait.
 - **No fixed caps; a reading ceiling instead.**
   - Mail, calendar, chats, channels and tasks have no count caps by default (`Infinity`), so a heavy mailbox is read in full.
