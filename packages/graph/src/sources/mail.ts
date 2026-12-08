@@ -191,10 +191,21 @@ async function readSlices(
   };
 
   // A small pool: each worker takes the next unread month until none are left or the run must stop.
+  // The first failure stops every worker (each finishes the page in hand), and only once all have
+  // stopped is the failure reported, so nothing is read after the source has given up.
   let nextIndex = 0;
+  let failure: { error: unknown } | undefined;
   const worker = async (): Promise<void> => {
-    while (!stop && nextIndex < slices.length) await readSlice(slices[nextIndex++]!);
+    while (!stop && nextIndex < slices.length) {
+      try {
+        await readSlice(slices[nextIndex++]!);
+      } catch (error) {
+        failure ??= { error };
+        stop = true;
+      }
+    }
   };
   await Promise.all(Array.from({ length: Math.min(SLICE_CONCURRENCY, slices.length) }, worker));
+  if (failure) throw failure.error;
   return { count, truncated, partial: false, exhaustive: !truncated };
 }

@@ -381,5 +381,24 @@ describe("acquireDataset", () => {
     expect(seen.some((p) => p.expected !== undefined)).toBe(false);
     expect(dataset.mail.map((m) => m.id).sort()).toEqual(["s1", "s2", "s3"]);
   });
+
+  it("stops every month's reader when one month fails, so nothing is read after the source gives up", async () => {
+    const g = tenant([
+      [
+        "/me/mailFolders/sentitems/messages",
+        async (r) => {
+          if ((r.url.searchParams.get("$filter") ?? "").includes("ge 2026-01-01T00:00:00Z")) return graphError(500, "InternalServerError", "Boom");
+          await new Promise((res) => setTimeout(res, 5));
+          const n = Number((r.url.searchParams.get("$skiptoken") ?? "x-0").split("-")[1]);
+          return n < 5 ? json({ value: [], "@odata.nextLink": `${G}/me/mailFolders/sentitems/messages?$skiptoken=x-${n + 1}` }) : json({ value: [] });
+        },
+      ],
+    ]);
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep });
+    expect(dataset.coverage.find((c) => c.source === "mail-sent")?.status).not.toBe("complete");
+    const callsAtReturn = g.calls.length;
+    await new Promise((res) => setTimeout(res, 100));
+    expect(g.calls.length).toBe(callsAtReturn);
+  });
 });
 
