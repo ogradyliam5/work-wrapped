@@ -3,7 +3,7 @@ import type { TaskRecord } from "@workwrapped/schema";
 import { batchItemError } from "../client";
 import { toIanaTimeZone } from "../timezones";
 import { dateTimeTimeZoneToIso } from "../util";
-import { inPeriod, parseCursor, type SourceContext, type SourceOutcome } from "./context";
+import { ceilingNote, inPeriod, parseCursor, type SourceContext, type SourceOutcome } from "./context";
 
 function relevant(t: TaskRecord, ctx: SourceContext): boolean {
   return inPeriod(t.createdAt, ctx) || inPeriod(t.completedAt, ctx) || inPeriod(t.dueAt, ctx);
@@ -59,6 +59,11 @@ export async function fetchPlannerTasks(ctx: SourceContext): Promise<SourceOutco
       ctx.note(`Stopped after ${raw.length} Planner tasks (limit maxTasks).`);
       break;
     }
+    if (page.nextLink && ctx.timeUp()) {
+      truncated = true;
+      ctx.note(ceilingNote(ctx.limits));
+      break;
+    }
   }
   const planIds = [...new Set(raw.map((t) => t.planId).filter((x): x is string => !!x))];
   const titles = new Map<string, string>();
@@ -97,14 +102,14 @@ export async function fetchTodoTasks(ctx: SourceContext): Promise<SourceOutcome>
     }
     const raw: TodoTask[] = [...(r.body?.value ?? [])];
     let next = r.body?.["@odata.nextLink"];
-    while (next && count + raw.length < ctx.limits.maxTasks) {
+    while (next && count + raw.length < ctx.limits.maxTasks && !ctx.timeUp()) {
       const page = await ctx.client.get<{ value?: TodoTask[]; "@odata.nextLink"?: string }>(next, ctx.scopes);
       raw.push(...(page.value ?? []));
       next = page["@odata.nextLink"];
     }
     if (next) {
       truncated = true;
-      ctx.note(`To Do list "${name ?? r.id}": stopped early (limit maxTasks).`);
+      ctx.note(ctx.timeUp() ? ceilingNote(ctx.limits) : `To Do list "${name ?? r.id}": stopped early (limit maxTasks).`);
     }
     const records: TaskRecord[] = [];
     for (const t of raw) {

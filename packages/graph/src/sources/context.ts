@@ -25,6 +25,14 @@ export interface SourceContext {
    */
   emit(records: readonly NormalisedRecord[], message?: string): void;
   note(message: string): void;
+  /** True once the run's reading ceiling (limits.maxDurationMs) has passed: stop paging and mark the source truncated. */
+  timeUp(): boolean;
+}
+
+/** The note a source writes when the reading ceiling stops it. */
+export function ceilingNote(limits: Pick<AcquisitionLimits, "maxDurationMs">): string {
+  const minutes = Math.round(limits.maxDurationMs / 60_000);
+  return `Stopped after ${minutes} minute${minutes === 1 ? "" : "s"} of reading (limit maxDurationMs); later items were not read.`;
 }
 
 export interface SourceOutcome {

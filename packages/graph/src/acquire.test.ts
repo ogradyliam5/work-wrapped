@@ -4,7 +4,7 @@ import { acquireDataset, AcquisitionAbortedError } from "./acquire";
 import { scopesFor } from "./scopes";
 import { type FakeRequest, fakeGraph, fakeTokens, graphError, type Handler, json, noSleep } from "./testing/fake-graph";
 import { calendarEvent, chatMessage, driveItemHit, ME, plannerTask, prefs, receivedMessage, sentMessage, systemEventMessage, todoTask } from "./testing/fixtures";
-import type { AcquisitionProgress } from "./types";
+import { DEFAULT_LIMITS, type AcquisitionProgress } from "./types";
 
 const YEAR: ReportingPeriod = { kind: "calendar-year", start: "2026-01-01", end: "2026-12-31", timeZone: "Europe/Dublin", label: "2026" };
 const G = "https://graph.microsoft.com/v1.0";
@@ -304,5 +304,19 @@ describe("acquireDataset", () => {
     expect(cov?.status).toBe("complete");
     expect(cov?.recordsRetrieved).toBe(160_000);
   }, 60_000);
+
+  it("has no count caps by default except search results", () => {
+    for (const k of ["maxMailMessages", "maxEvents", "maxChats", "maxMessagesPerChat", "maxMessagesPerChannel", "maxTasks"] as const) expect(DEFAULT_LIMITS[k], k).toBe(Number.POSITIVE_INFINITY);
+    expect(DEFAULT_LIMITS.maxFiles).toBe(5000);
+    expect(DEFAULT_LIMITS.maxDurationMs).toBe(30 * 60_000);
+  });
+
+  it("stops a source at the reading ceiling and marks it partial", async () => {
+    const g = tenant();
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep, limits: { maxDurationMs: 0 } });
+    const cov = dataset.coverage.find((c) => c.source === "mail-sent");
+    expect(cov?.status).toBe("partial");
+    expect(cov?.notes.some((n) => /^Stopped after \d+ minutes? of reading/.test(n))).toBe(true);
+  });
 });
 

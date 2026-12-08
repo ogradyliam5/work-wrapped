@@ -3,7 +3,7 @@ import type { ChannelMessageRecord, ChatMessageRecord, Person, User } from "@wor
 import { batchItemError, GraphError } from "../client";
 import { makePerson, personFromIdentitySet } from "../people";
 import { stripHtml, truncate } from "../util";
-import { inPeriod, odataDate, parseCursor, query, type SourceContext, type SourceOutcome } from "./context";
+import { ceilingNote, inPeriod, odataDate, parseCursor, query, type SourceContext, type SourceOutcome } from "./context";
 
 /** Only real user/app messages count; system events (member added, call ended...) are skipped. */
 function isCountable(m: ChatMessage): boolean {
@@ -140,6 +140,11 @@ export async function fetchChats(ctx: SourceContext): Promise<SourceOutcome> {
   for (let round = 0; ; round++) {
     const active = Object.entries(state.next).filter((e): e is [string, string] => !!e[1]);
     if (!active.length) break;
+    if (ctx.timeUp()) {
+      truncated = true;
+      ctx.note(ceilingNote(ctx.limits));
+      break;
+    }
     const responses = await ctx.client.batch<{ value?: ChatMessage[]; "@odata.nextLink"?: string }>(
       active.map(([id, url]) => ({ id, url })),
       ctx.scopes,
@@ -240,10 +245,10 @@ export async function fetchChannelMessages(ctx: SourceContext): Promise<SourceOu
         ctx.checkpoint.cursor = JSON.stringify(state);
         ctx.emit(records);
         count += records.length;
-        if (page.nextLink && read >= ctx.limits.maxMessagesPerChannel) {
+        if (page.nextLink && (read >= ctx.limits.maxMessagesPerChannel || ctx.timeUp())) {
           truncated = true;
           state.next[key] = null;
-          ctx.note(`${meta.channelName}: stopped after ${read} messages (limit maxMessagesPerChannel).`);
+          ctx.note(read >= ctx.limits.maxMessagesPerChannel ? `${meta.channelName}: stopped after ${read} messages (limit maxMessagesPerChannel).` : ceilingNote(ctx.limits));
           break;
         }
       }

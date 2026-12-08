@@ -39,23 +39,31 @@ export interface AcquisitionLimits {
   retentionGapDays: number;
   /** Retry budget per request for 429/503/504. */
   maxRetries: number;
+  /**
+   * Reading ceiling for the whole run. Sources stop paging once it passes and are marked partial, so
+   * their numbers read "at least". Replaces fixed count caps: a heavy mailbox is read in full.
+   */
+  maxDurationMs: number;
 }
 
 export const DEFAULT_LIMITS: AcquisitionLimits = {
   concurrency: 4,
   mailPageSize: 1000,
   calendarPageSize: 1000,
-  maxMailMessages: 20000,
-  maxEvents: 5000,
-  maxChats: 300,
-  maxMessagesPerChat: 2000,
-  maxMessagesPerChannel: 2000,
+  // No fixed count caps: the reading ceiling (maxDurationMs) bounds a run instead. Files keep a cap
+  // because search results are a lower bound anyway.
+  maxMailMessages: Number.POSITIVE_INFINITY,
+  maxEvents: Number.POSITIVE_INFINITY,
+  maxChats: Number.POSITIVE_INFINITY,
+  maxMessagesPerChat: Number.POSITIVE_INFINITY,
+  maxMessagesPerChannel: Number.POSITIVE_INFINITY,
   filePageSize: 500,
   maxFiles: 5000,
-  maxTasks: 5000,
+  maxTasks: Number.POSITIVE_INFINITY,
   snippetChars: 280,
   retentionGapDays: 30,
   maxRetries: 5,
+  maxDurationMs: 30 * 60_000,
 };
 
 /** Teams channel explicitly selected by the user (never enumerated tenant-wide). */

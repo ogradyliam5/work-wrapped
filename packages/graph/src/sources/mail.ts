@@ -3,7 +3,7 @@ import type { MailRecord, User } from "@workwrapped/schema";
 import { batchItemError } from "../client";
 import { personFromRecipient } from "../people";
 import { truncate } from "../util";
-import { odataDate, query, type SourceContext, type SourceOutcome } from "./context";
+import { ceilingNote, odataDate, query, type SourceContext, type SourceOutcome } from "./context";
 
 /**
  * Mail.ReadBasic covers every property selected here; bodyPreview is added (and Mail.Read
@@ -122,6 +122,11 @@ async function pageMessages(ctx: SourceContext, start: string, direction: "sent"
     if (page.nextLink && count >= ctx.limits.maxMailMessages) {
       truncated = true;
       ctx.note(`Stopped after ${count} messages (limit maxMailMessages).`);
+      break;
+    }
+    if (page.nextLink && ctx.timeUp()) {
+      truncated = true;
+      ctx.note(ceilingNote(ctx.limits));
       break;
     }
   }

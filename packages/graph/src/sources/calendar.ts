@@ -3,7 +3,7 @@ import { type MeetingRecord, type User, zonedStartOfDay } from "@workwrapped/sch
 import { personFromRecipient } from "../people";
 import { toIanaTimeZone } from "../timezones";
 import { dateTimeTimeZoneToIso, truncate } from "../util";
-import { query, type SourceContext, type SourceOutcome } from "./context";
+import { ceilingNote, query, type SourceContext, type SourceOutcome } from "./context";
 
 const EVENT_SELECT = [
   "id",
@@ -115,6 +115,11 @@ export async function fetchCalendar(ctx: SourceContext): Promise<SourceOutcome> 
     if (page.nextLink && count >= ctx.limits.maxEvents) {
       truncated = true;
       ctx.note(`Stopped after ${count} events (limit maxEvents).`);
+      break;
+    }
+    if (page.nextLink && ctx.timeUp()) {
+      truncated = true;
+      ctx.note(ceilingNote(ctx.limits));
       break;
     }
   }

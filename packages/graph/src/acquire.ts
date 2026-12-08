@@ -129,6 +129,8 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
     maxRetries: limits.maxRetries,
   });
   const now = opts.now ?? (() => new Date());
+  const deadline = now().getTime() + limits.maxDurationMs;
+  const timeUp = () => now().getTime() >= deadline;
   const user = opts.user ?? (await resolveUser(opts.tokenProvider, { client }));
   const period = opts.period;
   const start = zonedStartOfDay(period.start, period.timeZone);
@@ -227,6 +229,7 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
         progress({ source, phase: "page", recordsRetrieved: sink.length, pages: checkpoint.pages, ...(message ? { message } : {}) });
       },
       note: (m) => notes.push(m),
+      timeUp,
     };
     try {
       const outcome = await runner(ctx);
