@@ -31,10 +31,12 @@ story for every version, so the no-AI version looks exactly as good as the premi
  ┌──────────────────────────────┐   MCP tools (OAuth, OBO)         ┌─────────────────────────────────────┐
  │ WorkWrapped agent (standard  │ ───────────────────────────────► │ get_wrapped_status / report / scene │
  │ harness): topics, flows,     │ ◄─────── MCP App (ui://…) ────── │ open_wrapped → MCP App UI resource  │
- │ Adaptive Cards, invitations  │                                  │ review / preferences / export / del │
- └──────────────────────────────┘                                  └──────────────┬──────────────────────┘
-                                                                                  │ reads the ledger from
-                                                                                  ▼ the caller's OneDrive
+ │ Adaptive Cards, invitations  │                                  │ start_generation → server build     │
+ └──────────────────────────────┘                                  │ review / preferences / export / del │
+                                                                   └──────────────┬──────────────────────┘
+                                                                                  │ builds with @workwrapped/pipeline,
+                                                                                  │ reads and saves the ledger in
+                                                                                  ▼ the caller's OneDrive (OBO)
 ```
 
 ## Packages
@@ -46,20 +48,22 @@ story for every version, so the no-AI version looks exactly as good as the premi
 | `@workwrapped/graph` | Delegated Graph acquisition, checkpoints, coverage; `OneDriveLedgerStore` | browser, Node |
 | `@workwrapped/analytics` | Version 0 engine: metrics, collaboration, projects, events, ranking | browser, Node |
 | `@workwrapped/story` | Deterministic scene planner, copy templates, palettes, archetype | browser, Node |
+| `@workwrapped/pipeline` | `runPipeline` (resolve user → acquire → analyse → plan) and the period rules, shared by the browser and the server builds | browser, Node |
 | `@workwrapped/providers` | Patch validation/application, provider registry & budgets, Copilot API adapters, Cowork/harness handoff | browser, Node |
 | `@workwrapped/wrapped-ui` | The presentation engine (`WrappedPlayer`, 23 scenes) | browser, MCP App iframe |
 | `@workwrapped/export` | Share bundles and portable single-file HTML | browser, Node |
 | `apps/web` | Standalone authenticated SPA (static hosting) | browser |
-| `apps/mcp-server` | MCP server + MCP App UI resource | Node |
+| `apps/mcp-server` | MCP server + MCP App UI resource; builds stories on behalf of Copilot users (jobs) | Node |
 | `apps/cli` | Headless demo, generation, patching, export, benchmark | Node |
 | `agents/` | Copilot Studio agents, Cowork skill, Teams cards, flows, declarative agent, JSON Schemas | Microsoft 365 |
 
 ## Key decisions
 
 1. **Generation runs in the employee's browser.** Acquisition and analytics are isomorphic TypeScript,
-   so the standalone app reads Graph with the employee's own delegated token and analyses locally. No
-   WorkWrapped server ever receives mailbox, chat or calendar content; there's no compute to pay for;
-   and a campaign administrator's identity can never be used to read anyone's data.
+   so the standalone app reads Graph with the employee's own delegated token and analyses locally;
+   there's no compute to pay for, and a campaign administrator's identity can never be used to read
+   anyone's data. The one exception is the optional Copilot add-on: someone who starts in Copilot chat
+   can have the organisation's own MCP server build the story on their behalf (see 8).
 2. **The ledger lives with the user.** IndexedDB on the device, plus an optional copy in the user's
    own OneDrive (`/WorkWrapped/{reportId}.json`, Files.ReadWrite). It is private, deletable, inside the
    tenant boundary and covered by existing licences. The MCP server reads it on behalf of the caller
@@ -74,6 +78,15 @@ story for every version, so the no-AI version looks exactly as good as the premi
 6. **Same presentation engine everywhere**: web app, MCP App (Microsoft 365 Copilot), portable HTML.
 7. **Optional Azure is modular.** Nothing requires PostgreSQL, Service Bus, Azure OpenAI, AI Search or
    vector stores. The only hosted pieces are a static site and a small MCP server.
+8. **Server builds keep progress, never content or tokens.** The Copilot add-on runs the same
+   `runPipeline` on the server under the person's delegated identity (on-behalf-of, authenticated with a
+   managed identity rather than a client secret), marks the story `builtOn: "server"` and saves it to
+   their OneDrive. The dataset and the Graph token live in memory for the build only. Job state is
+   stage, percentage, per-source counts, report id and error text: `queued → connecting → acquiring →
+   analysing → saving → complete`, or `failed`/`cancelled`. On the Organisation tier that state is kept
+   in Azure Table storage (keyed by a hash of the person's ids) so any instance can answer a progress
+   check; if the building instance restarts, the build is reported as interrupted and started again,
+   because keeping tokens at rest would let whoever runs the subscription act as the user.
 
 ## Data minimisation
 
@@ -82,7 +95,9 @@ story for every version, so the no-AI version looks exactly as good as the premi
 - Raw `Dataset` is transient and discarded after analysis; the ledger keeps evidence references
   (ids, deep links, ≤280-char excerpts).
 - Share bundles strip evidence, excerpts, links and email addresses.
-- Delete removes every version locally and the OneDrive copy.
+- Delete removes every version locally and the OneDrive copy (from Copilot: the whole `/WorkWrapped`
+  folder, to the recycle bin, and any build in progress).
+- Server builds keep only job progress (no content, settings or tokens); see [MCP Apps](mcp-apps.md#server-builds-copilot-add-on).
 
 See also: [metrics](metrics.md), [analytics](analytics.md), [story](story.md),
 [graph acquisition](graph-acquisition.md), [providers](providers.md), [MCP Apps](mcp-apps.md),

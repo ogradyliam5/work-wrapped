@@ -30,8 +30,9 @@ monitoring tool or an appraisal system: there are no rankings, message volume is
 output, and scheduled meeting time is never called attendance.
 
 - **Runs as the employee, for the employee.** Everything is read with their own delegated sign-in
-  and analysed in their browser. No server ever sees their content, and admins can't open anyone's
-  report.
+  and analysed in their browser. Someone who starts in Microsoft 365 Copilot can have the
+  organisation's own server build it for them instead: in memory, on their behalf, saved only to their
+  OneDrive, with nothing but build progress kept. Admins can't open anyone's report.
 - **Deterministic first.** Numbers, projects and milestones come from plain, explainable analytics.
   Every figure has a "how we counted" definition, and incomplete sources are shown as lower bounds.
 - **AI is optional and can't change the facts.** Microsoft 365 Copilot can sharpen names and wording
@@ -133,8 +134,8 @@ flowchart LR
    anything without enough evidence ([story.md](docs/story.md)).
 4. **Enrich, if you want.** AI providers return patches that are validated against the ledger before
    they're applied; metrics are off-limits to them ([providers.md](docs/providers.md)).
-5. **Meet people where they work.** An MCP server lets Microsoft 365 Copilot open a person's own
-   report and play it inline ([mcp-apps.md](docs/mcp-apps.md)); a Copilot Studio agent handles
+5. **Meet people where they work.** An MCP server lets Microsoft 365 Copilot build a person's
+   story on their behalf, open it and play it inline ([mcp-apps.md](docs/mcp-apps.md)); a Copilot Studio agent handles
    invitations and questions in Teams ([platform-deployment.md](docs/platform-deployment.md)).
 
 ### Versions
@@ -152,10 +153,12 @@ known platform limits.
 
 - **Scoped to the person.** Delegated permissions only; never tenant-wide mailbox or Teams exports,
   never metered export APIs, never an admin's identity for anyone's report.
-- **Stays with the person.** The analysis runs in their browser. The report lives in their browser
+- **Stays with the person.** The analysis runs in their browser (or, from Copilot, in the
+  organisation's own server's memory, keeping only build progress). The report lives in their browser
   and, if they choose, their own OneDrive. They can delete it at any time.
-- **No tokens in the UI.** The MCP server validates every request server-side with Microsoft Entra ID
-  and acts on behalf of the signed-in user.
+- **No tokens in the UI, no secrets on the server.** The MCP server validates every request
+  server-side with Microsoft Entra ID and acts on behalf of the signed-in user, proving its own
+  identity with a managed identity rather than a client secret.
 - **Invitations don't collect anything.** A campaign can invite people; only the person can start
   their own Wrapped.
 
