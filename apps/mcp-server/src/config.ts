@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { managedIdentityAssertion, type ClientCredential } from "./auth/credential";
+import { DEFAULT_LINK_KEY_FILE, loadOrCreateLinkKey } from "./link-key";
 
 /**
  * Server configuration, read from environment variables (see docs/mcp-apps.md).
@@ -47,6 +48,17 @@ export interface ServerConfig {
   allowedHosts: string[];
   linkSecret: string;
   linkTtlSeconds: number;
+  /** Folder of the built web app this server serves (WW_WEB_ROOT); unset = found next to the server bundle. */
+  webRoot?: string;
+  /** What the web app reads from /config.json (all public: ids, not secrets). */
+  webApp: {
+    /** The web app's sign-in client (WW_WEB_CLIENT_ID; default the API registration, when one registration does both). */
+    clientId: string;
+    /** WW_ENTRA_TENANT_ID, or "organizations" (any work account) when unset. */
+    tenantId: string;
+    /** Delegated scope the web app asks for to call this server, e.g. api://<id>/access_as_user. */
+    apiScope: string;
+  };
   store: StoreKind;
   dataDir: string;
   /** Allow generate_wrapped to build a synthetic demo report; server builds then use the sample year too. */
@@ -130,7 +142,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const publicUrl = trimSlash(env.WW_PUBLIC_URL ?? `http://localhost:${port}`);
   const webOrigin = trimSlash(env.WW_WEB_ORIGIN ?? "http://localhost:5173");
 
-  const linkSecret = env.WW_LINK_SECRET ?? (auth === "dev" ? DEV_LINK_SECRET : "");
+  // Unset in Azure: the key lives in a file on persistent storage, created once (templates never hold it).
+  const linkSecret = env.WW_LINK_SECRET ?? (auth === "dev" ? DEV_LINK_SECRET : loadOrCreateLinkKey(env.WW_LINK_SECRET_FILE || DEFAULT_LINK_KEY_FILE));
   if (auth === "entra" && linkSecret.length < 32) {
     throw new Error("WW_LINK_SECRET must be set to at least 32 characters when WW_AUTH=entra.");
   }
@@ -171,6 +184,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowedHosts: list(env.WW_ALLOWED_HOSTS),
     linkSecret,
     linkTtlSeconds: Math.max(60, Number(env.WW_LINK_TTL_SECONDS ?? 900) || 900),
+    ...(env.WW_WEB_ROOT ? { webRoot: env.WW_WEB_ROOT } : {}),
+    webApp: {
+      clientId: env.WW_WEB_CLIENT_ID || entra?.clientId || "",
+      tenantId: env.WW_ENTRA_TENANT_ID || "organizations",
+      apiScope: entra ? `${entra.audiences[0] ?? `api://${entra.clientId}`}/${entra.requiredScope}` : "",
+    },
     store,
     dataDir: env.WW_DATA_DIR ?? ".data",
     allowDemo: bool(env.WW_ALLOW_DEMO, auth === "dev"),

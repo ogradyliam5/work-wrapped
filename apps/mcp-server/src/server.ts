@@ -12,6 +12,7 @@ import { credentialStatus } from "./auth/credential";
 import { verifyExportToken } from "./links";
 import { createWrappedTools, PLAYER_RESOURCE_URI, runTool, type ServiceDeps, type ToolContext, type ToolDefinition } from "./tools";
 import { isPlayerBuilt, loadPlayerHtml, PLAYER_CSP } from "./ui-resource";
+import { defaultWebRoot, mountWebApp, securityHeaders } from "./web";
 
 export const SERVER_INFO = { name: "workwrapped", title: "WorkWrapped", version: "0.1.0" } as const;
 
@@ -143,9 +144,11 @@ export interface HttpAppOptions {
   service: Omit<ServiceDeps, "config">;
   /** Required when config.auth === "entra". */
   verifier?: OAuthTokenVerifier;
+  /** Built web app to serve (default: config.webRoot, else found next to the server bundle). */
+  webRoot?: string;
 }
 
-export function createHttpApp({ config, service, verifier }: HttpAppOptions): Express {
+export function createHttpApp({ config, service, verifier, webRoot = config.webRoot ?? defaultWebRoot() }: HttpAppOptions): Express {
   const loopbackHost = ["127.0.0.1", "localhost", "::1"].includes(config.host);
   const allowedHosts = config.allowedHosts.length
     ? config.allowedHosts
@@ -154,11 +157,8 @@ export function createHttpApp({ config, service, verifier }: HttpAppOptions): Ex
       : [new URL(config.publicUrl).hostname, "localhost", "127.0.0.1"];
   const app = express();
   app.disable("x-powered-by");
-  app.use((_req, res, next) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    next();
-  });
+  // The headers Static Web Apps sent with the web app (CSP, HSTS, nosniff, no-referrer...), on every response.
+  app.use(securityHeaders);
 
   // Liveness/readiness: registered before Host validation so platform probes (which may use the
   // pod IP as Host) succeed. Exposes no user data.
@@ -254,6 +254,9 @@ export function createHttpApp({ config, service, verifier }: HttpAppOptions): Ex
     }
     res.json({ ok: true, reportId: result.payload.r, slideIds: result.payload.s ?? null, expiresAt: new Date(result.payload.exp * 1000).toISOString() });
   });
+
+  // The web app (same origin as the MCP endpoints): /config.json, its files and the navigation fallback.
+  mountWebApp(app, config, webRoot);
 
   // Final error handler: generic message, no stack traces or internals.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -208,7 +208,10 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 * **Dev (`WW_AUTH=dev`)**: fixed dev user, file store under `apps/mcp-server/.data/<userId>/` (ids
   sanitised), demo report from synthetic data (`demo-data`+`analytics` → `fixtures/demo-report.json` →
   wrapped-ui sample slides → built-in minimal report).
-* **Export links**: HMAC-SHA256 (`WW_LINK_SECRET`, ≥ 32 chars in production), default TTL 15 min,
+* **Export links**: HMAC-SHA256, default TTL 15 min. The key is `WW_LINK_SECRET` (≥ 32 chars) when set;
+  otherwise, with `entra`, 32 random bytes the server writes once to `WW_LINK_SECRET_FILE` (default
+  `/home/data/link-secret`, mode 0600, persistent and shared on App Service) and reuses, so links survive
+  restarts, redeploys and tier changes. Templates never set the key.
   payload = report id, selected slides, nonce, expiry and a keyed hash of the user (no personal data).
   `POST /api/export/verify {token}` (same auth) lets the web app check it for the signed-in user.
 * CORS allows only `WW_ALLOWED_ORIGINS` (default: `WW_WEB_ORIGIN` + Copilot widget origin; loopback in
@@ -224,7 +227,10 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 | `WW_ALLOWED_HOSTS` | localhost, or public host | Host-header allow-list (add tunnel host) |
 | `WW_WEB_ORIGIN` | `http://localhost:5173` | web app for deep links |
 | `WW_ALLOWED_ORIGINS` | web origin + Copilot widget origin | CORS allow-list |
-| `WW_LINK_SECRET` / `WW_LINK_TTL_SECONDS` | dev secret / `900` | required (≥ 32 chars) for `entra` |
+| `WW_LINK_SECRET` / `WW_LINK_TTL_SECONDS` | dev secret / `900` | ≥ 32 chars when set; unset with `entra` = key file |
+| `WW_LINK_SECRET_FILE` | `/home/data/link-secret` | export-link key created once when `WW_LINK_SECRET` is unset |
+| `WW_WEB_ROOT` | `../web` beside the bundle, else `apps/web/dist` | built web app served at `/` (with `/config.json`) |
+| `WW_WEB_CLIENT_ID` | `WW_ENTRA_CLIENT_ID` | the web app's sign-in client in `/config.json` (one registration does both by default) |
 | `WW_STORE` / `WW_DATA_DIR` | `file` (dev), `onedrive` (entra) / `.data` | `memory` for tests |
 | `WW_ALLOW_DEMO` | `true` in dev | enables `generate_wrapped source=demo`; server builds use the sample year |
 | `WW_ENTRA_TENANT_ID`, `WW_ENTRA_CLIENT_ID` | – | API app registration |

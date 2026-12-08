@@ -57,7 +57,8 @@ async function token(
 
 describe("config", () => {
   it("requires a strong link secret and Entra ids in production mode", () => {
-    expect(() => loadConfig({ WW_AUTH: "entra", WW_ENTRA_TENANT_ID: TENANT, WW_ENTRA_CLIENT_ID: CLIENT })).toThrow(/WW_LINK_SECRET/);
+    // An explicit key must be strong; an unset one comes from the key file (link-key.test.ts).
+    expect(() => loadConfig({ WW_AUTH: "entra", WW_ENTRA_TENANT_ID: TENANT, WW_ENTRA_CLIENT_ID: CLIENT, WW_LINK_SECRET: "too-short" })).toThrow(/WW_LINK_SECRET/);
     expect(() => loadConfig({ WW_AUTH: "entra", WW_LINK_SECRET: TEST_SECRET })).toThrow(/WW_ENTRA_TENANT_ID/);
     const c = entraConfig();
     expect(c.entra?.audiences).toEqual([`api://${CLIENT}`, CLIENT]);
