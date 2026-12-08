@@ -45,7 +45,7 @@ uses, saves the story to their own OneDrive and keeps nothing but build progress
 | `apply_story_patch` | Copilot's wording (narration, project names, event wording, rejections) through `validatePatch`/`applyPatch` as provider `copilot-orchestrator`; numbers can't change and nothing can be added | write |
 
 `start_generation`, `get_generation_status` and `cancel_generation` are left out entirely when
-`WW_SERVER_BUILDS=off` (the hosted variant). Every tool declares an `outputSchema`.
+`WW_SERVER_BUILDS=off`. The hosted service (`WW_HOSTED=on`) has no MCP endpoints at all. Every tool declares an `outputSchema`.
 
 Descriptions are written for generative orchestration ("Use this when…", < 1,024 characters).
 Server-level `instructions` tell the model the data is private and how to phrase lower-bound metrics.
@@ -180,7 +180,7 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
   again." `WW_MAX_CONCURRENT_JOBS_TOTAL` limits builds across instances; over it a build waits as
   `queued` and re-checks every 15 s. Cancelling works on the instance running the build.
 * `WW_ALLOW_DEMO=true` builds the synthetic sample year instead of reading Microsoft 365 (development).
-* `WW_SERVER_BUILDS=off` keeps today's link-out and leaves the build tools out (the hosted variant).
+* `WW_SERVER_BUILDS=off` keeps today's link-out and leaves the build tools out. The hosted service (`WW_HOSTED=on`) has no MCP endpoints at all.
 
 ## Auth and isolation
 
@@ -236,7 +236,10 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 | `WW_ENTRA_TENANT_ID`, `WW_ENTRA_CLIENT_ID` | – | API app registration |
 | `WW_MANAGED_IDENTITY_CLIENT_ID` | – | user-assigned managed identity: the on-behalf-of credential (federated) and, on Organisation, Table storage access |
 | `WW_ENTRA_CLIENT_SECRET` | – | local development only; ignored when a managed identity is set |
-| `WW_SERVER_BUILDS` | `on` | `off`: no server builds, link-out to the web app |
+| `WW_SERVER_BUILDS` | `on` | `off`: no server builds, link-out to the web app (always off when `WW_HOSTED=on`) |
+| `WW_HOSTED` | `off` | `on`: the hosted service (`workwrapped-hosted`). `/mcp`, `/.well-known/oauth-protected-resource` and `/api/*` answer 404; no Copilot add-on or server builds whatever the settings above say; `/config.json` adds the fields below and drops `mcpOrigin` and `apiScope` |
+| `WW_OPERATOR_NAME` / `WW_OPERATOR_CONTACT_URL` | – | hosted only: who runs it and where to reach them (`https` only), on the landing, privacy and terms pages and as the Teams app's developer |
+| `WW_ADD_TO_ORGANISATION_URL` | – | hosted only: the admin consent link the landing page offers (`https` only); its redirect `/added` forwards to `#/added` |
 | `WW_MAX_CONCURRENT_JOBS` / `WW_JOB_TTL_MINUTES` | `1` / `30` | builds at once per instance / how long finished job state is kept |
 | `WW_JOB_TABLE_URL` | – | Organisation tier: `https://<account>.table.core.windows.net/<table>` for build progress |
 | `WW_MAX_CONCURRENT_JOBS_TOTAL` | – | builds at once across all instances (needs `WW_JOB_TABLE_URL`) |

@@ -7,20 +7,39 @@ export const config = {
   mcpOrigin: import.meta.env.VITE_WW_MCP_ORIGIN?.trim().replace(/\/+$/, "") || "",
   /** Delegated scope of the "WorkWrapped API" app, e.g. api://<id>/access_as_user. */
   apiScope: import.meta.env.VITE_WW_API_SCOPE?.trim() || "",
+  /** The hosted service (workwrapped-hosted): any organisation's people sign in; an admin adds it with addToOrganisationUrl. */
+  hosted: false,
+  /** Hosted service only: who runs it, named at the foot of the landing page. */
+  operatorName: "",
+  /** Hosted service only: where to reach whoever runs it (https). */
+  operatorContactUrl: "",
+  /** Hosted service only: Microsoft's admin consent link that adds WorkWrapped to an organisation (https). */
+  addToOrganisationUrl: "",
 };
 
 /**
- * Per-tenant settings written next to index.html at deployment (deploy/deploy.ps1), so one
- * prebuilt web artifact serves every organisation. Build-time VITE_WW_* values are the fallback.
+ * The deployment's settings, from /config.json, which the server builds from its app settings, so one
+ * prebuilt web app serves every organisation. Build-time VITE_WW_* values are the fallback. Ids and
+ * public addresses only. This is the versioned contract between a release's server and its web app
+ * (docs/deployment.md, "The /config.json contract"): fields are only ever added.
  */
 export interface RuntimeConfig {
   clientId?: string;
   tenantId?: string;
   mcpOrigin?: string;
   apiScope?: string;
+  /** Since 1.0: the hosted service. */
+  hosted?: boolean;
+  operatorName?: string;
+  operatorContactUrl?: string;
+  addToOrganisationUrl?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+const https = (v: unknown) => {
+  const s = str(v);
+  return s && /^https:\/\//i.test(s) ? s : undefined;
+};
 
 export function applyRuntimeConfig(raw: unknown): void {
   if (!raw || typeof raw !== "object") return;
@@ -33,6 +52,13 @@ export function applyRuntimeConfig(raw: unknown): void {
   if (tenantId) config.tenantId = tenantId;
   if (mcpOrigin && /^https:\/\//.test(mcpOrigin)) config.mcpOrigin = mcpOrigin.replace(/\/+$/, "");
   if (apiScope) config.apiScope = apiScope;
+  if (r.hosted === true) config.hosted = true;
+  const operatorName = str(r.operatorName);
+  const operatorContactUrl = https(r.operatorContactUrl);
+  const addToOrganisationUrl = https(r.addToOrganisationUrl);
+  if (operatorName) config.operatorName = operatorName;
+  if (operatorContactUrl) config.operatorContactUrl = operatorContactUrl;
+  if (addToOrganisationUrl) config.addToOrganisationUrl = addToOrganisationUrl;
 }
 
 /** Loads ./config.json before the app renders. Absent or unreadable: build-time values stay. */

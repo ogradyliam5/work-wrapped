@@ -146,7 +146,9 @@ export function mountTeamsApp(app: Express, config: ServerConfig, template: Team
         webClientId: clientId,
         resource,
         version: serverPackage.version,
-        ...(config.copilotAddOn && config.mcpAuthConfigId ? { mcpServerUrl: `${config.publicUrl}/mcp`, mcpAuthConfigId: config.mcpAuthConfigId } : {}),
+        // The hosted service is published by whoever runs it (Teams allows 32 characters), and never carries the Copilot agent.
+        ...(config.hosted && config.operator ? { publisherName: [...config.operator.name].slice(0, 32).join("") } : {}),
+        ...(!config.hosted && config.copilotAddOn && config.mcpAuthConfigId ? { mcpServerUrl: `${config.publicUrl}/mcp`, mcpAuthConfigId: config.mcpAuthConfigId } : {}),
         ...(config.contactEmail ? { contactEmail: config.contactEmail } : {}),
       },
       template,

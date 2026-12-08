@@ -1,12 +1,14 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { loadConfig, type ServerConfig } from "../config";
 import { createHttpApp } from "../server";
+import { webRuntimeConfig } from "../web";
 import { MemoryLedgerStore } from "../store";
 import { TEST_SECRET, testConfig } from "./helpers";
 
@@ -184,5 +186,165 @@ describe("/config.json in an Entra deployment", () => {
 
   it("reads the web root from WW_WEB_ROOT", () => {
     expect(entra({ WW_WEB_ROOT: root }).webRoot).toBe(root);
+  });
+});
+
+describe("the hosted service (WW_HOSTED=on, workwrapped-hosted)", () => {
+  const API = "cccccccc-0000-0000-0000-000000000003";
+  const ADD = "https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=cccccccc-0000-0000-0000-000000000003&scope=openid%20https%3A%2F%2Fgraph.microsoft.com%2FUser.Read&redirect_uri=https%3A%2F%2Fww.example%2Fadded";
+  const PUBLIC = fileURLToPath(new URL("../../../web/public/", import.meta.url));
+  let root: string;
+
+  beforeAll(() => {
+    root = makeWebRoot();
+    // The web app's real privacy and terms pages, so a change to them can't silently drop the operator.
+    for (const page of ["privacy.html", "terms.html"]) copyFileSync(join(PUBLIC, page), join(root, page));
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const config = (env: Record<string, string> = {}) =>
+    loadConfig({
+      WW_AUTH: "entra",
+      WW_STORE: "memory",
+      WW_ENTRA_TENANT_ID: "organizations",
+      WW_ENTRA_CLIENT_ID: API,
+      WW_ENTRA_AUDIENCES: `api://aaaaaaaa-0000-0000-0000-000000000001/workwrapped-x,${API}`,
+      WW_LINK_SECRET: TEST_SECRET,
+      WW_PUBLIC_URL: "https://ww.example",
+      WW_WEB_ORIGIN: "https://ww.example",
+      WW_HOSTED: "on",
+      WW_OPERATOR_NAME: "Example <Operator> & Co",
+      WW_OPERATOR_CONTACT_URL: "https://operator.example/contact?a=1&b=2",
+      WW_ADD_TO_ORGANISATION_URL: ADD,
+      // Asked for, and refused: the hosted service never runs the add-on or server builds.
+      WW_SERVER_BUILDS: "on",
+      WW_COPILOT_ADDON: "on",
+      WW_MCP_AUTH_CONFIG_ID: "auth-config-test",
+      ...env,
+    });
+
+  async function withServer<T>(env: Record<string, string>, run: (base: string) => Promise<T>): Promise<T> {
+    const { base, server } = await listen(config(env), root);
+    try {
+      return await run(base);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  }
+
+  it("turns the Copilot add-on and server builds off whatever the other settings say", () => {
+    const c = config();
+    expect(c.hosted).toBe(true);
+    expect(c.serverBuilds).toBe(false);
+    expect(c.copilotAddOn).toBe(false);
+    expect(loadConfig({ WW_AUTH: "dev", WW_LINK_SECRET: TEST_SECRET }).hosted).toBe(false);
+  });
+
+  it("tells the web app it is hosted, who runs it and how an admin adds it; any work account signs in; no API scope or MCP origin", async () => {
+    await withServer({}, async (base) => {
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
+        clientId: API,
+        tenantId: "organizations",
+        hosted: true,
+        operatorName: "Example <Operator> & Co",
+        operatorContactUrl: "https://operator.example/contact?a=1&b=2",
+        addToOrganisationUrl: ADD,
+      });
+    });
+  });
+
+  it("drops a contact or consent address that isn't https", async () => {
+    await withServer({ WW_OPERATOR_CONTACT_URL: "javascript:alert(1)", WW_ADD_TO_ORGANISATION_URL: "http://login.example/adminconsent" }, async (base) => {
+      const body = (await (await fetch(`${base}/config.json`)).json()) as Record<string, unknown>;
+      expect(body.operatorContactUrl).toBeUndefined();
+      expect(body.addToOrganisationUrl).toBeUndefined();
+      expect(body.operatorName).toBe("Example <Operator> & Co");
+      expect(await (await fetch(`${base}/privacy.html`)).text()).not.toContain("javascript:");
+    });
+  });
+
+  it("answers 404 on every MCP and API endpoint", async () => {
+    await withServer({}, async (base) => {
+      const json = { "content-type": "application/json" };
+      const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+      const calls: [string, string, RequestInit][] = [
+        ["POST", "/mcp", { method: "POST", headers: { ...json, accept: "application/json, text/event-stream" }, body: initialize }],
+        ["GET", "/mcp", {}],
+        ["DELETE", "/mcp", { method: "DELETE" }],
+        ["GET", "/.well-known/oauth-protected-resource", {}],
+        ["GET", "/.well-known/oauth-protected-resource/mcp", {}],
+        ["POST", "/api/export/verify", { method: "POST", headers: json, body: JSON.stringify({ token: "x" }) }],
+      ];
+      for (const [method, path, init] of calls) {
+        const res = await fetch(`${base}${path}`, init);
+        expect(res.status, `${method} ${path}`).toBe(404);
+        expect(await res.text(), `${method} ${path}`).not.toBe(INDEX);
+      }
+      expect((await fetch(`${base}/`)).status).toBe(200);
+      expect((await fetch(`${base}/healthz`)).status).toBe(200);
+    });
+  });
+
+  it("forwards an admin back from Microsoft's consent page to #/added, keeping only a refusal's error code", async () => {
+    await withServer({}, async (base) => {
+      const ok = await fetch(`${base}/added?admin_consent=True&tenant=dddddddd-0000-0000-0000-000000000004&scope=openid`, { redirect: "manual" });
+      expect(ok.status).toBe(302);
+      expect(ok.headers.get("location")).toBe("/#/added");
+      const refused = await fetch(`${base}/added?error=access_denied&error_description=AADSTS65004%3A+User+declined`, { redirect: "manual" });
+      expect(refused.headers.get("location")).toBe("/#/added?error=access_denied");
+      const odd = await fetch(`${base}/added?error=${encodeURIComponent("x\"><script>")}`, { redirect: "manual" });
+      expect(odd.headers.get("location")).toBe("/#/added?error=unknown");
+    });
+  });
+
+  it("names the operator, with a link to reach them, on the privacy and terms pages instead of 'your organisation runs it'", async () => {
+    await withServer({}, async (base) => {
+      for (const page of ["privacy.html", "terms.html"]) {
+        const res = await fetch(`${base}/${page}`);
+        expect(res.status, page).toBe(200);
+        expect(res.headers.get("content-type"), page).toMatch(/text\/html/);
+        expect(res.headers.get("content-security-policy"), page).toBe(SWA_CSP);
+        const html = await res.text();
+        expect(html, page).toContain("Example &lt;Operator&gt; &amp; Co");
+        expect(html, page).not.toContain("Example <Operator>");
+        expect(html, page).toContain('href="https://operator.example/contact?a=1&amp;b=2"');
+        expect(html, page).toMatch(/<footer[\s\S]*Example &lt;Operator&gt; &amp; Co[\s\S]*<\/footer>/);
+        expect(html, page).not.toMatch(/inside its own Microsoft 365\s+tenant|provided by your organisation|Microsoft 365 Copilot/);
+        expect(html, page).not.toMatch(/data-ww-/);
+      }
+    });
+  });
+
+  it("leaves the privacy and terms pages as they are in an organisation's own deployment", async () => {
+    const { base, server } = await listen(config({ WW_HOSTED: "off" }), root);
+    try {
+      for (const page of ["privacy.html", "terms.html"]) {
+        const html = await (await fetch(`${base}/${page}`)).text();
+        expect(html, page).toBe(readFileSync(join(PUBLIC, page), "utf8"));
+        expect(html, page).not.toContain("Example");
+      }
+      // ...and /added is just an app route there (nothing registered it as a redirect URI).
+      const added = await fetch(`${base}/added`, { redirect: "manual" });
+      expect(added.status).toBe(200);
+      expect(await added.text()).toBe(INDEX);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
+describe("the /config.json contract (docs/deployment.md)", () => {
+  const docs = readFileSync(fileURLToPath(new URL("../../../../docs/deployment.md", import.meta.url)), "utf8");
+  const contract = docs.slice(docs.indexOf("## Reference: the release contract"));
+
+  it("documents every field the server can send, and the release asset names", () => {
+    expect(docs.indexOf("## Reference: the release contract")).toBeGreaterThan(0);
+    const base = { WW_AUTH: "entra", WW_STORE: "memory", WW_ENTRA_CLIENT_ID: "cccccccc-0000-0000-0000-000000000003", WW_LINK_SECRET: TEST_SECRET, WW_PUBLIC_URL: "https://ww.example" };
+    const own = webRuntimeConfig(loadConfig({ ...base, WW_ENTRA_TENANT_ID: "aaaaaaaa-0000-0000-0000-000000000001" }));
+    const hosted = webRuntimeConfig(
+      loadConfig({ ...base, WW_ENTRA_TENANT_ID: "organizations", WW_HOSTED: "on", WW_OPERATOR_NAME: "x", WW_OPERATOR_CONTACT_URL: "https://x.example", WW_ADD_TO_ORGANISATION_URL: "https://login.example/a" }),
+    );
+    for (const key of new Set([...Object.keys(own), ...Object.keys(hosted)])) expect(contract, key).toContain(`| \`${key}\` |`);
+    for (const asset of ["workwrapped-app.zip", "main.json", "createUiDefinition.json", "SHA256SUMS.txt"]) expect(contract, asset).toContain(`\`${asset}\``);
   });
 });

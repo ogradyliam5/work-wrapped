@@ -10,14 +10,19 @@
       h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
       h2 { font-size: 1.2rem; margin: 32px 0 8px; }
       a { color: #2a27d6; }
+      footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #e4dcf5; font-size: 0.95rem; }
     </style>
   </head>
   <body>
     <main>
       <h1>WorkWrapped terms of use</h1>
-      <p>
+      <p data-ww-self-hosted>
         WorkWrapped is provided by your organisation for your own use: to look back on your year at work and, if you
         wish, to share parts of that story.
+      </p>
+      <p data-ww-hosted hidden>
+        This hosted WorkWrapped service is run by <span data-ww-operator></span> and was added to your organisation by its
+        administrator, for your own use: to look back on your year at work and, if you wish, to share parts of that story.
       </p>
 
       <h2>Your report is yours</h2>
@@ -42,11 +47,12 @@
       <h2>The software</h2>
       <p>
         WorkWrapped is open-source software released under the MIT licence and provided "as is", without warranty. It is
-        an independent project and isn't affiliated with or endorsed by Microsoft. Your organisation may replace these
-        terms with its own.
+        an independent project and isn't affiliated with or endorsed by Microsoft.<span data-ww-self-hosted> Your organisation may replace these
+        terms with its own.</span>
       </p>
 
       <p><a href="./">Back to WorkWrapped</a> · <a href="privacy.html">Privacy notice</a></p>
+      <footer data-ww-hosted hidden>Run by <span data-ww-operator></span>. <a data-ww-contact>Contact <span data-ww-operator></span></a></footer>
     </main>
   </body>
 </html>

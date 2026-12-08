@@ -25,6 +25,8 @@ approval.
 - [Troubleshooting](#troubleshooting)
 - [Not yet verified in a real tenant](#not-yet-verified-in-a-real-tenant)
 - [Reference: deploy.ps1 parameters](#reference-deployps1-parameters)
+- [The hosted service (multiTenant)](#the-hosted-service-multitenant)
+- [Reference: the release contract](#reference-the-release-contract)
 - [For maintainers: releasing](#for-maintainers-releasing)
 
 ## What gets deployed
@@ -373,6 +375,64 @@ if there is none), and the script prints them; see [changing tier](#changing-tie
 | `-CopilotSsoApplicationIdUri`, `-CopilotAuthConfigId` | | The add-on's single sign-on values from the Teams Developer Portal |
 | `-WhatIf` | | Show what it would do (Azure resources only) |
 | `-Yes`, `-SkipHealthCheck`, `-OutDir` | | No confirmation prompt; skip the final check; where to write `deployment.json` |
+
+## The hosted service (multiTenant)
+
+This guide is about running WorkWrapped for your own organisation. The template can also run the **hosted service**:
+one deployment that any organisation can add with one consent click, which the separate `workwrapped-hosted`
+repository deploys from a release. You don't need it for your own organisation.
+
+| Parameter | Default | With `multiTenant: true` |
+|---|---|---|
+| `multiTenant` | `false` | The registration signs in work accounts from any organisation (`AzureADMultipleOrgs`) and the web app signs in with authority `organizations`. The Copilot add-on, server builds and the MCP endpoints are off (`copilotAddOn` is ignored; `/mcp`, `/.well-known/oauth-protected-resource` and `/api/*` answer 404), and the registration gets no federated credential, so the server has no way to act for anyone. |
+| `operatorName` | empty | Who runs the service: named at the foot of the landing page, on the privacy and terms pages, and as the Teams app's developer. |
+| `operatorContactUrl` | empty | An `https` address where people reach whoever runs it, linked beside the name. |
+
+The output `addToOrganisationUrl` is the link an admin of any organisation opens to add WorkWrapped: Microsoft's
+admin consent page at `/organizations/v2.0/adminconsent`, for exactly the delegated permissions the web app asks for
+([the table above](#permissions-workwrapped-asks-for), without `access_as_user`, which the hosted web app never asks
+for). The landing page shows it under "For admins: add WorkWrapped to your organisation". Microsoft sends the admin
+back to `/added` (registered on the app; a redirect address can't hold a `#`), and the server forwards them to
+`#/added`, which says WorkWrapped is now available and offers the Teams app package. To remove it, an organisation
+deletes WorkWrapped from **Enterprise applications** in the Microsoft Entra admin center.
+
+Not yet verified in a real tenant (as the rows [above](#not-yet-verified-in-a-real-tenant)):
+
+| What | Fallback if it doesn't hold |
+|---|---|
+| A multi-tenant registration accepts the Application ID URI `api://<operator tenant id>/<unique name>`. | Change it by hand to `api://<client id>` and set `WW_ENTRA_AUDIENCES` to match; the hosted web app never asks for a token for it. |
+| Microsoft's v2 admin consent endpoint accepts the bare `openid profile offline_access` beside the `https://graph.microsoft.com/...` permissions in `scope`, and the web-platform redirect address `<app>/added`. | Use `scope=https://graph.microsoft.com/.default` (every permission the registration lists) in the link. |
+| Other organisations can consent to the app: many only allow apps from a verified publisher. | The operator becomes a verified publisher (Microsoft AI Cloud Partner Program, free) before inviting organisations. |
+
+## Reference: the release contract
+
+What a release promises to anything that deploys it (Deploy to Azure, `deploy.ps1`, `workwrapped-hosted`). Contract
+version 1, from release 1.0. Later releases only add: a field or asset is never renamed or removed without a new
+major version.
+
+**Release assets** (every one but the checksums has a build-provenance attestation:
+`gh attestation verify <file> -R <owner>/workwrapped`):
+
+| Asset | What |
+|---|---|
+| `workwrapped-app.zip` | What App Service runs (`WEBSITE_RUN_FROM_PACKAGE`): the server, the web app and the Teams app template. No tenant settings inside. |
+| `main.json` | The ARM template (from `infra/main.bicep`); its `packageUrl` defaults to the same release's `workwrapped-app.zip`. |
+| `createUiDefinition.json` | The Deploy to Azure wizard. |
+| `SHA256SUMS.txt` | SHA-256 checksums of the three files above (`sha256sum` format). |
+
+**`/config.json`**, which the server builds from its app settings and the web app reads before it starts
+(`RuntimeConfig` in `apps/web/src/lib/config.ts`). Ids and public addresses only, never secrets:
+
+| Field | Sent | Meaning |
+|---|---|---|
+| `clientId` | when sign-in is configured | The registration the web app signs in with (`WW_WEB_CLIENT_ID`, else `WW_ENTRA_CLIENT_ID`). |
+| `tenantId` | always | Sign-in authority: the organisation's tenant id, or `organizations` (the hosted service, and local development). |
+| `mcpOrigin` | not hosted | This server's address, which checks export links made in Copilot. |
+| `apiScope` | not hosted, with Entra sign-in | `<client id>/access_as_user`: the token the web app sends to `mcpOrigin`. |
+| `hosted` | hosted | `true`: show the admin section and the operator, and leave out everything that talks to the server. |
+| `operatorName` | hosted, when set | Who runs the hosted service. |
+| `operatorContactUrl` | hosted, when set (`https` only) | Where to reach them. |
+| `addToOrganisationUrl` | hosted, when set (`https` only) | The admin consent link (the template's `addToOrganisationUrl` output). |
 
 ## For maintainers: releasing
 

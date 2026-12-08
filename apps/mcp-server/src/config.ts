@@ -65,6 +65,16 @@ export interface ServerConfig {
     /** The API's Application ID URI (first WW_ENTRA_AUDIENCES entry): the Teams package's webApplicationInfo.resource. */
     resource: string;
   };
+  /**
+   * The hosted service (WW_HOSTED, workwrapped-hosted): any organisation's people sign in, and the server
+   * only serves the page. No MCP or API endpoints, no Copilot add-on and no server builds, whatever the
+   * other settings say, so it never handles anyone's data.
+   */
+  hosted: boolean;
+  /** Hosted service only: who runs it (WW_OPERATOR_NAME) and where to reach them (WW_OPERATOR_CONTACT_URL, https only). */
+  operator?: { name: string; contactUrl?: string };
+  /** Hosted service only: Microsoft's admin consent link that adds WorkWrapped to an organisation (WW_ADD_TO_ORGANISATION_URL, https only). */
+  addToOrganisationUrl?: string;
   /** The Copilot add-on was chosen at deployment (WW_COPILOT_ADDON): the Teams package may include the agent. */
   copilotAddOn: boolean;
   /** Microsoft Entra SSO registration ("auth config") id from the Teams Developer Portal (WW_MCP_AUTH_CONFIG_ID). */
@@ -108,6 +118,27 @@ function bool(value: string | undefined, fallback: boolean): boolean {
 }
 
 const trimSlash = (s: string) => s.replace(/\/+$/, "");
+
+/** An absolute https URL, or undefined: anything else (javascript:, http:, junk) never reaches a page as a link. */
+function httpsUrl(value: string | undefined): string | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  try {
+    return new URL(v).protocol === "https:" ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function hostedSettings(env: NodeJS.ProcessEnv): Pick<ServerConfig, "operator" | "addToOrganisationUrl"> {
+  const name = env.WW_OPERATOR_NAME?.trim();
+  const contactUrl = httpsUrl(env.WW_OPERATOR_CONTACT_URL);
+  const addToOrganisationUrl = httpsUrl(env.WW_ADD_TO_ORGANISATION_URL);
+  return {
+    ...(name ? { operator: { name, ...(contactUrl ? { contactUrl } : {}) } } : {}),
+    ...(addToOrganisationUrl ? { addToOrganisationUrl } : {}),
+  };
+}
 
 /**
  * Microsoft 365 Copilot renders MCP App widgets on a per-server origin:
@@ -188,6 +219,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     };
   }
 
+  const hosted = bool(env.WW_HOSTED, false);
   const defaultStore: StoreKind = auth === "entra" ? "onedrive" : "file";
   const store = (["memory", "file", "onedrive"] as const).find((s) => s === env.WW_STORE) ?? defaultStore;
 
@@ -208,13 +240,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       apiScope: entra ? `${entra.clientId}/${entra.requiredScope}` : "",
       resource: entra ? apiResource(entra) : "",
     },
-    copilotAddOn: bool(env.WW_COPILOT_ADDON, false),
+    hosted,
+    ...(hosted ? hostedSettings(env) : {}),
+    copilotAddOn: !hosted && bool(env.WW_COPILOT_ADDON, false),
     ...(env.WW_MCP_AUTH_CONFIG_ID?.trim() ? { mcpAuthConfigId: env.WW_MCP_AUTH_CONFIG_ID.trim() } : {}),
     ...(env.WW_CONTACT_EMAIL?.trim() ? { contactEmail: env.WW_CONTACT_EMAIL.trim() } : {}),
     store,
     dataDir: env.WW_DATA_DIR ?? ".data",
     allowDemo: bool(env.WW_ALLOW_DEMO, auth === "dev"),
-    serverBuilds: bool(env.WW_SERVER_BUILDS, true),
+    serverBuilds: !hosted && bool(env.WW_SERVER_BUILDS, true),
     generation: {
       maxConcurrent: Math.max(1, Math.floor(Number(env.WW_MAX_CONCURRENT_JOBS ?? 1)) || 1),
       jobTtlMinutes: Math.max(5, Math.floor(Number(env.WW_JOB_TTL_MINUTES ?? 30)) || 30),

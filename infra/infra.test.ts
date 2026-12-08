@@ -82,7 +82,19 @@ describe("infra/main.json", () => {
     const p = template.parameters as Record<string, Json>;
 
     it("takes the wizard's few answers, with safe defaults", () => {
-      expect(Object.keys(p).sort()).toEqual(["copilotAddOn", "copilotAuthConfigId", "copilotSsoApplicationIdUri", "customDomain", "location", "name", "packageUrl", "tier"]);
+      expect(Object.keys(p).sort()).toEqual([
+        "copilotAddOn",
+        "copilotAuthConfigId",
+        "copilotSsoApplicationIdUri",
+        "customDomain",
+        "location",
+        "multiTenant",
+        "name",
+        "operatorContactUrl",
+        "operatorName",
+        "packageUrl",
+        "tier",
+      ]);
       expect(p.name).toMatchObject({ type: "string", defaultValue: "workwrapped", minLength: 3, maxLength: 20 });
       expect(p.location).toMatchObject({ type: "string", defaultValue: "[resourceGroup().location]" });
       expect(p.tier).toMatchObject({ type: "string", defaultValue: "free", allowedValues: ["free", "team", "organisation"] });
@@ -90,6 +102,10 @@ describe("infra/main.json", () => {
       expect(p.customDomain).toMatchObject({ type: "string", defaultValue: "" });
       expect(p.copilotSsoApplicationIdUri).toMatchObject({ type: "string", defaultValue: "" });
       expect(p.copilotAuthConfigId).toMatchObject({ type: "string", defaultValue: "" });
+      // The hosted service (workwrapped-hosted) only: off, and nobody named, for an organisation's own deployment.
+      expect(p.multiTenant).toMatchObject({ type: "bool", defaultValue: false });
+      expect(p.operatorName).toMatchObject({ type: "string", defaultValue: "" });
+      expect(p.operatorContactUrl).toMatchObject({ type: "string", defaultValue: "" });
     });
 
     it("runs a released package by default, never a branch", () => {
@@ -190,8 +206,11 @@ describe("infra/main.json", () => {
       const s = settings();
       expect(s).toMatchObject({ WW_AUTH: "entra", WW_HOST: "0.0.0.0", WW_STORE: "onedrive", WW_ALLOW_DEMO: "false", WW_ENTRA_REQUIRED_SCOPE: "access_as_user" });
       expect(s.WW_MANAGED_IDENTITY_CLIENT_ID).toMatch(/clientId/);
-      expect(s.WW_SERVER_BUILDS).toBe("[if(parameters('copilotAddOn'), 'on', 'off')]");
-      expect(s.WW_COPILOT_ADDON).toBe("[if(parameters('copilotAddOn'), 'on', 'off')]");
+      for (const copilotAddOn of [false, true]) {
+        const on = copilotAddOn ? "on" : "off";
+        expect(deployed(s.WW_SERVER_BUILDS, { copilotAddOn }), "WW_SERVER_BUILDS").toBe(on);
+        expect(deployed(s.WW_COPILOT_ADDON, { copilotAddOn }), "WW_COPILOT_ADDON").toBe(on);
+      }
       expect(Object.keys(s)).not.toContain("WW_LINK_SECRET");
       expect(Object.keys(s)).not.toContain("WW_ENTRA_CLIENT_SECRET");
     });
@@ -210,7 +229,7 @@ describe("infra/main.json", () => {
       }
       const [, app] = one("Microsoft.Graph/applications");
       expect(app.properties.uniqueName).not.toMatch(/newGuid|utcNow|deployment\(\)/);
-      expect(app.properties.signInAudience).toBe("AzureADMyOrg");
+      expect(deployed(app.properties.signInAudience, {})).toBe("AzureADMyOrg"); // the hosted service's is below
     });
 
     it("uses one registration for the web app and the API, so consent given at #/connect covers the on-behalf-of exchange", () => {
@@ -268,11 +287,12 @@ describe("infra/main.json", () => {
     it("creates the service principal and prepares Copilot single sign-on only with the add-on", () => {
       const [appKey, app] = one("Microsoft.Graph/applications");
       expect(one("Microsoft.Graph/servicePrincipals")[1].properties.appId).toBe(`[reference('${appKey}').appId]`);
-      const preAuthorized = registrationStep2()[1].properties.parameters.preAuthorizedApplications; // compiled as one if(...) expression
-      expect(expand(preAuthorized)).toContain(COPILOT_TOKEN_STORE);
-      expect(JSON.stringify(preAuthorized)).toContain("parameters('copilotAddOn')");
-      expect(JSON.stringify(app.properties.web.redirectUris)).toContain("oAuthConsentRedirect");
-      expect(JSON.stringify(app.properties.identifierUris)).toContain("copilotSsoApplicationIdUri");
+      const preAuthorized = registrationStep2()[1].properties.parameters.preAuthorizedApplications; // compiled as one if(...) expression, {value: [...]}
+      expect(deployed(preAuthorized, { copilotAddOn: true })).toEqual({ value: [{ appId: COPILOT_TOKEN_STORE, delegatedPermissionIds: [expect.any(String)] }] });
+      expect(deployed(preAuthorized, { copilotAddOn: false })).toEqual({ value: [] });
+      expect(deployed(app.properties.web.redirectUris, { copilotAddOn: true })).toEqual(["https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect"]);
+      expect(deployed(app.properties.web.redirectUris, { copilotAddOn: false })).toEqual([]);
+      expect(deployed(app.properties.identifierUris, { copilotSsoApplicationIdUri: "api://sso.example/x" })).toContain("api://sso.example/x");
     });
 
     it("pre-authorises Copilot's token store in a second step, once the scope exists: the first declaration has the scope only", () => {
@@ -303,7 +323,85 @@ describe("infra/main.json", () => {
       expect(Object.keys(o)).toEqual(expect.arrayContaining(["appUrl", "adminConsentUrl", "teamsAppPackageUrl", "copilotNextStep"]));
       expect(o.adminConsentUrl!.value).toMatch(/adminconsent\?client_id=/);
       expect(o.teamsAppPackageUrl!.value).toMatch(/teams-app\.zip/);
-      expect(o.copilotNextStep!.value).toMatch(/parameters\('copilotAddOn'\)/);
+      expect(deployed(o.copilotNextStep!.value, { copilotAddOn: true })).toBe("https://dev.teams.microsoft.com/tools");
+      expect(deployed(o.copilotNextStep!.value, { copilotAddOn: false })).toBe("");
+    });
+  });
+
+  describe("multi-tenant (the hosted service, workwrapped-hosted)", () => {
+    const hosted = { multiTenant: true, operatorName: "Example Operator", operatorContactUrl: "https://operator.example/contact" };
+    const [, app] = one("Microsoft.Graph/applications");
+    const o = template.outputs as Record<string, Json>;
+    const s = settings();
+
+    it("signs in work accounts from any organisation, and only its own when not multi-tenant", () => {
+      expect(deployed(app.properties.signInAudience, hosted)).toBe("AzureADMultipleOrgs");
+      expect(deployed(app.properties.signInAudience, {})).toBe("AzureADMyOrg");
+      // The web app's authority (/config.json's tenantId) and the server's tenant.
+      expect(deployed(s.WW_ENTRA_TENANT_ID, hosted)).toBe("organizations");
+      expect(deployed(s.WW_ENTRA_TENANT_ID, {})).toBe(TEST_TENANT);
+    });
+
+    it("turns the Copilot add-on and server builds off, even when the add-on is asked for", () => {
+      const asked = { ...hosted, copilotAddOn: true, copilotSsoApplicationIdUri: "api://sso.example/x", copilotAuthConfigId: "auth-config" };
+      expect(deployed(s.WW_SERVER_BUILDS, asked)).toBe("off");
+      expect(deployed(s.WW_COPILOT_ADDON, asked)).toBe("off");
+      expect(deployed(s.WW_ENTRA_ALLOWED_CLIENT_APPS, asked)).toBe(TEST_APP_ID);
+      expect(deployed(settingsModule().properties.parameters.appSettingsIfSet.value, asked)).toEqual({ WW_MCP_AUTH_CONFIG_ID: "" });
+      expect(deployed(registrationStep2()[1].properties.parameters.preAuthorizedApplications, asked)).toEqual({ value: [] });
+      expect(deployed(app.properties.identifierUris, asked)).not.toContain("api://sso.example/x");
+      expect(deployed(s.WW_ENTRA_AUDIENCES, asked)).not.toContain("api://sso.example/x");
+      expect(deployed(app.properties.web.redirectUris, asked)).not.toContain("https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect");
+      expect(deployed(o.copilotNextStep!.value, asked)).toBe("");
+      expect(deployed(o.copilotSsoRegistration!.value, asked)).toEqual({});
+    });
+
+    it("tells the server it is the hosted service and who runs it", () => {
+      expect(deployed(s.WW_HOSTED, hosted)).toBe("on");
+      expect(deployed(s.WW_HOSTED, {})).toBe("off");
+      expect(deployed(s.WW_OPERATOR_NAME, hosted)).toBe("Example Operator");
+      expect(deployed(s.WW_OPERATOR_CONTACT_URL, hosted)).toBe("https://operator.example/contact");
+      expect(deployed(s.WW_ADD_TO_ORGANISATION_URL, hosted)).toBe(deployed(o.addToOrganisationUrl!.value, hosted));
+      expect(deployed(s.WW_ADD_TO_ORGANISATION_URL, {})).toBe("");
+    });
+
+    it("gives the add-to-your-organisation link: admin consent at /organizations/ for exactly the web app's Graph scopes, back to the app", () => {
+      const link = new URL(String(deployed(o.addToOrganisationUrl!.value, hosted)));
+      expect(`${link.origin}${link.pathname}`).toBe("https://login.microsoftonline.com/organizations/v2.0/adminconsent");
+      expect(link.searchParams.get("client_id")).toBe(TEST_APP_ID);
+      // The delegated scopes the web app asks for (packages/graph's GRAPH_SCOPES, and MSAL's sign-in scopes): no more, no fewer.
+      const scopes = link.searchParams.get("scope")!.split(" ");
+      const expected = [...new Set(Object.values(GRAPH_SCOPES).flat())].map((x) => `https://graph.microsoft.com/${x}`).concat(["openid", "profile", "offline_access"]);
+      expect([...scopes].sort()).toEqual(expected.sort());
+      expect(scopes).toHaveLength(new Set(scopes).size);
+      // Entra sends the admin back to a redirect URI registered on the app (a URI can't hold a #fragment); the server forwards it to #/added.
+      expect(link.searchParams.get("redirect_uri")).toBe(`https://${TEST_HOST}/added`);
+      expect(deployed(app.properties.web.redirectUris, hosted)).toEqual([`https://${TEST_HOST}/added`]);
+      expect(deployed(o.addToOrganisationUrl!.value, {})).toBe("");
+    });
+
+    it("gives the server no way to act for anyone when multi-tenant: no federated credential, no managed identity client id", () => {
+      const ficKey = Object.keys(resources).find((k) => String(resources[k]!.type).startsWith("Microsoft.Graph/applications/federatedIdentityCredentials@"))!;
+      expect(deployed(resources[ficKey]!.condition ?? true, hosted)).toBe(false);
+      expect(deployed(resources[ficKey]!.condition ?? true, {})).toBe(true);
+      expect(deployed(s.WW_MANAGED_IDENTITY_CLIENT_ID, hosted)).toBe("");
+      expect(deployed(s.WW_MANAGED_IDENTITY_CLIENT_ID, {})).toBe(TEST_MI_CLIENT_ID);
+    });
+
+    it("leaves an organisation's own deployment as it was", () => {
+      for (const copilotAddOn of [false, true]) {
+        const own = { copilotAddOn, copilotSsoApplicationIdUri: "api://sso.example/x", copilotAuthConfigId: "auth-config" };
+        expect(deployed(app.properties.signInAudience, own)).toBe("AzureADMyOrg");
+        expect(deployed(s.WW_ENTRA_TENANT_ID, own)).toBe(TEST_TENANT);
+        expect(deployed(s.WW_SERVER_BUILDS, own)).toBe(copilotAddOn ? "on" : "off");
+        expect(deployed(s.WW_ENTRA_ALLOWED_CLIENT_APPS, own)).toBe(copilotAddOn ? `${TEST_APP_ID},${COPILOT_TOKEN_STORE}` : TEST_APP_ID);
+        expect(deployed(s.WW_ENTRA_AUDIENCES, own)).toContain("api://sso.example/x");
+        expect(deployed(app.properties.identifierUris, own)).toContain("api://sso.example/x");
+        expect(deployed(settingsModule().properties.parameters.appSettingsIfSet.value, own)).toEqual({ WW_MCP_AUTH_CONFIG_ID: "auth-config" });
+        expect(deployed(s.WW_MANAGED_IDENTITY_CLIENT_ID, own)).toBe(TEST_MI_CLIENT_ID);
+        expect(deployed(s.WW_HOSTED, own)).toBe("off");
+      }
+      expect(deployed(o.adminConsentUrl!.value, {})).toBe(`https://login.microsoftonline.com/${TEST_TENANT}/adminconsent?client_id=${TEST_APP_ID}`);
     });
   });
 });
@@ -318,6 +416,26 @@ interface UiState {
   basics: Record<string, Value>;
   steps: Record<string, Record<string, Value>>;
   location: string;
+  /** Template parameters (main.json's own expressions); unset ones take their defaults. */
+  parameters?: Record<string, Value>;
+}
+
+// What reference(), tenant() and environment() stand for when a test evaluates the template's own expressions.
+const TEST_TENANT = "aaaaaaaa-0000-0000-0000-00000000000a";
+const TEST_APP_ID = "bbbbbbbb-0000-0000-0000-00000000000b";
+const TEST_MI_CLIENT_ID = "cccccccc-0000-0000-0000-00000000000c";
+const TEST_HOST = "workwrapped-abc123.azurewebsites.net";
+
+/** Evaluates every expression in a template value (deeply), as deployed with these parameters. */
+function deployed(value: unknown, parameters: Record<string, Value>): Value {
+  const state: UiState = { basics: {}, steps: {}, location: "northeurope", parameters };
+  const deep = (v: unknown): Value => {
+    if (typeof v === "string") return evaluate(v, state);
+    if (Array.isArray(v)) return v.map(deep);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)]));
+    return v as Value;
+  };
+  return deep(value);
 }
 
 /**
@@ -342,11 +460,39 @@ function evaluate(expression: Value, state: UiState): Value {
     greater: (a, b) => (a as number) > (b as number),
     greaterOrEquals: (a, b) => (a as number) >= (b as number),
     empty: (a) => a === null || a === undefined || a === "" || (Array.isArray(a) && a.length === 0),
-    concat: (...a) => a.map((x) => String(x)).join(""),
+    concat: (...a) => (a.some(Array.isArray) ? a.flatMap((x) => (Array.isArray(x) ? x : [x])) : a.map((x) => String(x)).join("")),
     string: (a) => String(a),
     steps: (n) => state.steps[n as string] ?? null,
     basics: (n) => state.basics[n as string] ?? null,
     location: () => state.location,
+    // The template's own functions (main.json), for deployed(); deployment-time values are the TEST_* stand-ins.
+    parameters: (n) => {
+      const given = state.parameters ?? {};
+      return (n as string) in given ? given[n as string]! : deployed((template.parameters as Json)[n as string]?.defaultValue ?? null, given);
+    },
+    variables: (n) => deployed((template.variables as Json)[n as string] ?? null, state.parameters ?? {}),
+    reference: () => ({
+      appId: TEST_APP_ID,
+      clientId: TEST_MI_CLIENT_ID,
+      principalId: "principal",
+      defaultHostName: TEST_HOST,
+      customDomainVerificationId: "verification",
+      primaryEndpoints: { table: "https://st.table.core.windows.net/" },
+    }),
+    tenant: () => ({ tenantId: TEST_TENANT }),
+    environment: () => ({ authentication: { loginEndpoint: "https://login.microsoftonline.com/" } }),
+    resourceGroup: () => ({ id: "/subscriptions/s/resourceGroups/rg", location: "northeurope" }),
+    format: (f, ...a) => String(f).replace(/\{(\d+)\}/g, (_, i: string) => String(a[Number(i)])),
+    uriComponent: (x) => encodeURIComponent(String(x)),
+    join: (a, sep) => (a as Value[]).join(String(sep)),
+    createArray: (...a) => a,
+    createObject: (...a) => Object.fromEntries(a.flatMap((x, i) => (i % 2 === 0 ? [[String(x), a[i + 1]!]] : []))),
+    true: () => true,
+    false: () => false,
+    guid: (...a) => `guid(${a.join(",")})`,
+    uniqueString: (...a) => `u${a.join("").length}`,
+    take: (x, n) => String(x).slice(0, n as number),
+    replace: (x, a, b) => String(x).split(String(a)).join(String(b)),
   };
   function primary(): Value {
     ws();
@@ -403,6 +549,13 @@ function evaluate(expression: Value, state: UiState): Value {
         const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))!;
         i += m[0].length;
         v = v && typeof v === "object" && !Array.isArray(v) ? ((v as Record<string, Value>)[m[0]] ?? null) : null;
+      } else if (src[i] === "[") {
+        i++;
+        const key = expr();
+        ws();
+        if (src[i] !== "]") throw new Error(`expected ] at ${i} in ${expression}`);
+        i++;
+        v = v && typeof v === "object" ? ((v as Record<string, Value>)[String(key)] ?? null) : null;
       } else return v;
     }
   }

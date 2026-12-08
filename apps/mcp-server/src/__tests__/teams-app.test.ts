@@ -198,6 +198,23 @@ describe("GET /teams-app.zip", () => {
     for (const name of files.keys()) if (name.endsWith(".json")) expect(files.get(name)!.toString("utf8"), name).not.toMatch(/\$\{\{|\{\{/);
   });
 
+  it("never includes the Copilot agent on the hosted service, and names its operator as the developer", async () => {
+    const hosted = { WW_HOSTED: "on", WW_ENTRA_TENANT_ID: "organizations", WW_OPERATOR_NAME: "Example Operator", WW_COPILOT_ADDON: "on", WW_MCP_AUTH_CONFIG_ID: "auth-config-test" };
+    const res = await fetchPackage(entraConfig(hosted));
+    expect(res.status).toBe(200);
+    const files = readZip(Buffer.from(await res.arrayBuffer()));
+    expect([...files.keys()].sort()).toEqual(["color.png", "manifest.json", "outline.png"]);
+    const manifest = json(files, "manifest.json");
+    expect(manifest.copilotAgents).toBeUndefined();
+    expect(manifest.developer).toMatchObject({ name: "Example Operator", privacyUrl: `https://${HOST}/privacy.html` });
+    // Teams allows 32 characters for the developer's name.
+    const long = json(readZip(Buffer.from(await (await fetchPackage(entraConfig({ ...hosted, WW_OPERATOR_NAME: "x".repeat(40) }))).arrayBuffer())), "manifest.json");
+    expect((long.developer as { name: string }).name).toBe("x".repeat(32));
+    // An organisation's own deployment stays published as WorkWrapped.
+    const own = json(readZip(Buffer.from(await (await fetchPackage(entraConfig({ WW_OPERATOR_NAME: "Example Operator" }))).arrayBuffer())), "manifest.json");
+    expect((own.developer as { name: string }).name).toBe("WorkWrapped");
+  });
+
   it("puts a contact address in the plugin when one is configured", async () => {
     const files = readZip(Buffer.from(await (await fetchPackage(entraConfig({ WW_COPILOT_ADDON: "on", WW_MCP_AUTH_CONFIG_ID: "auth-config-test", WW_CONTACT_EMAIL: "it@contoso.example" }))).arrayBuffer()));
     expect(json(files, "ai-plugin.json").contact_email).toBe("it@contoso.example");

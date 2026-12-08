@@ -30,6 +30,7 @@ const PlayerPage = lazyPage(() => import("./pages/PlayerPage").then((m) => m.Pla
 const ReportHub = lazyPage(() => import("./pages/ReportHub").then((m) => m.ReportHub));
 const ExportPage = lazyPage(() => import("./pages/ExportPage").then((m) => m.ExportPage));
 const Connect = lazyPage(() => import("./pages/Connect").then((m) => m.Connect));
+const Added = lazyPage(() => import("./pages/Added").then((m) => m.Added));
 
 /** Fetch likely next routes once the browser is idle, so moving on never waits for code. */
 function preloadWhenIdle(pages: Array<{ preload: () => Promise<unknown> }>, delayMs = 0): () => void {
@@ -185,6 +186,11 @@ function route(section: string | undefined, id: string | undefined, query: URLSe
     case "connect":
       // "#/connect?scopes=Mail.ReadBasic%20Chat.Read" from the Copilot add-on: consent for exactly those permissions.
       return <Connect scopes={query.get("scopes")} done={query.get("done") === "1"} />;
+    case "added": {
+      // The hosted service's admin consent comes back here (via the server's /added). Only a plain error code is shown.
+      const error = query.get("error");
+      return <Added {...(error === null ? {} : { error: /^[a-z_]{1,64}$/.test(error) ? error : "unknown" })} />;
+    }
     default:
       return <Landing />;
   }

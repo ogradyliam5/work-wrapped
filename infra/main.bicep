@@ -12,6 +12,10 @@
 // uniqueName (no duplicates), and app settings are merged, so a setting the template doesn't own stays.
 // Moving to a bigger tier changes the plan's size, Always On, autoscale and storage; nothing else.
 // The template never grants admin consent: its adminConsentUrl output is for an administrator to open.
+//
+// multiTenant is for the hosted service (the workwrapped-hosted repository): one deployment that any
+// organisation's admin adds with addToOrganisationUrl. Its server only serves the page: no Copilot add-on,
+// no server builds, no MCP endpoints and no on-behalf-of credential.
 
 extension microsoftGraphV1
 
@@ -48,11 +52,26 @@ param copilotSsoApplicationIdUri string = ''
 @description('Copilot add-on, after the single sign-on step: the Microsoft Entra SSO registration id (auth config id). Leave empty on the first deployment.')
 param copilotAuthConfigId string = ''
 
+@description('The hosted service (workwrapped-hosted) only: one deployment any organisation can add. Work accounts from any organisation sign in; the Copilot add-on and server builds are off. Leave false to run WorkWrapped for your own organisation.')
+param multiTenant bool = false
+
+@description('The hosted service only: who runs it, named on its landing, privacy and terms pages.')
+param operatorName string = ''
+
+@description('The hosted service only: where people reach whoever runs it (an https address).')
+param operatorContactUrl string = ''
+
 // ------------------------------------------------------------------------------------------ names
 
 var tags = {
   app: 'workwrapped'
 }
+
+// The hosted service never runs the Copilot add-on or server builds: they would mean its server handling
+// other organisations' data. Its server only serves the page.
+var addOn = copilotAddOn && !multiTenant
+var copilotSsoUri = multiTenant ? '' : copilotSsoApplicationIdUri
+var copilotAuthConfig = multiTenant ? '' : copilotAuthConfigId
 
 // Prices (North Europe, 730 h/month): free EUR 0, team ~EUR 12, organisation ~EUR 56-170 plus a few cents of storage.
 // maxJobs: Copilot add-on builds at once on one instance (heavy years need memory; F1 has 1 GB and 60 CPU minutes a day).
@@ -304,7 +323,8 @@ resource autoscale 'Microsoft.Insights/autoscalesettings@2022-10-01' = if (tier 
 //
 // One registration for the web app and the API (Part 3's consent rule): the web app signs people in
 // and asks for Graph consent with it, and the server's on-behalf-of exchange uses the same client, so
-// the consent given in #/connect (or by an admin) is the one the server needs. Single tenant.
+// the consent given in #/connect (or by an admin) is the one the server needs. Single tenant, except for
+// the hosted service (multiTenant), where any organisation's admin adds it with addToOrganisationUrl.
 
 resource graphSp 'Microsoft.Graph/servicePrincipals@v1.0' existing = {
   appId: graphAppId
@@ -316,9 +336,9 @@ resource graphSp 'Microsoft.Graph/servicePrincipals@v1.0' existing = {
 // scope only, and the second (appRegistrationStep2) declares the same registration again, with these same
 // properties, adding the pre-authorisation of Copilot's token store and, since it needs the registration's
 // client id, its own access_as_user scope among its permissions (so admin consent covers it).
-var appSignInAudience = 'AzureADMyOrg'
+var appSignInAudience = multiTenant ? 'AzureADMultipleOrgs' : 'AzureADMyOrg'
 var appIsFallbackPublicClient = false
-var appIdentifierUris = concat([apiIdentifierUri], empty(copilotSsoApplicationIdUri) ? [] : [copilotSsoApplicationIdUri])
+var appIdentifierUris = concat([apiIdentifierUri], empty(copilotSsoUri) ? [] : [copilotSsoUri])
 var appInfo = {
   privacyStatementUrl: '${appUrl}/privacy.html'
   termsOfServiceUrl: '${appUrl}/terms.html'
@@ -327,9 +347,13 @@ var appInfo = {
 var appSpa = {
   redirectUris: concat(map(webHosts, host => 'https://${host}/redirect.html'), map(webHosts, host => 'brk-multihub://${host}'))
 }
-// Copilot single sign-on sends its consent prompt back here.
+// Copilot single sign-on sends its consent prompt back here. The hosted service's admin consent comes back
+// to /added (a redirect URI can't hold a #fragment; the server forwards it to the web app's #/added).
+var addedRedirectUri = '${appUrl}/added'
 var appWeb = {
-  redirectUris: copilotAddOn ? ['https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'] : []
+  redirectUris: addOn
+    ? ['https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect']
+    : multiTenant ? [addedRedirectUri] : []
   implicitGrantSettings: {
     enableAccessTokenIssuance: false
     enableIdTokenIssuance: false
@@ -373,6 +397,24 @@ var appRequiredResourceAccess = [
     ]
   }
 ]
+// The same delegated permissions as the web app asks for them (MSAL adds openid, profile and offline_access to
+// every sign-in): what the hosted service's add-to-your-organisation link asks an admin to approve.
+var graphConsentScopes = [
+  'openid'
+  'profile'
+  'offline_access'
+  'https://graph.microsoft.com/User.Read'
+  'https://graph.microsoft.com/MailboxSettings.Read'
+  'https://graph.microsoft.com/Mail.ReadBasic'
+  'https://graph.microsoft.com/Mail.Read'
+  'https://graph.microsoft.com/Calendars.ReadBasic'
+  'https://graph.microsoft.com/Calendars.Read'
+  'https://graph.microsoft.com/Chat.Read'
+  'https://graph.microsoft.com/ChannelMessage.Read.All'
+  'https://graph.microsoft.com/Files.Read.All'
+  'https://graph.microsoft.com/Files.ReadWrite'
+  'https://graph.microsoft.com/Tasks.Read'
+]
 
 // Step 1: the registration with its scope.
 resource app 'Microsoft.Graph/applications@v1.0' = {
@@ -387,8 +429,9 @@ resource app 'Microsoft.Graph/applications@v1.0' = {
   api: appApi
   requiredResourceAccess: appRequiredResourceAccess
 
-  // The managed identity signs the server in for on-behalf-of: no client secret anywhere.
-  resource managedIdentityCredential 'federatedIdentityCredentials@v1.0' = {
+  // The managed identity signs the server in for on-behalf-of: no client secret anywhere. The hosted
+  // service gets no credential at all: its server never acts for anyone, in any organisation.
+  resource managedIdentityCredential 'federatedIdentityCredentials@v1.0' = if (!multiTenant) {
     name: '${app.uniqueName}/workwrapped-managed-identity'
     description: 'WorkWrapped server on-behalf-of exchange, signed in with its user-assigned managed identity'
     issuer: '${environment().authentication.loginEndpoint}${tenant().tenantId}/v2.0'
@@ -421,7 +464,7 @@ module appRegistrationStep2 'modules/app-registration-step2.bicep' = {
       api: appApi
       requiredResourceAccess: appRequiredResourceAccess
     }
-    preAuthorizedApplications: copilotAddOn
+    preAuthorizedApplications: addOn
       ? [
           {
             appId: copilotTokenStoreClientId
@@ -437,6 +480,12 @@ module appRegistrationStep2 'modules/app-registration-step2.bicep' = {
     appServicePrincipal
   ]
 }
+
+// The hosted service: an admin of any organisation approves WorkWrapped's delegated permissions for their
+// organisation (Microsoft's own admin consent page) and comes back to the web app's #/added.
+var addToOrganisationUrl = multiTenant
+  ? '${environment().authentication.loginEndpoint}organizations/v2.0/adminconsent?client_id=${app.appId}&scope=${uriComponent(join(graphConsentScopes, ' '))}&redirect_uri=${uriComponent(addedRedirectUri)}'
+  : ''
 
 // ------------------------------------------------------------------------------- App settings
 
@@ -456,17 +505,24 @@ module appSettings 'modules/app-settings.bicep' = {
       WW_ALLOWED_HOSTS: join(concat(webHosts, ['localhost', '127.0.0.1']), ',')
       WW_STORE: 'onedrive'
       WW_ALLOW_DEMO: 'false'
-      WW_ENTRA_TENANT_ID: tenant().tenantId
+      // The hosted service signs in work accounts from any organisation.
+      WW_ENTRA_TENANT_ID: multiTenant ? 'organizations' : tenant().tenantId
       WW_ENTRA_CLIENT_ID: app.appId
       WW_WEB_CLIENT_ID: app.appId
-      WW_ENTRA_AUDIENCES: join(concat([apiIdentifierUri, app.appId], empty(copilotSsoApplicationIdUri) ? [] : [copilotSsoApplicationIdUri]), ',')
+      WW_ENTRA_AUDIENCES: join(concat([apiIdentifierUri, app.appId], empty(copilotSsoUri) ? [] : [copilotSsoUri]), ',')
       WW_ENTRA_REQUIRED_SCOPE: 'access_as_user'
-      WW_ENTRA_ALLOWED_CLIENT_APPS: join(concat([app.appId], copilotAddOn ? [copilotTokenStoreClientId] : []), ',')
+      WW_ENTRA_ALLOWED_CLIENT_APPS: join(concat([app.appId], addOn ? [copilotTokenStoreClientId] : []), ',')
       WW_GRAPH_SCOPES: 'https://graph.microsoft.com/Files.ReadWrite'
-      WW_MANAGED_IDENTITY_CLIENT_ID: identity.properties.clientId
-      // Hosted mode: server builds (the Copilot add-on) only when the add-on was chosen.
-      WW_SERVER_BUILDS: copilotAddOn ? 'on' : 'off'
-      WW_COPILOT_ADDON: copilotAddOn ? 'on' : 'off'
+      // The on-behalf-of credential; the hosted service has none.
+      WW_MANAGED_IDENTITY_CLIENT_ID: multiTenant ? '' : identity.properties.clientId
+      // Server builds (the Copilot add-on) only when the add-on was chosen, and never on the hosted service.
+      WW_SERVER_BUILDS: addOn ? 'on' : 'off'
+      WW_COPILOT_ADDON: addOn ? 'on' : 'off'
+      // The hosted service: no MCP endpoints, the operator named on its pages, and its add-to-your-organisation link.
+      WW_HOSTED: multiTenant ? 'on' : 'off'
+      WW_OPERATOR_NAME: operatorName
+      WW_OPERATOR_CONTACT_URL: operatorContactUrl
+      WW_ADD_TO_ORGANISATION_URL: addToOrganisationUrl
       WW_MAX_CONCURRENT_JOBS: string(tiers[tier].maxJobs)
       // Empty below Organisation, so moving down a tier turns them off.
       WW_JOB_TABLE_URL: tier == 'organisation' ? '${storage!.properties.primaryEndpoints.table}${jobTableName}' : ''
@@ -474,7 +530,7 @@ module appSettings 'modules/app-settings.bicep' = {
     }
     // Set by the Copilot single sign-on step; a redeploy without it keeps the value already there.
     appSettingsIfSet: {
-      WW_MCP_AUTH_CONFIG_ID: copilotAuthConfigId
+      WW_MCP_AUTH_CONFIG_ID: copilotAuthConfig
     }
   }
   dependsOn: [
@@ -493,14 +549,17 @@ output appUrl string = appUrl
 @description('For an administrator to review and grant the permissions for the whole organisation. The template never grants consent.')
 output adminConsentUrl string = '${environment().authentication.loginEndpoint}${tenant().tenantId}/adminconsent?client_id=${app.appId}'
 
+@description('The hosted service only: the link an admin of any organisation opens to add WorkWrapped to it (Microsoft\'s admin consent page). Empty otherwise.')
+output addToOrganisationUrl string = addToOrganisationUrl
+
 @description('The Teams / Microsoft 365 app package, built from this deployment, to upload in the Teams admin center.')
 output teamsAppPackageUrl string = '${appUrl}/teams-app.zip'
 
 @description('Copilot add-on: where to do the one remaining single sign-on step (Tools > Microsoft Entra SSO client ID registration). Empty when there is nothing left to do.')
-output copilotNextStep string = copilotAddOn && empty(copilotAuthConfigId) ? 'https://dev.teams.microsoft.com/tools' : ''
+output copilotNextStep string = addOn && empty(copilotAuthConfig) ? 'https://dev.teams.microsoft.com/tools' : ''
 
 @description('Copilot add-on: the values to enter in that single sign-on registration.')
-output copilotSsoRegistration object = copilotAddOn
+output copilotSsoRegistration object = addOn
   ? {
       baseUrl: '${appUrl}/mcp'
       clientId: app.appId

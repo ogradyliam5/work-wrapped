@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "6926019158287251628"
+      "templateHash": "422631847951403024"
     }
   },
   "parameters": {
@@ -72,12 +72,36 @@
       "metadata": {
         "description": "Copilot add-on, after the single sign-on step: the Microsoft Entra SSO registration id (auth config id). Leave empty on the first deployment."
       }
+    },
+    "multiTenant": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "The hosted service (workwrapped-hosted) only: one deployment any organisation can add. Work accounts from any organisation sign in; the Copilot add-on and server builds are off. Leave false to run WorkWrapped for your own organisation."
+      }
+    },
+    "operatorName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The hosted service only: who runs it, named on its landing, privacy and terms pages."
+      }
+    },
+    "operatorContactUrl": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The hosted service only: where people reach whoever runs it (an https address)."
+      }
     }
   },
   "variables": {
     "tags": {
       "app": "workwrapped"
     },
+    "addOn": "[and(parameters('copilotAddOn'), not(parameters('multiTenant')))]",
+    "copilotSsoUri": "[if(parameters('multiTenant'), '', parameters('copilotSsoApplicationIdUri'))]",
+    "copilotAuthConfig": "[if(parameters('multiTenant'), '', parameters('copilotAuthConfigId'))]",
     "tiers": {
       "free": {
         "sku": "F1",
@@ -107,16 +131,9 @@
     "graphAppId": "00000003-0000-0000-c000-000000000000",
     "copilotTokenStoreClientId": "ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b",
     "tableDataContributor": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
-    "appSignInAudience": "AzureADMyOrg",
+    "appSignInAudience": "[if(parameters('multiTenant'), 'AzureADMultipleOrgs', 'AzureADMyOrg')]",
     "appIsFallbackPublicClient": false,
-    "appIdentifierUris": "[concat(createArray(variables('apiIdentifierUri')), if(empty(parameters('copilotSsoApplicationIdUri')), createArray(), createArray(parameters('copilotSsoApplicationIdUri'))))]",
-    "appWeb": {
-      "redirectUris": "[if(parameters('copilotAddOn'), createArray('https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'), createArray())]",
-      "implicitGrantSettings": {
-        "enableAccessTokenIssuance": false,
-        "enableIdTokenIssuance": false
-      }
-    },
+    "appIdentifierUris": "[concat(createArray(variables('apiIdentifierUri')), if(empty(variables('copilotSsoUri')), createArray(), createArray(variables('copilotSsoUri'))))]",
     "appApi": {
       "requestedAccessTokenVersion": 2,
       "oauth2PermissionScopes": [
@@ -131,7 +148,23 @@
           "userConsentDescription": "Lets WorkWrapped build and show your own private work story, on your behalf."
         }
       ]
-    }
+    },
+    "graphConsentScopes": [
+      "openid",
+      "profile",
+      "offline_access",
+      "https://graph.microsoft.com/User.Read",
+      "https://graph.microsoft.com/MailboxSettings.Read",
+      "https://graph.microsoft.com/Mail.ReadBasic",
+      "https://graph.microsoft.com/Mail.Read",
+      "https://graph.microsoft.com/Calendars.ReadBasic",
+      "https://graph.microsoft.com/Calendars.Read",
+      "https://graph.microsoft.com/Chat.Read",
+      "https://graph.microsoft.com/ChannelMessage.Read.All",
+      "https://graph.microsoft.com/Files.Read.All",
+      "https://graph.microsoft.com/Files.ReadWrite",
+      "https://graph.microsoft.com/Tasks.Read"
+    ]
   },
   "imports": {
     "microsoftGraphV1": {
@@ -141,6 +174,7 @@
   },
   "resources": {
     "app::managedIdentityCredential": {
+      "condition": "[not(parameters('multiTenant'))]",
       "import": "microsoftGraphV1",
       "type": "Microsoft.Graph/applications/federatedIdentityCredentials@v1.0",
       "properties": {
@@ -407,7 +441,13 @@
         "spa": {
           "redirectUris": "[concat(map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('https://{0}/redirect.html', lambdaVariables('host')))), map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('brk-multihub://{0}', lambdaVariables('host')))))]"
         },
-        "web": "[variables('appWeb')]",
+        "web": {
+          "redirectUris": "[if(variables('addOn'), createArray('https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'), if(parameters('multiTenant'), createArray(format('{0}/added', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))), createArray()))]",
+          "implicitGrantSettings": {
+            "enableAccessTokenIssuance": false,
+            "enableIdTokenIssuance": false
+          }
+        },
         "api": "[variables('appApi')]",
         "requiredResourceAccess": [
           {
@@ -577,7 +617,13 @@
               "spa": {
                 "redirectUris": "[concat(map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('https://{0}/redirect.html', lambdaVariables('host')))), map(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), lambda('host', format('brk-multihub://{0}', lambdaVariables('host')))))]"
               },
-              "web": "[variables('appWeb')]",
+              "web": {
+                "redirectUris": "[if(variables('addOn'), createArray('https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect'), if(parameters('multiTenant'), createArray(format('{0}/added', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName)))), createArray()))]",
+                "implicitGrantSettings": {
+                  "enableAccessTokenIssuance": false,
+                  "enableIdTokenIssuance": false
+                }
+              },
               "api": "[variables('appApi')]",
               "requiredResourceAccess": [
                 {
@@ -644,7 +690,7 @@
               ]
             }
           },
-          "preAuthorizedApplications": "[if(parameters('copilotAddOn'), createObject('value', createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId'))))), createObject('value', createArray()))]",
+          "preAuthorizedApplications": "[if(variables('addOn'), createObject('value', createArray(createObject('appId', variables('copilotTokenStoreClientId'), 'delegatedPermissionIds', createArray(variables('accessAsUserId'))))), createObject('value', createArray()))]",
           "appId": {
             "value": "[reference('app').appId]"
           },
@@ -757,16 +803,20 @@
               "WW_ALLOWED_HOSTS": "[join(concat(concat(createArray(reference('site').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), createArray('localhost', '127.0.0.1')), ',')]",
               "WW_STORE": "onedrive",
               "WW_ALLOW_DEMO": "false",
-              "WW_ENTRA_TENANT_ID": "[tenant().tenantId]",
+              "WW_ENTRA_TENANT_ID": "[if(parameters('multiTenant'), 'organizations', tenant().tenantId)]",
               "WW_ENTRA_CLIENT_ID": "[reference('app').appId]",
               "WW_WEB_CLIENT_ID": "[reference('app').appId]",
-              "WW_ENTRA_AUDIENCES": "[join(concat(createArray(variables('apiIdentifierUri'), reference('app').appId), if(empty(parameters('copilotSsoApplicationIdUri')), createArray(), createArray(parameters('copilotSsoApplicationIdUri')))), ',')]",
+              "WW_ENTRA_AUDIENCES": "[join(concat(createArray(variables('apiIdentifierUri'), reference('app').appId), if(empty(variables('copilotSsoUri')), createArray(), createArray(variables('copilotSsoUri')))), ',')]",
               "WW_ENTRA_REQUIRED_SCOPE": "access_as_user",
-              "WW_ENTRA_ALLOWED_CLIENT_APPS": "[join(concat(createArray(reference('app').appId), if(parameters('copilotAddOn'), createArray(variables('copilotTokenStoreClientId')), createArray())), ',')]",
+              "WW_ENTRA_ALLOWED_CLIENT_APPS": "[join(concat(createArray(reference('app').appId), if(variables('addOn'), createArray(variables('copilotTokenStoreClientId')), createArray())), ',')]",
               "WW_GRAPH_SCOPES": "https://graph.microsoft.com/Files.ReadWrite",
-              "WW_MANAGED_IDENTITY_CLIENT_ID": "[reference('identity').clientId]",
-              "WW_SERVER_BUILDS": "[if(parameters('copilotAddOn'), 'on', 'off')]",
-              "WW_COPILOT_ADDON": "[if(parameters('copilotAddOn'), 'on', 'off')]",
+              "WW_MANAGED_IDENTITY_CLIENT_ID": "[if(parameters('multiTenant'), '', reference('identity').clientId)]",
+              "WW_SERVER_BUILDS": "[if(variables('addOn'), 'on', 'off')]",
+              "WW_COPILOT_ADDON": "[if(variables('addOn'), 'on', 'off')]",
+              "WW_HOSTED": "[if(parameters('multiTenant'), 'on', 'off')]",
+              "WW_OPERATOR_NAME": "[parameters('operatorName')]",
+              "WW_OPERATOR_CONTACT_URL": "[parameters('operatorContactUrl')]",
+              "WW_ADD_TO_ORGANISATION_URL": "[if(parameters('multiTenant'), format('{0}organizations/v2.0/adminconsent?client_id={1}&scope={2}&redirect_uri={3}', environment().authentication.loginEndpoint, reference('app').appId, uriComponent(join(variables('graphConsentScopes'), ' ')), uriComponent(format('{0}/added', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName))))), '')]",
               "WW_MAX_CONCURRENT_JOBS": "[string(variables('tiers')[parameters('tier')].maxJobs)]",
               "WW_JOB_TABLE_URL": "[if(equals(parameters('tier'), 'organisation'), format('{0}{1}', reference('storage').primaryEndpoints.table, variables('jobTableName')), '')]",
               "WW_MAX_CONCURRENT_JOBS_TOTAL": "[if(equals(parameters('tier'), 'organisation'), string(variables('maxJobsTotal')), '')]"
@@ -774,7 +824,7 @@
           },
           "appSettingsIfSet": {
             "value": {
-              "WW_MCP_AUTH_CONFIG_ID": "[parameters('copilotAuthConfigId')]"
+              "WW_MCP_AUTH_CONFIG_ID": "[variables('copilotAuthConfig')]"
             }
           }
         },
@@ -855,6 +905,13 @@
       },
       "value": "[format('{0}{1}/adminconsent?client_id={2}', environment().authentication.loginEndpoint, tenant().tenantId, reference('app').appId)]"
     },
+    "addToOrganisationUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "The hosted service only: the link an admin of any organisation opens to add WorkWrapped to it (Microsoft's admin consent page). Empty otherwise."
+      },
+      "value": "[if(parameters('multiTenant'), format('{0}organizations/v2.0/adminconsent?client_id={1}&scope={2}&redirect_uri={3}', environment().authentication.loginEndpoint, reference('app').appId, uriComponent(join(variables('graphConsentScopes'), ' ')), uriComponent(format('{0}/added', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName))))), '')]"
+    },
     "teamsAppPackageUrl": {
       "type": "string",
       "metadata": {
@@ -867,14 +924,14 @@
       "metadata": {
         "description": "Copilot add-on: where to do the one remaining single sign-on step (Tools > Microsoft Entra SSO client ID registration). Empty when there is nothing left to do."
       },
-      "value": "[if(and(parameters('copilotAddOn'), empty(parameters('copilotAuthConfigId'))), 'https://dev.teams.microsoft.com/tools', '')]"
+      "value": "[if(and(variables('addOn'), empty(variables('copilotAuthConfig'))), 'https://dev.teams.microsoft.com/tools', '')]"
     },
     "copilotSsoRegistration": {
       "type": "object",
       "metadata": {
         "description": "Copilot add-on: the values to enter in that single sign-on registration."
       },
-      "value": "[if(parameters('copilotAddOn'), createObject('baseUrl', format('{0}/mcp', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName))), 'clientId', reference('app').appId, 'scope', format('{0}/access_as_user', variables('apiIdentifierUri'))), createObject())]"
+      "value": "[if(variables('addOn'), createObject('baseUrl', format('{0}/mcp', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference('site').defaultHostName))), 'clientId', reference('app').appId, 'scope', format('{0}/access_as_user', variables('apiIdentifierUri'))), createObject())]"
     },
     "clientId": {
       "type": "string",

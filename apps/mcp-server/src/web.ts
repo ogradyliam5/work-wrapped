@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import express, { type Express, type RequestHandler } from "express";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
 import type { ServerConfig } from "./config";
 
 /**
@@ -51,14 +51,53 @@ export function defaultWebRoot(): string | undefined {
   return candidates.find((dir) => existsSync(join(dir, "index.html")));
 }
 
-/** /config.json: what the web app needs to sign in and reach this server. Ids only, never secrets. */
-export function webRuntimeConfig(config: ServerConfig): Record<string, string> {
-  const out: Record<string, string> = {};
+/**
+ * /config.json: what the web app needs to sign in and reach this server. Ids and public addresses only,
+ * never secrets. The contract the web app reads is RuntimeConfig in apps/web/src/lib/config.ts.
+ */
+export function webRuntimeConfig(config: ServerConfig): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
   if (config.webApp.clientId) out.clientId = config.webApp.clientId;
   out.tenantId = config.webApp.tenantId;
+  if (config.hosted) {
+    // The hosted service has no MCP endpoints or API, so no MCP origin or API scope: only what its pages show.
+    out.hosted = true;
+    if (config.operator) {
+      out.operatorName = config.operator.name;
+      if (config.operator.contactUrl) out.operatorContactUrl = config.operator.contactUrl;
+    }
+    if (config.addToOrganisationUrl) out.addToOrganisationUrl = config.addToOrganisationUrl;
+    return out;
+  }
   out.mcpOrigin = config.publicUrl;
   if (config.webApp.apiScope) out.apiScope = config.webApp.apiScope;
   return out;
+}
+
+const HTML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]!);
+
+/**
+ * The privacy and terms pages as the hosted service serves them: the parts that say "your organisation runs
+ * this" (data-ww-self-hosted) go, the hosted wording (data-ww-hosted, hidden in the file) shows, and the
+ * operator's name and contact link fill their places. An organisation's own deployment serves the files as they are.
+ */
+export function hostedPage(html: string, operator: ServerConfig["operator"]): string {
+  const name = escapeHtml(operator?.name ?? "the operator named on the WorkWrapped home page");
+  const contact = operator?.contactUrl;
+  return html
+    .replace(/[ \t]*<(\w+)\b[^>]*\sdata-ww-self-hosted\b[^>]*>[\s\S]*?<\/\1>(\r?\n)?/g, "")
+    .replace(/ data-ww-hosted hidden/g, "")
+    .replace(/<span data-ww-operator><\/span>/g, name)
+    .replace(/<a data-ww-contact>([\s\S]*?)<\/a>/g, (_whole, text: string) => (contact ? `<a href="${escapeHtml(contact)}">${text}</a>` : ""));
+}
+
+/** Microsoft's admin consent page sends the admin back here; the web app's #/added says what happened. */
+function consentReturn(req: Request, res: Response): void {
+  const error = typeof req.query.error === "string" ? req.query.error : undefined;
+  res.setHeader("Cache-Control", "no-store");
+  // Only an error code goes on (never Microsoft's free-text description), and only a plain one.
+  res.redirect(302, error === undefined ? "/#/added" : `/#/added?error=${/^[a-z_]{1,64}$/.test(error) ? error : "unknown"}`);
 }
 
 // Static Web Apps' navigationFallback excluded /assets/* and these file types: those 404 when missing.
@@ -74,8 +113,19 @@ export function mountWebApp(app: Express, config: ServerConfig, webRoot: string 
     res.setHeader("Cache-Control", "no-store");
     res.json(webRuntimeConfig(config));
   });
+  // The hosted service's admin consent link returns here (registered as a redirect URI by the template).
+  if (config.hosted) app.get("/added", consentReturn);
 
   if (!webRoot || !existsSync(join(webRoot, "index.html"))) return;
+
+  if (config.hosted) {
+    app.get(["/privacy.html", "/terms.html"], (req, res, next) => {
+      const file = join(webRoot, req.path.slice(1));
+      if (!existsSync(file)) return next();
+      res.setHeader("Cache-Control", "no-cache");
+      res.type("html").send(hostedPage(readFileSync(file, "utf8"), config.operator));
+    });
+  }
 
   app.use(
     express.static(webRoot, {

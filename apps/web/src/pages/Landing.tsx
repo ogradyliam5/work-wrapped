@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { signInAvailable } from "../lib/config";
+import { config, signInAvailable } from "../lib/config";
 import { listReports, type ReportSummary } from "../lib/store";
 import { Wordmark, YearMark } from "../components/Brand";
 
@@ -87,6 +87,31 @@ export function Landing() {
             ))}
           </ul>
         </section>
+      )}
+      {config.hosted && config.addToOrganisationUrl && (
+        <section className="for-admins" aria-labelledby="admins-h">
+          <h2 id="admins-h">For admins: add WorkWrapped to your organisation</h2>
+          <p>
+            One click: Microsoft shows you exactly what WorkWrapped asks to read and lets you approve it for everyone in your
+            organisation. Then each person signs in with their own work account, and their data goes straight from Microsoft
+            to their own browser. This server only serves the page.
+          </p>
+          <a className="btn btn-primary" href={config.addToOrganisationUrl}>
+            Add WorkWrapped to your organisation
+          </a>
+          <p className="for-admins__note">
+            You need to be a Global, Cloud Application or Application Administrator. To remove it later, delete WorkWrapped
+            from Enterprise applications in the Microsoft Entra admin center.
+          </p>
+        </section>
+      )}
+      {config.hosted && (
+        <footer className="site-footer">
+          {config.operatorName ? <span>Run by {config.operatorName}.</span> : null}
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          {config.operatorContactUrl ? <a href={config.operatorContactUrl}>Contact {config.operatorName || "us"}</a> : null}
+        </footer>
       )}
     </main>
   );

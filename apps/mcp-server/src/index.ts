@@ -42,7 +42,11 @@ export async function main(): Promise<void> {
 
   const httpServer = app.listen(config.port, config.host, async () => {
     const ui = (await isPlayerBuilt()) ? "built" : "NOT BUILT (run: pnpm --filter @workwrapped/mcp-server build:app)";
-    console.log(`WorkWrapped MCP server on http://${config.host}:${config.port}/mcp`);
+    console.log(
+      config.hosted
+        ? `WorkWrapped hosted service on http://${config.host}:${config.port} (web app only: no MCP endpoints, no server builds)`
+        : `WorkWrapped MCP server on http://${config.host}:${config.port}/mcp`,
+    );
     console.log(`  auth=${config.auth} store=${store.kind} public=${config.publicUrl} web=${config.webOrigin} ui=${ui}`);
     const credential = credentialLogLine(config);
     if (credential) console.log(credential);

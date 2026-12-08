@@ -149,39 +149,8 @@ export interface HttpAppOptions {
   webRoot?: string;
 }
 
-export function createHttpApp({ config, service, verifier, webRoot = config.webRoot ?? defaultWebRoot() }: HttpAppOptions): Express {
-  const loopbackHost = ["127.0.0.1", "localhost", "::1"].includes(config.host);
-  const allowedHosts = config.allowedHosts.length
-    ? config.allowedHosts
-    : loopbackHost
-      ? undefined
-      : [new URL(config.publicUrl).hostname, "localhost", "127.0.0.1"];
-  const app = express();
-  app.disable("x-powered-by");
-  // The headers Static Web Apps sent with the web app (CSP, HSTS, nosniff, no-referrer...), on every response.
-  app.use(securityHeaders);
-
-  // Liveness/readiness: registered before Host validation so platform probes (which may use the
-  // pod IP as Host) succeed. Exposes no user data.
-  app.get(["/healthz", "/health"], async (_req, res) => {
-    res.json({
-      status: "ok",
-      name: SERVER_INFO.name,
-      version: SERVER_INFO.version,
-      auth: config.auth,
-      store: service.store.kind,
-      ui: (await isPlayerBuilt()) ? "built" : "missing",
-      // Which on-behalf-of credential is configured and whether the last managed-identity request worked; never the credential.
-      ...(config.entra ? { credential: config.entra.credentialKind, credentialCheck: credentialStatus.state } : {}),
-    });
-  });
-
-  // DNS-rebinding protection (same behaviour as the SDK's createMcpExpressApp), then body parsing and CORS.
-  if (allowedHosts) app.use(hostHeaderValidation(allowedHosts));
-  else if (loopbackHost) app.use(localhostHostValidation());
-  app.use(express.json({ limit: "256kb" }));
-  app.use(corsMiddleware(config));
-
+/** The MCP endpoint (Copilot add-on), its protected-resource metadata and the export-link check. */
+function mountMcpAndApi(app: Express, config: ServerConfig, service: HttpAppOptions["service"], verifier: OAuthTokenVerifier | undefined): void {
   const tools = createWrappedTools({ ...service, config });
   const resolveIdentity = createIdentityResolver(config);
 
@@ -255,6 +224,44 @@ export function createHttpApp({ config, service, verifier, webRoot = config.webR
     }
     res.json({ ok: true, reportId: result.payload.r, slideIds: result.payload.s ?? null, expiresAt: new Date(result.payload.exp * 1000).toISOString() });
   });
+}
+
+export function createHttpApp({ config, service, verifier, webRoot = config.webRoot ?? defaultWebRoot() }: HttpAppOptions): Express {
+  const loopbackHost = ["127.0.0.1", "localhost", "::1"].includes(config.host);
+  const allowedHosts = config.allowedHosts.length
+    ? config.allowedHosts
+    : loopbackHost
+      ? undefined
+      : [new URL(config.publicUrl).hostname, "localhost", "127.0.0.1"];
+  const app = express();
+  app.disable("x-powered-by");
+  // The headers Static Web Apps sent with the web app (CSP, HSTS, nosniff, no-referrer...), on every response.
+  app.use(securityHeaders);
+
+  // Liveness/readiness: registered before Host validation so platform probes (which may use the
+  // pod IP as Host) succeed. Exposes no user data.
+  app.get(["/healthz", "/health"], async (_req, res) => {
+    res.json({
+      status: "ok",
+      name: SERVER_INFO.name,
+      version: SERVER_INFO.version,
+      auth: config.auth,
+      store: service.store.kind,
+      ui: (await isPlayerBuilt()) ? "built" : "missing",
+      // Which on-behalf-of credential is configured and whether the last managed-identity request worked; never the credential.
+      ...(config.entra ? { credential: config.entra.credentialKind, credentialCheck: credentialStatus.state } : {}),
+    });
+  });
+
+  // DNS-rebinding protection (same behaviour as the SDK's createMcpExpressApp), then body parsing and CORS.
+  if (allowedHosts) app.use(hostHeaderValidation(allowedHosts));
+  else if (loopbackHost) app.use(localhostHostValidation());
+  app.use(express.json({ limit: "256kb" }));
+  app.use(corsMiddleware(config));
+
+  // The hosted service (workwrapped-hosted) only serves the page: no MCP or API endpoints (they answer
+  // 404), so it never receives anyone's token or data.
+  if (!config.hosted) mountMcpAndApi(app, config, service, verifier);
 
   // The Teams / Microsoft 365 app package for this deployment, built on request from its settings.
   mountTeamsApp(app, config);
