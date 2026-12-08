@@ -130,6 +130,17 @@ describe("classifyParticipant: role mailboxes, organisations and test accounts s
 });
 
 describe("classifyParticipant: real people stay people", () => {
+  it("keeps people whose surname is also a role or a bot word, when their address spells their name", () => {
+    for (const p of [
+      { name: "Pedro Sales", email: "pedro.sales@contoso.com" },
+      { name: "Mary Care", email: "mary.care@contoso.com" },
+      { name: "Jan Bot", email: "jan.bot@contoso.nl" },
+    ]) expect(classifyParticipant(p).kind, `${p.name} <${p.email}>`).toBe("person");
+    // Teams and roles that spell themselves are still not people.
+    expect(classifyParticipant({ name: "Sales Team", email: "sales.team@contoso.com" }).kind).not.toBe("person");
+    expect(classifyParticipant({ name: "Test User", email: "testuser1@contoso.com" }).kind).toBe("service");
+  });
+
   it("keeps real people with bot-like or Irish names as people", () => {
     for (const p of [
       { name: "Seán Ó Briain", email: "sean.obriain@contoso.ie" },
@@ -205,6 +216,17 @@ describe("guest UPNs and address-like names", () => {
 });
 
 describe("meAliasMatcher", () => {
+  it("does not mistake a colleague who shares your name for you", () => {
+    const isMe = meAliasMatcher({ id: "me", displayName: "Aoife Byrne", firstName: "Aoife", mail: "aoife.byrne@contoso.com", homeDomains: ["contoso.com"] });
+    // A namesake in your own organisation has their own address there.
+    expect(isMe({ id: "other", name: "Aoife Byrne", email: "aoife.byrne2@contoso.com" })).toBe(false);
+    expect(isMe({ name: "aoife.byrne2@contoso.com", email: "aoife.byrne2@contoso.com" })).toBe(false);
+    // Your own accounts elsewhere, or a name with no address, still count as you.
+    expect(isMe({ name: "Aoife Byrne", email: "aoife.b@example.org" })).toBe(true);
+    expect(isMe({ id: "guest", name: "Aoife Byrne" })).toBe(true);
+    expect(isMe({ name: "aoife.byrne@contoso.com", email: "aoife.byrne@contoso.com" })).toBe(true);
+  });
+
   const user = { id: "aad-aoife", displayName: "Aoife O'Brien", firstName: "Aoife", mail: "aoife@aoifeobrien.example" };
   const isMe = meAliasMatcher(user);
   const upn = "obrienaoife9_example.org#ext#@obrienaoife9example.onmicrosoft.com";

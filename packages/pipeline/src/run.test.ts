@@ -31,4 +31,35 @@ describe("runPipeline (demo)", () => {
     });
     expect(seen).toEqual(["acquiring", "analysing"]);
   });
+
+  it("plays the whole sample year when the chosen period is outside it, instead of an empty story", async () => {
+    for (const period of [
+      { kind: "calendar-year" as const, start: "2025-01-01", end: "2025-12-31", label: "2025" },
+      { kind: "calendar-year" as const, start: "2027-01-01", end: "2027-01-01", label: "2027" },
+    ]) {
+      const report = await runPipeline({
+        demo: true,
+        settings: { period, contentAccess: "metadata-only", sources: ["mail-sent", "mail-received", "calendar", "teams-chat", "files", "planner", "todo"] },
+        preferences: UserPreferences.parse({ userId: "me" }),
+        onProgress: () => {},
+        now: today,
+      });
+      expect(report.period.start, period.label).toBe("2026-01-01");
+      expect(report.slides.length, period.label).toBeGreaterThanOrEqual(10);
+    }
+  });
+
+  it("tells the sample year without 'at least' in any headline and without '+' on the summary", async () => {
+    const report = await runPipeline({
+      demo: true,
+      settings: { period: { kind: "calendar-year", start: "2026-01-01", end: "2026-12-06", label: "2026" }, contentAccess: "metadata-only", sources: ["mail-sent", "mail-received", "calendar", "teams-chat", "files", "planner", "todo"] },
+      preferences: UserPreferences.parse({ userId: "me" }),
+      onProgress: () => {},
+      now: today,
+    });
+    for (const s of report.slides) expect(`${s.kicker ?? ""} ${s.headline}`, s.scene).not.toMatch(/at least/i);
+    const summary = report.slides.find((s) => s.scene === "summary")!;
+    expect(JSON.stringify((summary.data as { stats: unknown }).stats)).not.toMatch(/\d\+/);
+  });
 });
+

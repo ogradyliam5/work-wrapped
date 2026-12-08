@@ -512,7 +512,15 @@ function buildCoverage(d: {
     base("calendar", d.meetings.map((m) => m.start), ["Calendars.Read"]),
     base("teams-chat", d.chats.map((m) => m.sentAt), ["Chat.Read"]),
     base("teams-channel", d.channelMessages.map((m) => m.sentAt), ["ChannelMessage.Read.All"]),
-    base("files", d.files.map((f) => f.modifiedAt), ["Files.Read.All", "Sites.Read.All"], { status: d.denied.has("files") ? "denied" : "partial", exhaustive: false, notes: ["Search-based; counts are a lower bound."] }),
+    base("files", d.files.map((f) => f.modifiedAt), ["Files.Read.All", "Sites.Read.All"], {
+      // As a real run reports it: search is never exhaustive, which is a known limit, not missing data.
+      status: d.denied.has("files") ? "denied" : "complete",
+      exhaustive: false,
+      notes: [
+        "Synthetic demo data — no real files were read.",
+        "Documents (Word, Excel, PowerPoint, PDF, OneNote, Loop, Visio) come from Microsoft Search, which is relevance- and security-trimmed, so counts are a lower bound.",
+      ],
+    }),
     base("planner", d.tasks.filter((t) => t.source === "planner").map((t) => t.createdAt), ["Tasks.Read"]),
     base("todo", d.tasks.filter((t) => t.source === "todo").map((t) => t.createdAt), ["Tasks.Read"]),
     { source: "transcript", status: "not-requested", recordsRetrieved: 0, retentionGapDetected: false, permissions: [], exhaustive: false, notes: ["Transcripts are off by default."] },

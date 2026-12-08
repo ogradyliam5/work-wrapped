@@ -18,8 +18,12 @@ export const PENDING_KEY = "ww:pending-run";
 
 export function Setup({ source, year }: { source: "demo" | "graph"; year?: number }) {
   const [prefs, setPrefs] = useState<UserPreferences>(defaultPreferences());
-  const presets = useMemo(() => periodPresets(), []);
-  const [choice, setChoice] = useState<string>(() => presets.find((p) => p.request.year === year)?.id ?? (year ? "custom" : "this-year"));
+  // A ?year= link (from the Copilot agent) for a year the presets don't cover is offered as that calendar year.
+  const presets = useMemo(() => {
+    const list = periodPresets();
+    return year && !list.some((p) => p.request.year === year) ? [...list, { id: `year-${year}`, label: String(year), detail: `January – December ${year}`, request: { year } }] : list;
+  }, [year]);
+  const [choice, setChoice] = useState<string>(() => presets.find((p) => p.request.year === year)?.id ?? "this-year");
   const [customStart, setCustomStart] = useState(`${year ?? new Date().getFullYear()}-01-01`);
   const [customEnd, setCustomEnd] = useState(year ? `${year}-12-31` : new Date().toISOString().slice(0, 10));
   const [customName, setCustomName] = useState("");

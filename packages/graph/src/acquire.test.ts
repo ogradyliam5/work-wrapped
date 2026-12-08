@@ -265,4 +265,13 @@ describe("acquireDataset", () => {
     const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), period: YEAR, preferences: prefs({ sources: { calendar: true } as never }), fetchImpl: g.fetch, sleep: noSleep });
     expect([...(dataset.user.aliases ?? [])].sort()).toEqual(["megan.bowen@contoso.com", "meganb@contoso.com"]);
   });
+
+  it("keeps an enumerated source that hit its cap partial, so its numbers read as lower bounds", async () => {
+    const g = tenant();
+    const { dataset } = await acquireDataset({ tokenProvider: fakeTokens(), user: ME, period: YEAR, preferences: prefs({ sources: { "mail-sent": true } as never }), fetchImpl: g.fetch, sleep: noSleep, limits: { maxMailMessages: 1 } });
+    const cov = dataset.coverage.find((c) => c.source === "mail-sent");
+    expect(cov?.status).toBe("partial");
+    expect(cov?.exhaustive).toBe(false);
+  });
 });
+

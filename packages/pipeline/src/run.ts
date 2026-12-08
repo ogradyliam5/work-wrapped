@@ -65,6 +65,13 @@ export function countBySource(d: Dataset): Record<string, number> {
  * The raw dataset is dropped when this function returns; only the structured ledger is kept,
  * and the caller saves it to the user's own OneDrive.
  */
+/** True when the chosen period shares at least a week with the sample year. */
+function overlapsByAWeek(choice: { start: string; end: string }, sample: { start: string; end: string }): boolean {
+  const start = choice.start > sample.start ? choice.start : sample.start;
+  const end = choice.end < sample.end ? choice.end : sample.end;
+  return Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`) >= 6 * 86_400_000;
+}
+
 export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport> {
   const { settings, signal, onProgress } = opts;
   const now = opts.now ?? (() => new Date());
@@ -84,8 +91,9 @@ export async function runPipeline(opts: PipelineOptions): Promise<WrappedReport>
     const on = (s: SourceType) => settings.sources.includes(s);
     dataset = {
       ...all,
-      // The synthetic year honours the chosen period, so custom periods can be tried without real data.
-      period: toReportingPeriod(settings.period, all.period.timeZone),
+      // The sample year honours a chosen period that falls inside it, so custom periods can be tried
+      // without real data; any other period plays the whole sample year rather than an empty story.
+      period: overlapsByAWeek(settings.period, all.period) ? toReportingPeriod(settings.period, all.period.timeZone) : all.period,
       mail:all.mail.filter((m) => on(m.direction === "sent" ? "mail-sent" : "mail-received")),
       meetings: on("calendar") ? all.meetings : [],
       chats: on("teams-chat") ? all.chats : [],

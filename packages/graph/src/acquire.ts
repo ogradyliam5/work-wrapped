@@ -235,9 +235,10 @@ export async function acquireDataset(opts: AcquireOptions): Promise<AcquireResul
       const deduped = dedupeById(sink);
       sink.length = 0;
       sink.push(...deduped);
-      // A search-based source (files) is never exhaustive, so hitting its result cap is noted rather
-      // than marking it partial; for enumerated sources, a cap means records were skipped.
-      const cappedEnumeration = outcome.truncated && outcome.exhaustive !== false;
+      // Files come from search, which is never exhaustive: hitting its result cap is noted rather than
+      // marking it partial. Every other source is enumerated, so a cap there means records were skipped.
+      const searchBased = source === "files";
+      const cappedEnumeration = outcome.truncated && !searchBased;
       const c = cover(source, { status: cappedEnumeration || outcome.partial || notes.some((n) => n.startsWith("Resumed")) ? "partial" : "complete", exhaustive: outcome.exhaustive, notes });
       if (RETENTION_SOURCES.has(source) && !outcome.truncated && c.earliestRecord) {
         const gapDays = (Date.parse(c.earliestRecord) - start.getTime()) / 86_400_000;

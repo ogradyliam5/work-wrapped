@@ -333,6 +333,19 @@ function isPlaceholder(words: readonly string[]): boolean {
  * Classifies a participant from its display name and address (and, for Teams, whether it posted as an
  * application). Returns "person" unless a rule clearly says otherwise.
  */
+/**
+ * True when the address's local part spells the display name ("pedro.sales" for "Pedro Sales"):
+ * strong evidence of a person even when a surname is also a role or bot word (Sales, Care, Bot).
+ * Lists and role mailboxes that spell themselves ("sales.team") are excluded.
+ */
+function addressSpellsName(name: string, local: string): boolean {
+  const words = wordsOf(name).map(lettersOf).filter((w) => w.length >= 2);
+  const tokens = local.split(/[._+-]+/).map(lettersOf).filter(Boolean);
+  if (words.length < 2 || tokens.length < 2) return false;
+  if (ROLE_LOCAL.test(tokens[0]!) || GROUP_LOCAL.test(local)) return false;
+  return tokens.every((t) => t.length >= 2 && words.includes(t));
+}
+
 export function classifyParticipant(input: ParticipantInput): ParticipantClass {
   if (input.isApplication) return { kind: "bot", reason: "application-identity" };
   let email = normaliseAddress(input.email);
@@ -346,9 +359,10 @@ export function classifyParticipant(input: ParticipantInput): ParticipantClass {
   const local = at >= 0 ? email.slice(0, at) : "";
   const domain = at >= 0 ? email.slice(at + 1) : "";
   const phrase = phraseOf(name);
+  const spelled = !!name && !!local && addressSpellsName(name, local);
 
   if (local) {
-    if (BOT_LOCAL_TOKEN.test(local) || BOT_LOCAL_START.test(local)) return { kind: "bot", reason: "automated-address" };
+    if (!spelled && (BOT_LOCAL_TOKEN.test(local) || BOT_LOCAL_START.test(local))) return { kind: "bot", reason: "automated-address" };
     if (BOT_SUBDOMAIN.test(domain)) return { kind: "bot", reason: "automated-domain" };
     if (MS_DOMAIN.test(domain) && MS_LOCAL.test(local)) return { kind: "bot", reason: "microsoft-service-mailbox" };
   }
@@ -366,7 +380,7 @@ export function classifyParticipant(input: ParticipantInput): ParticipantClass {
   if (local && GROUP_LOCAL.test(local)) return { kind: "group", reason: "list-address" };
   if (!email && phrase && GROUP_NAME.test(phrase)) return { kind: "group", reason: "list-name" };
   if (local && ROLE_LOCAL.test(local.replace(/\+.*$/, "")) && !looksLikeHumanName(name, domain)) return { kind: "organisation", reason: "role-mailbox" };
-  if (phrase && isOrganisationName(phrase)) return { kind: "organisation", reason: "organisation-name" };
+  if (phrase && !spelled && isOrganisationName(phrase)) return { kind: "organisation", reason: "organisation-name" };
   return { kind: "person", reason: "default" };
 }
 
@@ -381,6 +395,8 @@ export interface MeIdentity {
   mail?: string;
   /** All of the user's own addresses (mail, UPN, otherMails, SMTP proxy addresses). */
   aliases?: readonly string[];
+  /** The organisation's own domains. Another address there is a colleague, even one who shares your name. */
+  homeDomains?: readonly string[];
 }
 
 export interface ParticipantIdentity {
@@ -434,6 +450,13 @@ export function meAliasMatcher(user: MeIdentity): (p: ParticipantIdentity) => bo
   const fullName = phraseOf(user.displayName ?? "");
   const meName = fullName.split(" ").length >= 2 ? fullName : "";
   const { first, surnames } = nameParts(user);
+  const home = (user.homeDomains ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean);
+  // An address in your own organisation that isn't one of yours belongs to a colleague (a namesake
+  // included): never "you" by name alone. Your other accounts live elsewhere (personal, guest, other tenants).
+  const colleagueAddress = (addr: string) => {
+    const domain = addr.split("@")[1] ?? "";
+    return !!domain && home.some((d) => domain === d || domain.endsWith(`.${d}`));
+  };
 
   return (p) => {
     if (p.id && user.id && p.id === user.id) return true;
@@ -446,6 +469,7 @@ export function meAliasMatcher(user: MeIdentity): (p: ParticipantIdentity) => bo
     const addr = email || nameAddress;
     const local = addr.split("@")[0] ?? "";
     const realName = !!name && !nameAddress && name.toLowerCase() !== local;
+    if (addr && colleagueAddress(addr)) return false;
     if (realName) return !!meName && phraseOf(name) === meName;
     if (!addr || !first || surnames.length === 0) return false;
     const letters = lettersOf(local);

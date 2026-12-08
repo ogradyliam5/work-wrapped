@@ -12,12 +12,12 @@ void preloadPlayerFonts();
 export function PlayerPage({ reportId, start, startSlideId }: { reportId: string; start: number; startSlideId?: string }) {
   const [report, setReport] = useState<WrappedReport>();
   const [missing, setMissing] = useState(false);
-  const [outdated, setOutdated] = useState(false);
+  const [outdated, setOutdated] = useState<"demo" | "graph">();
   useEffect(() => {
-    loadReport(reportId).then((r) => (isOutdated(r) ? setOutdated(true) : r ? setReport(r) : setMissing(true)));
+    loadReport(reportId).then(async (r) => (isOutdated(r) ? setOutdated(await reportSource(reportId)) : r ? setReport(r) : setMissing(true)));
   }, [reportId]);
 
-  if (outdated) return <OutdatedStory />;
+  if (outdated) return <OutdatedStory source={outdated} />;
 
   if (missing)
     return (

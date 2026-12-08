@@ -56,7 +56,7 @@ export function ReportHub({ reportId, tab }: { reportId: string; tab: string }) 
     return (
       <div className="page">
         <PageHead />
-        <OutdatedStory />
+        <OutdatedStory source={source} />
       </div>
     );
   if (missing)
