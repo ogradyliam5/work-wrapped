@@ -32,4 +32,10 @@ describe("periodWords", () => {
     expect(periodWords({ kind: "custom", label: "the last 6 months", end: "2026-12-06" })).toMatchObject({ your: "your last 6 months", the: "the last 6 months", during: "over the last 6 months" });
     expect(periodWords({ kind: "rolling-12-months", label: "the last 12 months", end: "2026-12-06" })).toMatchObject({ isYear: true, your: "your last 12 months", title: "The last 12 months" });
   });
+
+  it("keeps a proper name that starts with 'Project' as written", () => {
+    const w = periodWords({ kind: "custom", label: "Project Atlas", name: "Project Atlas", end: "2026-08-31" });
+    expect(w.your).toBe("your Project Atlas");
+    expect(w.title).toBe("Project Atlas");
+  });
 });

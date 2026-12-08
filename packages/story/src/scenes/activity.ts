@@ -158,7 +158,8 @@ export function meetingMarathon({ ctx }: SceneEnv): DraftOf<"meeting-marathon"> 
     footnote: footnote(
       `Meeting hours: ${hours.metric.definition}`,
       `Meetings: ${count.metric.definition}`,
-      "This is scheduled time on your calendar, not a record of attendance",
+      // Said once: the meetings definition usually already says it is not proof of attendance.
+      !/attendance/i.test(`${hours.metric.definition} ${count.metric.definition}`) && "This is scheduled time on your calendar, not a record of attendance",
       `Comparison is approximate: ${comparisonDefinition}`,
       completenessNote(q),
     ),

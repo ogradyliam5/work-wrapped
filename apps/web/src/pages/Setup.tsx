@@ -23,7 +23,7 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
     const list = periodPresets();
     return year && !list.some((p) => p.request.year === year) ? [...list, { id: `year-${year}`, label: String(year), detail: `January – December ${year}`, request: { year } }] : list;
   }, [year]);
-  const [choice, setChoice] = useState<string>(() => presets.find((p) => p.request.year === year)?.id ?? "this-year");
+  const [choice, setChoice] = useState<string>(() => (year !== undefined ? presets.find((p) => p.request.year === year)?.id : undefined) ?? "this-year");
   const [customStart, setCustomStart] = useState(`${year ?? new Date().getFullYear()}-01-01`);
   const [customEnd, setCustomEnd] = useState(year ? `${year}-12-31` : new Date().toISOString().slice(0, 10));
   const [customName, setCustomName] = useState("");

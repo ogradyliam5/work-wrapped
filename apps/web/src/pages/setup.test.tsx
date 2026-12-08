@@ -16,4 +16,11 @@ describe("setup page periods", () => {
     expect(await screen.findByText(/^2024: 2024-01-01 to 2024-12-31/)).toBeTruthy();
     expect((screen.getByRole("radio", { name: "2024" }) as HTMLInputElement).checked).toBe(true);
   });
+
+  it("starts on this year so far when no year is linked", async () => {
+    const { Setup } = await import("./Setup");
+    render(<Setup source="demo" />);
+    const y = new Date().getUTCFullYear();
+    expect((screen.getByRole("radio", { name: `${y} so far` }) as HTMLInputElement).checked).toBe(true);
+  });
 });

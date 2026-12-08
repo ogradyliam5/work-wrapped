@@ -30,7 +30,7 @@ const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 function softLower(name: string): string {
   const first = name.split(/\s+/)[0] ?? "";
   const looksLikeWord = /^[A-Z][a-z]+$/.test(first);
-  const common = /^(promotion|review|performance|probation|annual|mid-?year|end-?of-?year|first|last|my|our|the|this|summer|winter|spring|autumn|fall|quarter|half|year|period|secondment|maternity|paternity|parental|onboarding|contract|project)$/i;
+  const common = /^(promotion|review|performance|probation|annual|mid-?year|end-?of-?year|first|last|my|our|the|this|summer|winter|spring|autumn|fall|quarter|half|year|period|secondment|maternity|paternity|parental|onboarding|contract)$/i;
   return looksLikeWord && common.test(first) ? first.toLowerCase() + name.slice(first.length) : name;
 }
 

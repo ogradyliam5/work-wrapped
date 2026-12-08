@@ -132,7 +132,7 @@ describe("planSlides: rich report", () => {
   it("says 'scheduled' for meetings and never claims attendance", () => {
     const m = find(slides, "meeting-marathon")!;
     expect(m.headline).toMatch(/scheduled/i);
-    expect(m.footnote).toMatch(/not a record of attendance/i);
+    expect(m.footnote).toMatch(/not (a record of |proof of )?attendance/i);
     expect(JSON.stringify(slides)).not.toMatch(/\battended\b/i);
     expect(m.data.comparison.value).toBeGreaterThanOrEqual(1);
     expect(m.footnote).toMatch(/approximate/i);
@@ -421,6 +421,14 @@ describe("story length", () => {
     expect(slides.length).toBeLessThanOrEqual(15);
     const kinds = slides.map((s) => s.scene);
     for (const k of ["intro", "summary", "share"] as const) expect(kinds).toContain(k);
+  });
+});
+
+describe("footnotes", () => {
+  it("says that meetings are scheduled, not attended, once", () => {
+    const mm = planSlides(richReport, ALL_SCENES).find((s) => s.scene === "meeting-marathon");
+    expect(mm).toBeDefined();
+    expect((mm!.footnote ?? "").match(/attendance/gi)?.length ?? 0).toBe(1);
   });
 });
 
