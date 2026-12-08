@@ -81,4 +81,26 @@ describe("GraphClient", () => {
     const client = new GraphClient({ tokenProvider: fakeTokens(), fetchImpl: fakeGraph([["/me", () => json({})]]).fetch, signal: ctrl.signal });
     await expect(client.get("/me", ["User.Read"])).rejects.toMatchObject({ name: "AbortError" });
   });
+
+  it("never has more than 4 mailbox requests in flight", async () => {
+    const inflight = { mailbox: 0, other: 0 };
+    const peak = { mailbox: 0, other: 0 };
+    const fetchImpl = async (input: string) => {
+      const k = /\/me\/(messages|mailFolders|calendarView|events|calendar)\b/.test(input) ? "mailbox" : "other";
+      inflight[k]++;
+      peak[k] = Math.max(peak[k], inflight[k]);
+      await new Promise((r) => setTimeout(r, 5));
+      inflight[k]--;
+      return new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const client = new GraphClient({ tokenProvider: fakeTokens(), fetchImpl, sleep: noSleep });
+    await Promise.all([
+      ...Array.from({ length: 10 }, (_, i) => client.get(`/me/messages?$top=1&i=${i}`, ["Mail.ReadBasic"])),
+      ...Array.from({ length: 3 }, (_, i) => client.get(`/me/chats?i=${i}`, ["Chat.Read"])),
+    ]);
+    expect(peak.mailbox).toBeLessThanOrEqual(4);
+    expect(peak.mailbox).toBeGreaterThan(1);
+    expect(peak.other).toBe(3);
+  });
 });
+

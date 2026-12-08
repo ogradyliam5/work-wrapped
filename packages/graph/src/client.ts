@@ -45,6 +45,33 @@ export interface GraphClientOptions {
   /** Injectable for tests. */
   sleep?: Sleep;
   random?: () => number;
+  /**
+   * Most requests to the person's mailbox (mail, folders, calendar) in flight at once, across every
+   * source. Outlook allows 4 concurrent requests per app per mailbox; more only earns 429s.
+   */
+  mailboxConcurrency?: number;
+}
+
+/** Mail, mail folders and calendar share one Outlook mailbox and its concurrency limit. */
+const MAILBOX_PATH = /\/me\/(?:messages|mailFolders|calendarView|events|calendar|mailboxSettings)\b/;
+
+/** A FIFO counting semaphore. */
+class Semaphore {
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
+  constructor(private readonly limit: number) {}
+  async acquire(): Promise<void> {
+    if (this.active < this.limit) {
+      this.active++;
+      return;
+    }
+    await new Promise<void>((resolve) => this.waiting.push(resolve));
+  }
+  release(): void {
+    const next = this.waiting.shift();
+    if (next) next(); // the slot passes straight to the next waiter
+    else this.active--;
+  }
 }
 
 export interface RequestOptions {
@@ -93,6 +120,7 @@ export class GraphClient {
   private readonly random: () => number;
   /** Requests issued (including retries); useful for diagnostics and tests. */
   requestCount = 0;
+  private readonly mailboxLane: Semaphore;
 
   constructor(private readonly opts: GraphClientOptions) {
     this.baseUrl = `${GRAPH_ORIGIN}/${opts.useBeta ? "beta" : "v1.0"}`;
@@ -102,6 +130,7 @@ export class GraphClient {
     this.backoffMaxMs = opts.backoffMaxMs ?? 60_000;
     this.sleep = opts.sleep ?? abortableSleep;
     this.random = opts.random ?? Math.random;
+    this.mailboxLane = new Semaphore(Math.max(1, opts.mailboxConcurrency ?? 4));
   }
 
   get signal(): AbortSignal | undefined {
@@ -162,19 +191,26 @@ export class GraphClient {
         }
       }
       this.requestCount++;
-      const res = await this.fetchImpl(url, { method, headers, body, signal: this.opts.signal });
-      if (res.ok) {
-        if (res.status === 204) return undefined as T;
-        const text = await res.text();
-        if (options.raw) return text as T;
-        return (text ? JSON.parse(text) : undefined) as T;
-      }
-      if (RETRYABLE.has(res.status) && attempt < this.maxRetries) {
+      // Hold a mailbox slot only while the request (and reading its body) is in flight, never while
+      // waiting to retry, so a throttled source doesn't block the others.
+      const lane = MAILBOX_PATH.test(new URL(url).pathname) ? this.mailboxLane : undefined;
+      await lane?.acquire();
+      let retryAfter: string | null | undefined;
+      try {
+        const res = await this.fetchImpl(url, { method, headers, body, signal: this.opts.signal });
+        if (res.ok) {
+          if (res.status === 204) return undefined as T;
+          const text = await res.text();
+          if (options.raw) return text as T;
+          return (text ? JSON.parse(text) : undefined) as T;
+        }
+        if (!(RETRYABLE.has(res.status) && attempt < this.maxRetries)) throw await toGraphError(res, url);
         await res.text().catch(() => "");
-        await this.sleep(this.retryDelay(attempt, res.headers.get("Retry-After")), this.opts.signal);
-        continue;
+        retryAfter = res.headers.get("Retry-After");
+      } finally {
+        lane?.release();
       }
-      throw await toGraphError(res, url);
+      await this.sleep(this.retryDelay(attempt, retryAfter), this.opts.signal);
     }
   }
 
