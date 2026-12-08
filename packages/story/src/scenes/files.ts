@@ -8,6 +8,7 @@ import type { SceneEnv } from "./env";
 /** Fewer files than this and the scene is left out (the count still shows in year-in-motion). */
 export const FILES_MIN_TOUCHED = 5;
 export const FILES_LOWER_BOUND_NOTE = "Figures with a + are lower bounds";
+export const FILES_SEARCH_NOTE = "Files are found through Microsoft Search, which can miss a few, so the real number may be slightly higher";
 export const FILE_NAMES_NOTE = "File names are never shown";
 export const AI_USAGE_NOTE = "Copilot and Cowork figures show how you used those tools, not how productive you were";
 
@@ -185,6 +186,14 @@ export function filesScene({ ctx }: SceneEnv): DraftOf<"files"> | undefined {
   const shownBounds: Bound[] = [bound, ...facts.flatMap((f) => f.bounds)];
   const q = { lowerBound: shownBounds.includes("lower-bound"), estimate: shownBounds.includes("estimate") };
   const def = (label: string, v: MetricView | undefined) => (v ? `${label}: ${firstSentence(v.metric.definition)}` : undefined);
+  // Search is a known limit, not missing data: say so once instead of marking every number "+".
+  const capped = ctx.report.coverage.find((c) => c.source === "files")?.notes?.find((n) => /^Search results capped at \d+/i.test(n));
+  const cappedAt = capped ? /capped at (\d+)/i.exec(capped)?.[1] : undefined;
+  const searchNote = cappedAt
+    ? `Files are found through Microsoft Search, which stopped after ${formatNumber(Number(cappedAt), ctx.locale)} results, so some of your files are likely missing`
+    : [touched, ...used].some((v) => v.fromSearch)
+      ? FILES_SEARCH_NOTE
+      : undefined;
   return {
     scene: "files",
     kicker,
@@ -201,6 +210,7 @@ export function filesScene({ ctx }: SceneEnv): DraftOf<"files"> | undefined {
       FILE_NAMES_NOTE,
       SCALE_NOT_SCORE,
       q.lowerBound ? FILES_LOWER_BOUND_NOTE : q.estimate ? "Figures marked ~ are estimates" : undefined,
+      searchNote,
     ),
     evidenceIds: [],
     provenance: provenanceOf(used.map((v) => v.metric.provenance)),

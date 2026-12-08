@@ -92,3 +92,8 @@ export function fitHeadline(text: string | undefined, max = HEADLINE_MAX): strin
 export function roundForDisplay(n: number): number {
   return n < 10 ? Math.round(n * 10) / 10 : Math.round(n);
 }
+
+/** "26 Apr 2026": a date for footnotes. */
+export function formatDayMonthYear(iso: string, locale: string = DEFAULT_LOCALE): string {
+  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}

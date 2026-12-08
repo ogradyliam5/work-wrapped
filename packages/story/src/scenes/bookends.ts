@@ -1,6 +1,6 @@
 import type { SourceType, WrappedSlide } from "@workwrapped/schema";
 import { chooseKicker, chooseLine, footnote, provenanceOf } from "../copy";
-import { capitalise, firstSentence, fitHeadline, joinList } from "../format";
+import { capitalise, firstSentence, fitHeadline, formatDayMonthYear, joinList } from "../format";
 import { lookingAheadFromContext } from "../looking-ahead";
 import { momentTitle } from "../moments";
 import { planShareOptions } from "../share";
@@ -27,10 +27,19 @@ function coverageNote(env: SceneEnv): string | undefined {
   }
   // Email counts as included if either direction was available.
   const missingOnly = missing.filter((m) => !included.includes(m));
+  // History that starts after the period began: said once here, never as "at least" on every number.
+  const late = ctx.report.coverage
+    .filter((c) => c.retentionGapDetected && c.earliestRecord && ctx.sourceState(c.source) !== "off")
+    .sort((a, b) => (a.earliestRecord! < b.earliestRecord! ? -1 : 1));
+  const lateNames = [...new Set(late.map((c) => SOURCE_NAMES[c.source]))];
+  const firstLate = late[0]?.earliestRecord;
   return footnote(
     included.length ? `Built from your ${joinList(included)}` : undefined,
     missingOnly.length ? `Not included this time: ${joinList(missingOnly)}` : undefined,
-    partial.length ? `Some ${joinList(partial)} history was incomplete, so a few figures are lower bounds` : undefined,
+    partial.length ? `Some ${joinList(partial)} history couldn't be read, so a few figures are lower bounds` : undefined,
+    firstLate
+      ? `Your ${joinList(lateNames)} in this period start${lateNames.length === 1 ? "s" : ""} on ${formatDayMonthYear(firstLate, ctx.locale)} or later; if your organisation removes older items, earlier activity won't show`
+      : undefined,
   );
 }
 

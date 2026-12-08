@@ -20,8 +20,10 @@ export type SourceState = "ok" | "partial" | "off";
 export interface MetricView {
   metric: Metric;
   value: number;
-  /** "at least": completeness lower-bound/partial, or a contributing source was partial. */
+  /** "at least": some data couldn't be read (a source stopped early, lost history or was denied). */
   lowerBound: boolean;
+  /** Counted through search, which can miss a few items: footnoted instead of "at least". */
+  fromSearch?: boolean;
   /** "about": completeness estimate. */
   estimate: boolean;
 }
@@ -86,6 +88,17 @@ export interface PlanContext {
 
 const OFF_STATUSES = new Set(["unavailable", "denied", "not-requested", "error"]);
 
+/** Coverage notes that describe a known limit rather than missing data (see sourceState). */
+const BENIGN_NOTES = [
+  /\bHTTP 40[34]\b/i, // a chat you no longer have access to
+  /no longer have access/i,
+  /^Search results capped at \d+ of about \d+ documents/i,
+  /^Documents \(Word.*\) come from Microsoft Search/i,
+  /Last modified by me/i,
+  /^Earliest retained item is/i,
+];
+export const isBenignCoverageNote = (note: string) => BENIGN_NOTES.some((r) => r.test(note));
+
 const lc = (s: string | undefined) => (s ?? "").toLowerCase();
 
 function resolvePrefs(opts: PlanOptions): ResolvedPrefs {
@@ -147,7 +160,12 @@ export function buildContext(input: ReportInput, opts: PlanOptions = {}): PlanCo
     const cov = report.coverage.find((c) => c.source === s);
     if (!cov) return "ok";
     if (OFF_STATUSES.has(cov.status)) return "off";
-    if (cov.status === "partial" || cov.retentionGapDetected || cov.exhaustive === false) return "partial";
+    // "At least" is for real gaps only: a source that stopped early, was cancelled or failed part-way.
+    // Not gaps: a search source (files) reaching its result cap, chats you no longer have access to, and
+    // history that simply starts after the period began (a footnote says so). Reports saved before
+    // this rule marked those partial, so their notes are checked too.
+    if (cov.status === "partial" && !(cov.notes ?? []).every(isBenignCoverageNote)) return "partial";
+    if (cov.status === "partial" && (cov.notes ?? []).length === 0) return "partial";
     return "ok";
   };
 
@@ -158,8 +176,8 @@ export function buildContext(input: ReportInput, opts: PlanOptions = {}): PlanCo
     if (primary && sourceState(primary) === "off") return undefined;
     const states = m.sources.map(sourceState);
     if (states.length > 0 && states.every((s) => s === "off")) return undefined;
-    const lowerBound = m.completeness === "lower-bound" || m.completeness === "partial" || states.includes("partial");
-    return { metric: m, value: m.value, lowerBound, estimate: m.completeness === "estimate" };
+    const lowerBound = m.completeness === "partial" || states.includes("partial");
+    return { metric: m, value: m.value, lowerBound, estimate: m.completeness === "estimate", fromSearch: m.completeness === "lower-bound" && !lowerBound };
   };
 
   // ---- Projects: drop hidden, roll merged projects into their target ----

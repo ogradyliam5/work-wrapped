@@ -22,8 +22,10 @@ const STAT_DEFS: ReadonlyArray<{ key: StoryMetricKey; label: string; source: Sum
   { key: "channelPosts", label: "Channel posts", source: "channels" },
 ];
 
-function display(value: number, view: Pick<MetricView, "lowerBound" | "estimate"> | undefined, locale: string): string {
-  const v = formatNumber(view?.estimate ? Math.round(value) : value < 10 ? value : Math.round(value), locale);
+/** A summary number: lower bounds round down ("11+" for 11.8, never "12+"), estimates read "~". */
+export function display(value: number, view: Pick<MetricView, "lowerBound" | "estimate"> | undefined, locale: string): string {
+  const whole = view?.lowerBound && !view.estimate ? Math.floor(value) : Math.round(value);
+  const v = formatNumber(value < 10 && !view?.estimate ? value : whole, locale);
   if (view?.lowerBound) return `${v}+`;
   if (view?.estimate) return `~${v}`;
   return v;

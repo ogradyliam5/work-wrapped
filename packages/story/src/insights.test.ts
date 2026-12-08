@@ -79,7 +79,7 @@ describe("buildSummaryStats", () => {
   it("formats stats for the locale and marks lower bounds", () => {
     const stats = buildSummaryStats(sparseReport);
     expect(stats.length).toBeLessThanOrEqual(6);
-    expect(stats.find((s) => s.label === "Hours of scheduled meetings")?.value).toBe("232+");
+    expect(stats.find((s) => s.label === "Hours of scheduled meetings")?.value).toBe("231+"); // 231.x hours, a lower bound: rounded down so "+" never overstates
     expect(stats.find((s) => s.label === "Emails sent")?.value).toBe("1,204");
     expect(stats.map((s) => s.label)).not.toContain("Chat messages sent"); // denied source
     expect(stats.map((s) => s.label)).not.toContain("New collaborators"); // fewer than three

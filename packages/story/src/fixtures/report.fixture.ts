@@ -241,3 +241,20 @@ export const richReport: StoryReport = StoryReportSchema.parse(raw);
 export function cloneRich(): StoryReport {
   return structuredClone(richReport);
 }
+
+/**
+ * The rich report as if only mail had been requested and both mail sources read completely: every
+ * other source is "not-requested" and every mail metric is complete.
+ */
+export function mailOnlyCompleteReport() {
+  const r = cloneRich();
+  const mailSources = new Set(["mail-sent", "mail-received"]);
+  r.coverage = r.coverage.map((c) =>
+    mailSources.has(c.source)
+      ? { ...c, status: "complete" as const, exhaustive: true, retentionGapDetected: false, notes: [] }
+      : { ...c, status: "not-requested" as const, recordsRetrieved: 0, notes: [] },
+  );
+  r.metrics = r.metrics.map((m) => (m.sources.length > 0 && m.sources.every((s) => mailSources.has(s)) ? { ...m, completeness: "complete" as const } : m));
+  return r;
+}
+
