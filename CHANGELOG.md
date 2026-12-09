@@ -111,4 +111,4 @@ deterministic analytics over each user's own Microsoft Graph data.
   the Copilot add-on in a live Copilot tenant. See `docs/status.md`.
 - The server has no rate limiting yet.
 
-[Unreleased]: https://github.com/ogradyliam5/workwrapped/commits/main
+[Unreleased]: https://github.com/ogradyliam5/work-wrapped/commits/main

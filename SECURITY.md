@@ -20,7 +20,7 @@ run your own deployment, stay on the latest release.
 
 Report it privately through GitHub Security Advisories:
 
-1. Go to <https://github.com/ogradyliam5/workwrapped/security/advisories/new>, or open the repository's
+1. Go to <https://github.com/ogradyliam5/work-wrapped/security/advisories/new>, or open the repository's
    **Security** tab and choose **Report a vulnerability**.
 2. Describe the problem, the affected component (web app, MCP server, MCP App, CLI, export, agents,
    registration script) and the version or commit.

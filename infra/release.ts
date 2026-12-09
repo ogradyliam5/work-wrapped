@@ -3,7 +3,7 @@
  * and the Deploy to Azure link must open that tag's template and form, never `main`.
  * Used by scripts/prepare-release.ts (before tagging) and the release workflow (to check).
  */
-export const REPOSITORY = "ogradyliam5/workwrapped";
+export const REPOSITORY = "ogradyliam5/work-wrapped";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
 

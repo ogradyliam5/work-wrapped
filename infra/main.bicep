@@ -13,7 +13,7 @@
 // Moving to a bigger tier changes the plan's size, Always On, autoscale and storage; nothing else.
 // The template never grants admin consent: its adminConsentUrl output is for an administrator to open.
 //
-// multiTenant is for the hosted service (the workwrapped-hosted repository): one deployment that any
+// multiTenant is for the hosted service (the work-wrapped-hosted repository): one deployment that any
 // organisation's admin adds with addToOrganisationUrl. Its server only serves the page: no Copilot add-on,
 // no server builds, no MCP endpoints and no on-behalf-of credential.
 
@@ -41,7 +41,7 @@ param tier string = 'free'
 param copilotAddOn bool = false
 
 @description('Release package the app runs from (WEBSITE_RUN_FROM_PACKAGE). Each release\'s main.json points at its own package.')
-param packageUrl string = 'https://github.com/ogradyliam5/workwrapped/releases/download/v1.0.0/workwrapped-app.zip'
+param packageUrl string = 'https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.0/workwrapped-app.zip'
 
 @description('Optional custom domain (no scheme), e.g. wrapped.contoso.com. Team and above only (ignored on Free). Its CNAME and asuid TXT records must exist first.')
 param customDomain string = ''
@@ -52,7 +52,7 @@ param copilotSsoApplicationIdUri string = ''
 @description('Copilot add-on, after the single sign-on step: the Microsoft Entra SSO registration id (auth config id). Leave empty on the first deployment.')
 param copilotAuthConfigId string = ''
 
-@description('The hosted service (workwrapped-hosted) only: one deployment any organisation can add. Work accounts from any organisation sign in; the Copilot add-on and server builds are off. Leave false to run WorkWrapped for your own organisation.')
+@description('The hosted service (work-wrapped-hosted) only: one deployment any organisation can add. Work accounts from any organisation sign in; the Copilot add-on and server builds are off. Leave false to run WorkWrapped for your own organisation.')
 param multiTenant bool = false
 
 @description('The hosted service only: who runs it, named on its landing, privacy and terms pages.')

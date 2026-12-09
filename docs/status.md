@@ -79,5 +79,5 @@ Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified
 - Closing the tab during a long read starts it again next time; checkpoints aren't kept across visits.
 - No rate limiting on the server beyond App Service quotas.
 - Copilot Pages (stored in SharePoint Embedded containers) are not read.
-- `workwrapped-hosted`, a multi-tenant hosted variant that runs released builds of this repository, is
+- `work-wrapped-hosted`, a multi-tenant hosted variant that runs released builds of this repository, is
   planned as a separate repository.

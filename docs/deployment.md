@@ -132,7 +132,7 @@ calendar, chat or files access themselves, so without admin consent staff see "N
 
 ## Option A: Deploy to Azure (one click)
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
 
 The button opens a step-by-step form in the Azure portal:
 
@@ -153,7 +153,7 @@ When it finishes, open the deployment's **Outputs**:
 
 The button points at the template and the form of one release (the tag in the link), never at `main`, and each
 release's template runs that release's package. The links are
-`https://raw.githubusercontent.com/ogradyliam5/workwrapped/<tag>/infra/main.json` and
+`https://raw.githubusercontent.com/ogradyliam5/work-wrapped/<tag>/infra/main.json` and
 `.../<tag>/infra/createUiDefinition.json`. The same two files are attached to each GitHub release (`main.json`,
 `createUiDefinition.json`), but the portal loads the button's files in the browser and GitHub's release downloads
 don't allow that (they send no CORS header), so the button uses the tagged files in the repository.
@@ -164,8 +164,8 @@ The scripted path deploys the same template with the same tiers. Open [Azure Clo
 (PowerShell) and run:
 
 ```powershell
-git clone https://github.com/ogradyliam5/workwrapped.git
-cd workwrapped
+git clone https://github.com/ogradyliam5/work-wrapped.git
+cd work-wrapped
 git checkout v1.0.0                       # a release tag: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf               # what it would do (Azure resources only; see below)
 ./deploy/deploy.ps1 -Tier team            # or free (default) or organisation; add -CopilotAddOn
@@ -344,7 +344,7 @@ and `az storage account delete -g <rg> -n <st...>`.
 | Copilot keeps asking to sign in, or can't reach WorkWrapped | Finish [the add-on's step](#the-copilot-add-on) and deploy again with both values; check the registration's Base URL ends in `/mcp`. |
 | A 403 from Graph for chats, files or channels | Missing consent for that permission, or the source isn't available to that person. The app marks the source unavailable and carries on. |
 
-Still stuck? Open a [deployment help request](https://github.com/ogradyliam5/workwrapped/issues/new?template=deployment_help.yml).
+Still stuck? Open a [deployment help request](https://github.com/ogradyliam5/work-wrapped/issues/new?template=deployment_help.yml).
 Don't include tenant ids, client ids or host names.
 
 ## Not yet verified in a real tenant
@@ -380,7 +380,7 @@ if there is none), and the script prints them; see [changing tier](#changing-tie
 | `-Location` | `westeurope`, or the existing resource group's region | Azure region |
 | `-ResourceGroup` | `rg-<Name>` | Created if missing |
 | `-ReleaseTag` | the release the template names | A tag such as `v1.2.0`, or `latest` |
-| `-Repository` | `ogradyliam5/workwrapped` | Where `-ReleaseTag`'s package comes from (a fork's releases) |
+| `-Repository` | `ogradyliam5/work-wrapped` | Where `-ReleaseTag`'s package comes from (a fork's releases) |
 | `-SubscriptionId` | current `az` context | |
 | `-CustomDomain` | | Team and above: a domain whose CNAME and `asuid` TXT records exist |
 | `-CopilotSsoApplicationIdUri`, `-CopilotAuthConfigId` | | The add-on's single sign-on values from the Teams Developer Portal |
@@ -390,7 +390,7 @@ if there is none), and the script prints them; see [changing tier](#changing-tie
 ## The hosted service (multiTenant)
 
 This guide is about running WorkWrapped for your own organisation. The template can also run the **hosted service**:
-one deployment that any organisation can add with one consent click, which the separate `workwrapped-hosted`
+one deployment that any organisation can add with one consent click, which the separate `work-wrapped-hosted`
 repository deploys from a release. You don't need it for your own organisation.
 
 | Parameter | Default | With `multiTenant: true` |
@@ -417,7 +417,7 @@ Not yet verified in a real tenant (as the rows [above](#not-yet-verified-in-a-re
 
 ## Reference: the release contract
 
-What a release promises to anything that deploys it (Deploy to Azure, `deploy.ps1`, `workwrapped-hosted`). Contract
+What a release promises to anything that deploys it (Deploy to Azure, `deploy.ps1`, `work-wrapped-hosted`). Contract
 version 1, from release 1.0. Later releases only add: a field or asset is never renamed or removed without a new
 major version.
 

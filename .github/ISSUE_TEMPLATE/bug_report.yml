@@ -8,7 +8,7 @@ body:
       value: |
         Thanks for taking the time to report a bug.
 
-        **Security problems go through [private reporting](https://github.com/ogradyliam5/workwrapped/security/advisories/new), not here.**
+        **Security problems go through [private reporting](https://github.com/ogradyliam5/work-wrapped/security/advisories/new), not here.**
         This issue is public, so leave out tenant IDs, client IDs, hostnames, email addresses, tokens and any content from your mailbox, chats, calendar or files.
 
   - type: textarea

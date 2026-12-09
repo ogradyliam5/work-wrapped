@@ -6,10 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea. Before you write it up, read the [product rules](https://github.com/ogradyliam5/workwrapped/blob/main/CONTRIBUTING.md#product-rules).
+        Thanks for the idea. Before you write it up, read the [product rules](https://github.com/ogradyliam5/work-wrapped/blob/main/CONTRIBUTING.md#product-rules).
         WorkWrapped is a celebration and an evidence-backed retrospective, not a productivity dashboard, monitoring tool or appraisal system. Ideas that conflict with that will be closed.
 
-        For open-ended ideas, a [discussion](https://github.com/ogradyliam5/workwrapped/discussions) is often a better start.
+        For open-ended ideas, a [discussion](https://github.com/ogradyliam5/work-wrapped/discussions) is often a better start.
 
   - type: textarea
     id: problem

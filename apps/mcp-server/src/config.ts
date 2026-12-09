@@ -66,7 +66,7 @@ export interface ServerConfig {
     resource: string;
   };
   /**
-   * The hosted service (WW_HOSTED, workwrapped-hosted): any organisation's people sign in, and the server
+   * The hosted service (WW_HOSTED, work-wrapped-hosted): any organisation's people sign in, and the server
    * only serves the page. No MCP or API endpoints, no Copilot add-on and no server builds, whatever the
    * other settings say, so it never handles anyone's data.
    */

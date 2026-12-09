@@ -8,8 +8,8 @@
   `az deployment group create --template-file infra/main.bicep` with the same tiers. Run it in Azure
   Cloud Shell (PowerShell), or locally with PowerShell 7 and the Azure CLI:
 
-    git clone https://github.com/ogradyliam5/workwrapped.git
-    cd workwrapped
+    git clone https://github.com/ogradyliam5/work-wrapped.git
+    cd work-wrapped
     git checkout <release tag>            # the template and the package it runs come from one release
     ./deploy/deploy.ps1 -WhatIf           # see what it would do
     ./deploy/deploy.ps1 -Tier team
@@ -64,7 +64,7 @@ param(
   [string] $ResourceGroup,
   # Release whose package to run: a tag such as v1.2.0, or "latest". Default: the package the template names
   [string] $ReleaseTag,
-  [string] $Repository = "ogradyliam5/workwrapped",
+  [string] $Repository = "ogradyliam5/work-wrapped",
   [string] $SubscriptionId,
   # Team and above: a custom domain whose CNAME and asuid TXT records already exist
   [string] $CustomDomain = "",

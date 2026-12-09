@@ -259,7 +259,7 @@ export function createHttpApp({ config, service, verifier, webRoot = config.webR
   app.use(express.json({ limit: "256kb" }));
   app.use(corsMiddleware(config));
 
-  // The hosted service (workwrapped-hosted) only serves the page: no MCP or API endpoints (they answer
+  // The hosted service (work-wrapped-hosted) only serves the page: no MCP or API endpoints (they answer
   // 404), so it never receives anyone's token or data.
   if (!config.hosted) mountMcpAndApi(app, config, service, verifier);
 

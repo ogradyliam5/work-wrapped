@@ -27,7 +27,7 @@ describe("runtime config (config.json written at deployment)", () => {
   });
 });
 
-describe("runtime config of the hosted service (workwrapped-hosted)", () => {
+describe("runtime config of the hosted service (work-wrapped-hosted)", () => {
   beforeEach(() => Object.assign(config, original));
 
   it("is not hosted, and names nobody, unless /config.json says so", () => {

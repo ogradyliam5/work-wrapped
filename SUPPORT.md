@@ -7,10 +7,10 @@ are a few good places to get help.
 
 | You want to | Go to |
 |---|---|
-| Ask a question, share an idea or show what you built | [GitHub Discussions](https://github.com/ogradyliam5/workwrapped/discussions) |
-| Report a bug | [Open a bug report](https://github.com/ogradyliam5/workwrapped/issues/new?template=bug_report.yml) |
-| Get help deploying to your own tenant | [Open a deployment help request](https://github.com/ogradyliam5/workwrapped/issues/new?template=deployment_help.yml) |
-| Suggest a feature | [Open a feature request](https://github.com/ogradyliam5/workwrapped/issues/new?template=feature_request.yml) |
+| Ask a question, share an idea or show what you built | [GitHub Discussions](https://github.com/ogradyliam5/work-wrapped/discussions) |
+| Report a bug | [Open a bug report](https://github.com/ogradyliam5/work-wrapped/issues/new?template=bug_report.yml) |
+| Get help deploying to your own tenant | [Open a deployment help request](https://github.com/ogradyliam5/work-wrapped/issues/new?template=deployment_help.yml) |
+| Suggest a feature | [Open a feature request](https://github.com/ogradyliam5/work-wrapped/issues/new?template=feature_request.yml) |
 | Report a security problem | **Privately**, as described in [SECURITY.md](SECURITY.md). Never in a public issue. |
 
 Search the existing issues and discussions first. Someone may already have hit the same problem.

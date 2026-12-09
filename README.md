@@ -6,7 +6,7 @@
 
 **Your year at work, told as a short animated story, built in your own browser from your own Microsoft 365.**
 
-[![CI](https://github.com/ogradyliam5/workwrapped/actions/workflows/ci.yml/badge.svg)](https://github.com/ogradyliam5/workwrapped/actions/workflows/ci.yml)
+[![CI](https://github.com/ogradyliam5/work-wrapped/actions/workflows/ci.yml/badge.svg)](https://github.com/ogradyliam5/work-wrapped/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2A27D6.svg)](LICENSE)
 
 [Try it](#try-it-in-a-minute) · [Deploy it](#deploy-to-your-organisation) · [Privacy](#privacy-by-design) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
@@ -39,8 +39,8 @@ No tenant needed: the sample year follows Niamh, a fictional colleague at the fi
 You need Node 22.13 or later.
 
 ```powershell
-git clone https://github.com/ogradyliam5/workwrapped.git
-cd workwrapped
+git clone https://github.com/ogradyliam5/work-wrapped.git
+cd work-wrapped
 corepack enable
 pnpm install
 pnpm --filter @workwrapped/export build:template
@@ -65,7 +65,7 @@ Everything runs in your own Azure subscription and Microsoft 365 tenant: one App
 the app, one app registration with delegated permissions only, and a Teams app you upload. No
 resource stores anyone's mail, chats, files or stories, and there are no client secrets.
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fworkwrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
 
 The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
 it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
@@ -97,7 +97,7 @@ Prefer a terminal? [Azure Cloud Shell](https://shell.azure.com) (PowerShell) dep
 template:
 
 ```powershell
-git clone https://github.com/ogradyliam5/workwrapped.git; cd workwrapped
+git clone https://github.com/ogradyliam5/work-wrapped.git; cd work-wrapped
 git checkout v1.0.0                  # a release: its template runs its own package
 ./deploy/deploy.ps1 -Tier free       # or team, organisation; add -CopilotAddOn for Copilot chat
 ```

@@ -7,7 +7,7 @@ export const config = {
   mcpOrigin: import.meta.env.VITE_WW_MCP_ORIGIN?.trim().replace(/\/+$/, "") || "",
   /** Delegated scope of the "WorkWrapped API" app, e.g. api://<id>/access_as_user. */
   apiScope: import.meta.env.VITE_WW_API_SCOPE?.trim() || "",
-  /** The hosted service (workwrapped-hosted): any organisation's people sign in; an admin adds it with addToOrganisationUrl. */
+  /** The hosted service (work-wrapped-hosted): any organisation's people sign in; an admin adds it with addToOrganisationUrl. */
   hosted: false,
   /** Hosted service only: who runs it, named at the foot of the landing page. */
   operatorName: "",

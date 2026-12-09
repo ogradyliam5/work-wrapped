@@ -21,7 +21,7 @@
 - [ ] If I changed the UI or a user journey, I ran `pnpm e2e` (desktop and mobile) and updated the specs in `e2e/`.
 - [ ] I updated the docs (`docs/`, README or CONTRIBUTING) where behaviour, metrics, scenes, data sources or permissions changed.
 - [ ] There are no tenant-specific IDs, hostnames, email addresses, tokens or secrets anywhere in this change, including tests, fixtures, docs and screenshots.
-- [ ] The change respects the [product rules](https://github.com/ogradyliam5/workwrapped/blob/main/CONTRIBUTING.md#product-rules): deterministic first; AI only proposes validated patches and never changes metrics; no invented achievements; no productivity rankings; scheduled meeting time is not attendance; personal reports only under the user's own delegated identity; no tokens in rendered UI; no paid AI triggered automatically.
+- [ ] The change respects the [product rules](https://github.com/ogradyliam5/work-wrapped/blob/main/CONTRIBUTING.md#product-rules): deterministic first; AI only proposes validated patches and never changes metrics; no invented achievements; no productivity rankings; scheduled meeting time is not attendance; personal reports only under the user's own delegated identity; no tokens in rendered UI; no paid AI triggered automatically.
 - [ ] For UI changes, I attached screenshots or a short recording below (demo data only).
 
 ## Screenshots

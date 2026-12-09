@@ -61,7 +61,7 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement by opening a
 private report through GitHub's "Report a vulnerability" form at
-<https://github.com/ogradyliam5/workwrapped/security/advisories/new>, or by
+<https://github.com/ogradyliam5/work-wrapped/security/advisories/new>, or by
 contacting the maintainers through the repository's Security tab.
 All complaints will be reviewed and investigated promptly and fairly.
 

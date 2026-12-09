@@ -189,7 +189,7 @@ describe("/config.json in an Entra deployment", () => {
   });
 });
 
-describe("the hosted service (WW_HOSTED=on, workwrapped-hosted)", () => {
+describe("the hosted service (WW_HOSTED=on, work-wrapped-hosted)", () => {
   const API = "cccccccc-0000-0000-0000-000000000003";
   const ADD = "https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=cccccccc-0000-0000-0000-000000000003&scope=openid%20https%3A%2F%2Fgraph.microsoft.com%2FUser.Read&redirect_uri=https%3A%2F%2Fww.example%2Fadded";
   const PUBLIC = fileURLToPath(new URL("../../../web/public/", import.meta.url));

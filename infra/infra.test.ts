@@ -102,7 +102,7 @@ describe("infra/main.json", () => {
       expect(p.customDomain).toMatchObject({ type: "string", defaultValue: "" });
       expect(p.copilotSsoApplicationIdUri).toMatchObject({ type: "string", defaultValue: "" });
       expect(p.copilotAuthConfigId).toMatchObject({ type: "string", defaultValue: "" });
-      // The hosted service (workwrapped-hosted) only: off, and nobody named, for an organisation's own deployment.
+      // The hosted service (work-wrapped-hosted) only: off, and nobody named, for an organisation's own deployment.
       expect(p.multiTenant).toMatchObject({ type: "bool", defaultValue: false });
       expect(p.operatorName).toMatchObject({ type: "string", defaultValue: "" });
       expect(p.operatorContactUrl).toMatchObject({ type: "string", defaultValue: "" });
@@ -328,7 +328,7 @@ describe("infra/main.json", () => {
     });
   });
 
-  describe("multi-tenant (the hosted service, workwrapped-hosted)", () => {
+  describe("multi-tenant (the hosted service, work-wrapped-hosted)", () => {
     const hosted = { multiTenant: true, operatorName: "Example Operator", operatorContactUrl: "https://operator.example/contact" };
     const [, app] = one("Microsoft.Graph/applications");
     const o = template.outputs as Record<string, Json>;

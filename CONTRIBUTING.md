@@ -25,8 +25,8 @@ respect, and how to send a pull request.
 ## Clone and install
 
 ```sh
-git clone https://github.com/ogradyliam5/workwrapped.git
-cd workwrapped
+git clone https://github.com/ogradyliam5/work-wrapped.git
+cd work-wrapped
 pnpm install
 ```
 

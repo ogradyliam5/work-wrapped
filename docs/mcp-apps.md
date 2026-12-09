@@ -237,7 +237,7 @@ createJobRunner: per-build OBO token provider (renewable) ──► runPipeline 
 | `WW_MANAGED_IDENTITY_CLIENT_ID` | – | user-assigned managed identity: the on-behalf-of credential (federated) and, on Organisation, Table storage access |
 | `WW_ENTRA_CLIENT_SECRET` | – | local development only; ignored when a managed identity is set |
 | `WW_SERVER_BUILDS` | `on` | `off`: no server builds, link-out to the web app (always off when `WW_HOSTED=on`) |
-| `WW_HOSTED` | `off` | `on`: the hosted service (`workwrapped-hosted`). `/mcp`, `/.well-known/oauth-protected-resource` and `/api/*` answer 404; no Copilot add-on or server builds whatever the settings above say; `/config.json` adds the fields below and drops `mcpOrigin` and `apiScope` |
+| `WW_HOSTED` | `off` | `on`: the hosted service (`work-wrapped-hosted`). `/mcp`, `/.well-known/oauth-protected-resource` and `/api/*` answer 404; no Copilot add-on or server builds whatever the settings above say; `/config.json` adds the fields below and drops `mcpOrigin` and `apiScope` |
 | `WW_OPERATOR_NAME` / `WW_OPERATOR_CONTACT_URL` | – | hosted only: who runs it and where to reach them (`https` only), on the landing, privacy and terms pages and as the Teams app's developer |
 | `WW_ADD_TO_ORGANISATION_URL` | – | hosted only: the admin consent link the landing page offers (`https` only); its redirect `/added` forwards to `#/added` |
 | `WW_MAX_CONCURRENT_JOBS` / `WW_JOB_TTL_MINUTES` | `1` / `30` | builds at once per instance / how long finished job state is kept |

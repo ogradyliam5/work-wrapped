@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before opening this, work through the [deployment guide](https://github.com/ogradyliam5/workwrapped/blob/main/docs/deployment.md) and check that demo mode works locally (`pnpm dev:web`, then "Try it with a sample year").
+        Before opening this, work through the [deployment guide](https://github.com/ogradyliam5/work-wrapped/blob/main/docs/deployment.md) and check that demo mode works locally (`pnpm dev:web`, then "Try it with a sample year").
 
         **This issue is public.** Do not include tenant IDs, client or object IDs, hostnames, email addresses, tokens, secrets or connection strings. Use placeholders such as `<tenant-id>`, `<web-host>` and `<api-app-id>`.
 
