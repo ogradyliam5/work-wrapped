@@ -204,12 +204,19 @@ describe("deploy/deploy.ps1", () => {
 });
 
 describe("deploy/install.ps1 (Cloud Shell one-line installer)", () => {
-  it.skipIf(!hasPwsh)("parses with PowerShell and runs under both iex and scriptblock invocation", () => {
+  it("has no UTF-8 BOM (Invoke-RestMethod over HTTP does not strip a BOM before scriptblock::Create)", () => {
+    const bytes = readFileSync(installerPath);
+    expect(bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf).toBe(false);
+  });
+
+  it.skipIf(!hasPwsh)("parses with PowerShell and runs under both iex and scriptblock invocation (matching irm over HTTP)", () => {
     const check = "$t = $null; $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($env:WW_SCRIPT, [ref]$t, [ref]$e) | Out-Null; if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }";
     expect(() => execFileSync("pwsh", ["-NoProfile", "-Command", check], { env: { ...process.env, WW_SCRIPT: installerPath }, stdio: "pipe" })).not.toThrow();
 
     const probe = [
-      "$raw = Get-Content -Raw $env:WW_SCRIPT",
+      "Set-StrictMode -Version Latest",
+      "$raw = [System.IO.File]::ReadAllText($env:WW_SCRIPT)",
+      "[scriptblock]::Create($raw) | Out-Null",
       "$head = ($raw -split 'function Get-RecommendedTier')[0] + 'Write-Output (\"ok:\" + $Tag)'",
       "$a = $head | Invoke-Expression",
       "$a2 = $head | Invoke-Expression",
@@ -221,6 +228,10 @@ describe("deploy/install.ps1 (Cloud Shell one-line installer)", () => {
     expect(parsed[0]).toMatch(/^ok:v\d+\.\d+\.\d+/);
     expect(parsed[1]).toBe(parsed[0]);
     expect(parsed[2]).toBe("ok:v9.9.9");
+  });
+
+  it("wraps Where-Object pipelines in @(...) before reading .Count under Set-StrictMode", () => {
+    expect(installerCode).toMatch(/@\(\$directOptionKeys \| Where-Object \{ \$Bound\.ContainsKey\(\$_\) \}\)\.Count/);
   });
 
   it.skipIf(!hasPwsh)("recommends free up to 100 people, team up to 2,000 and organisation above (matching createUiDefinition.json)", () => {

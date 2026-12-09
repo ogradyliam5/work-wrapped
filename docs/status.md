@@ -11,7 +11,7 @@ depends on your tenant, your licences or Microsoft platform limits. For setting 
 |---|---|---|---|
 | **The web app** | The story built in each person's browser, in a Web Worker: their own data, read with their own sign-in. Also the Teams tab. | Ready | One App Service (Free is enough to try it); admin consent for the Graph permissions |
 | **The Copilot add-on** (optional) | People with Microsoft 365 Copilot build and play their story in Copilot chat. Your App Service builds it on their behalf, in memory, and saves it to their OneDrive. Copilot can reword the story through validated patches. | Built and tested locally; not yet run in a live Copilot tenant | Microsoft 365 Copilot licences; one single sign-on step in the Teams Developer Portal |
-| **Deployment** | A Deploy to Azure portal button (`infra/portal.json` + `createUiDefinition.json`, pure Azure resources) with a one-line `nextStepCommand` for Cloud Shell to create the Entra app registration, plus a single-step Cloud Shell installer (`deploy/install.ps1` + `deploy/deploy.ps1`) | `infra/main.json` validated with `az deployment group validate` in a real tenant; direct portal Graph deployments confirmed not working, so the portal button uses `infra/portal.json` + Cloud Shell registration | Contributor on the subscription; Application Developer to register the app |
+| **Deployment** | A Deploy to Azure portal button (`infra/portal.json` + `createUiDefinition.json`, pure Azure resources) with a one-line `nextStepCommand` for Cloud Shell to create the Entra app registration, plus a single-step Cloud Shell installer (`deploy/install.ps1` + `deploy/deploy.ps1`) | End-to-end deployment verified on a real tenant (Free tier: `infra/portal.json`, `deploy/install.ps1` -> `infra/main.bicep`, `WEBSITE_RUN_FROM_PACKAGE` from GitHub release, `/healthz`, `/config.json`, `/teams-app.zip`, and portal Redeploy preserving Entra settings) | Contributor on the subscription; Application Developer to register the app |
 
 ## Verified
 
@@ -26,7 +26,7 @@ depends on your tenant, your licences or Microsoft platform limits. For setting 
 | Graph acquisition: paging, `$batch`, `Retry-After`, checkpoints, coverage, the Copilot Chat and Cowork file folders | Unit tests against a fake Graph, plus a timed run on a real tenant before 1.0 (178 documents, including 107 Copilot and Cowork outputs, in about 7 seconds) |
 | Patch validation and application | Unit tests (`packages/providers`) |
 | The server: Entra token validation, on-behalf-of with a managed identity (no client secret), per-user isolation, server builds (`start_generation`, `get_generation_status`, `cancel_generation`), one active build per person, build progress in Table storage across instances, export links, the MCP App, `/config.json` and `/teams-app.zip` | Unit tests and protocol tests over HTTP; the release bundle smoke-tested (it starts and serves `/`, `/config.json` and a Teams package that validates against Microsoft's schema) |
-| The template and Cloud Shell scripts | `az bicep build` with no warnings; `az deployment group validate --template-file infra/main.json` succeeded against a real tenant and subscription; tier recommendations and `deploy/install.ps1` / `deploy/deploy.ps1` logic tested |
+| The template and Cloud Shell scripts | End-to-end deployment verified on a real tenant on Free (F1): `infra/portal.json` (pure ARM), `deploy/install.ps1` -> `deploy/deploy.ps1` -> `infra/main.bicep` (Entra app registration, `api://<tenant>/<uniqueName>`, federated credential, step-2 registration), `WEBSITE_RUN_FROM_PACKAGE` fetching `workwrapped-app.zip` from GitHub releases (`/`, `/healthz`, `/config.json`, `/teams-app.zip`), and portal Redeploy preserving `WW_ENTRA_CLIENT_ID` |
 | Web app journeys | Playwright on desktop and mobile: the sample year end to end; Microsoft sign-in (same-tab redirect, and the popup used inside Teams frames) with Entra ID and Graph stubbed; failed-run retry; the desktop frame ("How we counted" beside the card, with axe finding no accessibility violations) |
 | Real tenant (before 1.0) | Signed in and generated a story against a real Microsoft 365 tenant (mail, calendar, Teams chats, files, Planner, To Do) |
 
@@ -36,9 +36,6 @@ Run everything locally with `pnpm test`, `pnpm typecheck` and `pnpm e2e`.
 
 Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified-in-a-real-tenant).
 
-- **UNVERIFIED: run-from-package through GitHub's redirect.** App Service runs the release package
-  from its GitHub release URL (`WEBSITE_RUN_FROM_PACKAGE`), which redirects to a storage host. Fallback:
-  download the package and deploy it with `az webapp deploy`.
 - **UNVERIFIED: `$count` on Outlook.** Mail is counted up front with `/$count` on each month of the
   message lists (with `ConsistencyLevel: eventual`) to size progress. The fake Graph answers it; a real mailbox hasn't. If
   it isn't supported, progress just counts up; no number depends on it.

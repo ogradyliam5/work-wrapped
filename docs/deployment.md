@@ -390,8 +390,13 @@ subscription and resource group succeeds. That is why the **Deploy to Azure** bu
 resources only) followed by its `nextStepCommand` in Cloud Shell (`infra/main.bicep`), and why
 [Option B: Azure Cloud Shell](#option-b-azure-cloud-shell-single-step) runs everything in one step.
 
-These remaining parts are checked locally (the template compiles, its JSON is tested, the server's routes are tested),
-but need a full end-to-end deployment in a real subscription and tenant to confirm. Each has a fallback.
+**Verified on a real tenant (Free F1):** `infra/portal.json`, `deploy/install.ps1` -> `deploy/deploy.ps1` ->
+`infra/main.bicep` (Entra app registration, `api://<tenant id>/<unique name>`, managed identity federated credential,
+step-2 registration, `list()` app-settings merge on a brand-new site and on portal Redeploy), and
+`WEBSITE_RUN_FROM_PACKAGE` following GitHub's release redirect (`/`, `/healthz`, `/config.json`, `/teams-app.zip`).
+
+These remaining parts are checked locally (or only tested without the Copilot add-on / custom domain),
+and need a real tenant run for those specific features to confirm. Each has a fallback.
 
 | What | Fallback if it doesn't hold |
 |---|---|

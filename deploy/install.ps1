@@ -1,4 +1,4 @@
-﻿#requires -Version 7.2
+#requires -Version 7.2
 <#
 .SYNOPSIS
   Interactive Azure Cloud Shell installer for WorkWrapped.
@@ -115,7 +115,7 @@ $isWhatIf = [bool]$WhatIfPreference
   if ($Bound.ContainsKey("Repository")) { $deployParams["Repository"] = $Repo }
 
   $directOptionKeys = @("Tier", "CopilotAddOn", "Location", "CustomDomain", "CopilotSsoApplicationIdUri", "CopilotAuthConfigId", "Yes")
-  $hasDirectOptions = ($directOptionKeys | Where-Object { $Bound.ContainsKey($_) }).Count -gt 0
+  $hasDirectOptions = @($directOptionKeys | Where-Object { $Bound.ContainsKey($_) }).Count -gt 0
 
   if ($interactive -and -not $hasDirectOptions) {
     Write-Host ""

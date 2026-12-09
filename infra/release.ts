@@ -82,11 +82,12 @@ export function installScriptTag(ps1: string): string | undefined {
   return INSTALL_TAG_PARAM.exec(ps1)?.[2];
 }
 
-/** deploy/install.ps1 with its default $Tag (and header examples) pinned to the release's tag. */
+/** deploy/install.ps1 with its default $Tag (and header examples) pinned to the release's tag (never UTF-8 BOM: irm over HTTP does not strip BOM). */
 export function pinInstallScript(ps1: string, version: string, repository = REPOSITORY): string {
-  if (!INSTALL_TAG_PARAM.test(ps1)) throw new Error('deploy/install.ps1 has no `[string] $Tag = "..."` parameter to pin.');
+  const clean = ps1.replace(/^\uFEFF/, "");
+  if (!INSTALL_TAG_PARAM.test(clean)) throw new Error('deploy/install.ps1 has no `[string] $Tag = "..."` parameter to pin.');
   const tag = `v${bare(version)}`;
-  let updated = ps1.replace(INSTALL_TAG_PARAM, `$1${tag}$3`);
+  let updated = clean.replace(INSTALL_TAG_PARAM, `$1${tag}$3`);
   if (INSTALL_SCRIPT_URL.test(updated)) {
     updated = updated.replace(new RegExp(INSTALL_SCRIPT_URL.source, "g"), installScriptUrl(version, repository));
   }
