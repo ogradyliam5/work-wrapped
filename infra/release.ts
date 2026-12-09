@@ -1,5 +1,6 @@
 /**
- * Release pins: a release's template (infra/main.json at its tag) must run that release's package,
+ * Release pins: a release's templates (infra/main.json and infra/portal.json at its tag) must run
+ * that release's package, the Deploy to Azure button must open that tag's portal.json and form,
  * and the Cloud Shell installer command (and deploy/install.ps1's default tag) must point at that
  * release tag, never `main`.
  * Used by scripts/prepare-release.ts (before tagging) and the release workflow (to check).
@@ -23,11 +24,38 @@ export function installScriptUrl(version: string, repository = REPOSITORY): stri
 }
 
 const PACKAGE_PARAM = /param packageUrl string = '[^']*'/;
+const PORTAL_INSTALL_VAR = /var installScriptUrl = '[^']*'/;
 
-/** infra/main.bicep with packageUrl's default set to the release's package. */
+/** infra/main.bicep or infra/portal.bicep with packageUrl's default set to the release's package. */
 export function pinPackageUrl(bicep: string, version: string, repository = REPOSITORY): string {
-  if (!PACKAGE_PARAM.test(bicep)) throw new Error("infra/main.bicep has no `param packageUrl string = '...'` line to pin.");
+  if (!PACKAGE_PARAM.test(bicep)) throw new Error("Bicep template has no `param packageUrl string = '...'` line to pin.");
   return bicep.replace(PACKAGE_PARAM, `param packageUrl string = '${releasePackageUrl(version, repository)}'`);
+}
+
+/** infra/portal.bicep with both packageUrl and installScriptUrl pinned to the release. */
+export function pinPortalBicep(bicep: string, version: string, repository = REPOSITORY): string {
+  const withPkg = pinPackageUrl(bicep, version, repository);
+  if (!PORTAL_INSTALL_VAR.test(withPkg)) throw new Error("infra/portal.bicep has no `var installScriptUrl = '...'` line to pin.");
+  return withPkg.replace(PORTAL_INSTALL_VAR, `var installScriptUrl = '${installScriptUrl(version, repository)}'`);
+}
+
+const rawFile = (repository: string, tag: string, file: string) => encodeURIComponent(`https://raw.githubusercontent.com/${repository}/${tag}/infra/${file}`);
+const BUTTON =
+  /https:\/\/portal\.azure\.com\/#create\/Microsoft\.Template\/uri\/(https%3A%2F%2Fraw\.githubusercontent\.com%2F[^)\s]+?%2F([^%/)\s]+)%2Finfra%2F(?:portal|main)\.json)\/createUIDefinitionUri\/(https%3A%2F%2Fraw\.githubusercontent\.com%2F[^)\s]+?%2Finfra%2FcreateUiDefinition\.json)/;
+
+/** The release tag the Deploy to Azure link in markdown opens, e.g. "v1.0.1". */
+export function deployButtonTag(markdown: string): string | undefined {
+  return BUTTON.exec(markdown)?.[2];
+}
+
+/** Markdown with the Deploy to Azure link moved to the release's tagged portal.json and form. */
+export function pinDeployButton(markdown: string, version: string, repository = REPOSITORY): string {
+  if (!BUTTON.test(markdown)) throw new Error("Document has no Deploy to Azure link to pin.");
+  const tag = `v${bare(version)}`;
+  return markdown.replace(
+    new RegExp(BUTTON.source, "g"),
+    `https://portal.azure.com/#create/Microsoft.Template/uri/${rawFile(repository, tag, "portal.json")}/createUIDefinitionUri/${rawFile(repository, tag, "createUiDefinition.json")}`,
+  );
 }
 
 const INSTALL_SCRIPT_URL = /https:\/\/raw\.githubusercontent\.com\/([^/\s)'"`]+\/[^/\s)'"`]+)\/([^/\s)'"`]+)\/deploy\/install\.ps1/;
@@ -65,9 +93,25 @@ export function pinInstallScript(ps1: string, version: string, repository = REPO
   return updated;
 }
 
-/** Problems that stop a release: the compiled template must default to this tag's package. */
+/** Problems that stop a release: the compiled main template must default to this tag's package. */
 export function checkPinned(template: { parameters?: Record<string, { defaultValue?: unknown }> }, tag: string, repository = REPOSITORY): string[] {
   const expected = releasePackageUrl(tag, repository);
   const actual = template.parameters?.packageUrl?.defaultValue;
   return actual === expected ? [] : [`infra/main.json packageUrl defaults to ${String(actual)}, not ${expected}. Run: pnpm release:prepare ${bare(tag)}`];
+}
+
+/** Problems that stop a release: the compiled portal template must pin both packageUrl and installScriptUrl. */
+export function checkPortalPinned(
+  template: { parameters?: Record<string, { defaultValue?: unknown }>; variables?: Record<string, unknown> },
+  tag: string,
+  repository = REPOSITORY,
+): string[] {
+  const problems: string[] = [];
+  const expectedPkg = releasePackageUrl(tag, repository);
+  const actualPkg = template.parameters?.packageUrl?.defaultValue;
+  if (actualPkg !== expectedPkg) problems.push(`infra/portal.json packageUrl defaults to ${String(actualPkg)}, not ${expectedPkg}.`);
+  const expectedInstall = installScriptUrl(tag, repository);
+  const actualInstall = template.variables?.installScriptUrl;
+  if (actualInstall !== expectedInstall) problems.push(`infra/portal.json installScriptUrl is ${String(actualInstall)}, not ${expectedInstall}.`);
+  return problems;
 }

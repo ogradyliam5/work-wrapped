@@ -9,9 +9,10 @@ name: Release
 #                              (src/server.mjs), the web app (web/), the Teams app template (teams-app/)
 #                              and the MCP App player (dist/app/player.html). No tenant settings inside:
 #                              the server builds /config.json and /teams-app.zip from its app settings.
-#   main.json                  the ARM template compiled from infra/main.bicep (deploy.ps1, work-wrapped-hosted)
-#   createUiDefinition.json    kept in Contract v1 for compatibility (portal deployment is blocked by Azure)
-#   SHA256SUMS.txt             checksums of the three files above
+#   main.json                  the full ARM template compiled from infra/main.bicep (Cloud Shell, deploy.ps1, work-wrapped-hosted)
+#   portal.json                the Azure portal ARM template compiled from infra/portal.bicep (Deploy to Azure button, Azure resources only)
+#   createUiDefinition.json    the Deploy to Azure wizard
+#   SHA256SUMS.txt             checksums of the four files above
 # Each asset gets a signed build-provenance attestation (gh attestation verify <file> -R <repo>).
 
 on:
@@ -51,7 +52,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check the tag is prepared (template, Cloud Shell command, versions)
+      - name: Check the tag is prepared (templates, Deploy to Azure link, Cloud Shell command, versions)
         env:
           TAG: ${{ github.ref_name }}
         run: pnpm release:prepare --check "$TAG"
@@ -71,9 +72,14 @@ jobs:
           az bicep install --version "v$bicep"
           az bicep version
           az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/main.json"
-          # The release attaches the committed infra/main.json at this tag, so it must match infra/main.bicep.
+          az bicep build --file infra/portal.bicep --outfile "$RUNNER_TEMP/portal.json"
+          # The release attaches the committed infra/main.json and infra/portal.json at this tag, so both must match.
           if ! diff -q <(jq -S 'del(.metadata._generator)' infra/main.json) <(jq -S 'del(.metadata._generator)' "$RUNNER_TEMP/main.json") >/dev/null; then
             echo "::error file=infra/main.json::infra/main.json is out of date; run 'pnpm infra:build', commit and tag again."
+            exit 1
+          fi
+          if ! diff -q <(jq -S 'del(.metadata._generator)' infra/portal.json) <(jq -S 'del(.metadata._generator)' "$RUNNER_TEMP/portal.json") >/dev/null; then
+            echo "::error file=infra/portal.json::infra/portal.json is out of date; run 'pnpm infra:build', commit and tag again."
             exit 1
           fi
 
@@ -104,8 +110,9 @@ jobs:
           # Forward slashes and files at the root: what App Service's run-from-package mount expects.
           (cd apps/mcp-server/deploy && zip -qr -X "$out/workwrapped-app.zip" .)
           cp infra/main.json "$out/main.json"
+          cp infra/portal.json "$out/portal.json"
           cp infra/createUiDefinition.json "$out/createUiDefinition.json"
-          (cd "$out" && sha256sum workwrapped-app.zip main.json createUiDefinition.json > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd "$out" && sha256sum workwrapped-app.zip main.json portal.json createUiDefinition.json > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -137,6 +144,7 @@ jobs:
           subject-path: |
             release/workwrapped-app.zip
             release/main.json
+            release/portal.json
             release/createUiDefinition.json
 
       - name: Create GitHub release

@@ -6,7 +6,7 @@
     "config": {
       "isWizard": true,
       "basics": {
-        "description": "**WorkWrapped** gives everyone in your organisation a private story of their working year in Microsoft 365. Each person's browser reads their own data; nothing is stored on the server and nobody else, you included, can see a story. This deploys one App Service, its managed identity and the WorkWrapped app registration into your tenant. You choose the size on the next pages; Free costs nothing.",
+        "description": "**WorkWrapped** gives everyone in your organisation a private story of their working year in Microsoft 365. Each person's browser reads their own data; nothing is stored on the server and there is no admin view. This deploys the App Service and its managed identity into your Azure subscription (Free costs nothing). When it finishes, paste the one-line `nextStepCommand` from Outputs into Azure Cloud Shell (`>_` at the top of the portal) to create the Microsoft Entra app registration and get the admin consent link.",
         "subscription": {
           "resourceProviders": [
             "Microsoft.Web",

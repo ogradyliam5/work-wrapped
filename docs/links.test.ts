@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cloudShellTag, installScriptTag } from "../infra/release";
+import { cloudShellTag, deployButtonTag, installScriptTag } from "../infra/release";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -75,10 +75,14 @@ describe("links in the README and docs", () => {
     expect(broken).toEqual([]);
   });
 
-  it("the README's Cloud Shell command runs the same release as the deployment guide and install.ps1", () => {
-    const readme = cloudShellTag(readFileSync(join(repo, "README.md"), "utf8"));
-    expect(readme).toMatch(/^v\d+\.\d+\.\d+/);
-    expect(readme).toBe(cloudShellTag(readFileSync(join(repo, "docs", "deployment.md"), "utf8")));
-    expect(readme).toBe(installScriptTag(readFileSync(join(repo, "deploy", "install.ps1"), "utf8")));
+  it("the README's Deploy to Azure button and Cloud Shell command match the deployment guide and install.ps1", () => {
+    const readmeText = readFileSync(join(repo, "README.md"), "utf8");
+    const deployText = readFileSync(join(repo, "docs", "deployment.md"), "utf8");
+    const tag = deployButtonTag(readmeText);
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+/);
+    expect(tag).toBe(deployButtonTag(deployText));
+    expect(tag).toBe(cloudShellTag(readmeText));
+    expect(tag).toBe(cloudShellTag(deployText));
+    expect(tag).toBe(installScriptTag(readFileSync(join(repo, "deploy", "install.ps1"), "utf8")));
   });
 });

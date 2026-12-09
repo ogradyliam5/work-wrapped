@@ -290,15 +290,15 @@ if ($rgExists) {
   }
 }
 
-# A redeployment keeps what was set last time (see Resolve-DeploymentValues): the last deployment of this
-# template for this name is the script's own (workwrapped-<name>), else the newest one in the group.
+# A redeployment keeps what was set last time (see Resolve-DeploymentValues): the newest deployment of
+# this template for this name in the group (portal or script), falling back to workwrapped-<name>.
 $previous = $null
 $groupLocation = ""
 if ($rgExists) {
   $groupLocation = Invoke-AzValue -Arguments (@("group", "show", "-n", $ResourceGroup, "--query", "location") + $Sub) -AllowFailure
-  $previous = Invoke-AzJsonOrNull deployment group show -g $ResourceGroup -n $DeploymentName --query properties.parameters @Sub
+  $previous = Invoke-AzJsonOrNull deployment group list -g $ResourceGroup --query "sort_by([?properties.parameters.tier && properties.parameters.name.value=='$Name'], &properties.timestamp)[-1].properties.parameters" @Sub
   if ($null -eq $previous -or $null -eq $previous.PSObject.Properties["tier"]) {
-    $previous = Invoke-AzJsonOrNull deployment group list -g $ResourceGroup --query "sort_by([?properties.parameters.tier && properties.parameters.name.value=='$Name'], &properties.timestamp)[-1].properties.parameters" @Sub
+    $previous = Invoke-AzJsonOrNull deployment group show -g $ResourceGroup -n $DeploymentName --query properties.parameters @Sub
   }
 }
 $given = [ordered]@{

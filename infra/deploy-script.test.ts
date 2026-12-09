@@ -241,7 +241,7 @@ describe("deploy/install.ps1 (Cloud Shell one-line installer)", () => {
     const expected = [
       "deploy/deploy.ps1",
       ...listFiles(infraDir)
-        .filter((f) => f.endsWith(".bicep") || f.endsWith("bicepconfig.json"))
+        .filter((f) => (f.endsWith(".bicep") && !f.endsWith("portal.bicep")) || f.endsWith("bicepconfig.json"))
         .map((f) => `infra/${relative(infraDir, f).replace(/\\/g, "/")}`),
     ].sort();
     const quoted = [...installerCode.matchAll(/"((?:deploy|infra)\/[^"]+)"/g)].map((m) => m[1]!);

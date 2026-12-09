@@ -11,21 +11,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Azure Cloud Shell is now the primary deployment path.** Azure portal custom deployments refuse
-  Microsoft Graph Bicep extension resources (`Authorization_RequestDenied` even for a Global
-  Administrator), while Azure CLI / Cloud Shell with the same account and template succeeds.
-- Added `deploy/install.ps1`: a single-line PowerShell command for Azure Cloud Shell that asks
-  roughly how many people will use WorkWrapped and whether to include the Copilot add-on, recommends
-  Free / Team / Organisation with monthly cost estimates, falls back cleanly when Free (F1) quota is
-  0 (offering another region or Team), delegates deployment to `deploy/deploy.ps1` with carry-over on
-  redeploy, and prints `adminConsentUrl`, `appUrl` and `teamsAppPackageUrl`.
+- **Fixed the Deploy to Azure portal button** by splitting out a pure-ARM portal template
+  (`infra/portal.bicep` / `infra/portal.json`) with zero Microsoft Graph Bicep extension resources.
+  Azure portal custom deployments refuse `Microsoft.Graph/*` calls (`Authorization_RequestDenied`
+  even for a Global Administrator), whereas Azure CLI / Cloud Shell with the same account succeeds.
+  The portal button now deploys the App Service and managed identity cleanly and outputs a one-line
+  `nextStepCommand` to paste into the Azure portal's Cloud Shell (`>_`) to create the Entra app
+  registration and print `adminConsentUrl`. Portal **Redeploy** merges app settings without
+  overwriting the configured Entra client id or audiences.
+- Added `deploy/install.ps1`: a single-line PowerShell installer for Azure Cloud Shell that also
+  works standalone (asking headcount and Copilot add-on, recommending Free / Team / Organisation
+  with cost estimates, falling back on 0 Free F1 quota by offering another region or Team, and
+  delegating to `deploy/deploy.ps1` with carry-over on redeploy).
 - Ordered `id-<name>` (`Microsoft.ManagedIdentity/userAssignedIdentities`) after `asp-<name>` in
-  `infra/main.bicep` so a Free (F1) quota error doesn't leave the managed identity stranded in the
-  first region when retrying in another region.
-- Removed the Deploy to Azure portal button from `README.md` and `docs/deployment.md`, updated
-  `pnpm release:prepare` and `.github/workflows/release.yml` to pin the Cloud Shell command and
-  `deploy/install.ps1` per release tag, and kept `createUiDefinition.json` in release assets for
-  release contract v1 compatibility.
+  `infra/main.bicep` and `infra/portal.bicep` so a Free (F1) quota error doesn't leave the managed
+  identity stranded in the first region when retrying in another region.
+- Updated `pnpm release:prepare` and `.github/workflows/release.yml` to build, verify, pin and
+  attest both `infra/main.json` and `infra/portal.json`, the Deploy to Azure button, the Cloud Shell
+  command and `deploy/install.ps1`.
 
 ## [1.0.0] - 2026-12-08
 

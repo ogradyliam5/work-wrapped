@@ -11,7 +11,7 @@ depends on your tenant, your licences or Microsoft platform limits. For setting 
 |---|---|---|---|
 | **The web app** | The story built in each person's browser, in a Web Worker: their own data, read with their own sign-in. Also the Teams tab. | Ready | One App Service (Free is enough to try it); admin consent for the Graph permissions |
 | **The Copilot add-on** (optional) | People with Microsoft 365 Copilot build and play their story in Copilot chat. Your App Service builds it on their behalf, in memory, and saves it to their OneDrive. Copilot can reword the story through validated patches. | Built and tested locally; not yet run in a live Copilot tenant | Microsoft 365 Copilot licences; one single sign-on step in the Teams Developer Portal |
-| **Deployment** | A one-line Azure Cloud Shell installer (`deploy/install.ps1` + `deploy/deploy.ps1`) that recommends a tier from headcount (Free, Team, Organisation), handles 0 Free quota, and deploys `infra/main.bicep` | Template validated with `az deployment group validate` in a real tenant; full end-to-end Cloud Shell run pending; portal custom deployment confirmed not working | Contributor on the subscription; Application Developer to register the app |
+| **Deployment** | A Deploy to Azure portal button (`infra/portal.json` + `createUiDefinition.json`, pure Azure resources) with a one-line `nextStepCommand` for Cloud Shell to create the Entra app registration, plus a single-step Cloud Shell installer (`deploy/install.ps1` + `deploy/deploy.ps1`) | `infra/main.json` validated with `az deployment group validate` in a real tenant; direct portal Graph deployments confirmed not working, so the portal button uses `infra/portal.json` + Cloud Shell registration | Contributor on the subscription; Application Developer to register the app |
 
 ## Verified
 
@@ -62,8 +62,10 @@ Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified
 
 - **Azure portal custom deployments cannot run Microsoft Graph Bicep extension resources.** Confirmed
   against a real tenant: every Graph call fails from the portal with `Authorization_RequestDenied`
-  even for a Global Administrator, whereas `az deployment group validate` on the same template with the
-  same account succeeds. Deploying from Azure Cloud Shell is therefore the primary supported path.
+  even for a Global Administrator, whereas `az deployment group validate` on `infra/main.json` with the
+  same account succeeds. The **Deploy to Azure** button therefore uses `infra/portal.json` (Azure
+  resources only) and outputs a one-line `nextStepCommand` for Azure Cloud Shell to register the Entra
+  app; the single-step Cloud Shell installer (`deploy/install.ps1`) deploys both in one run.
 - **Free (F1) quota on new subscriptions.** New Azure subscriptions can have 0 quota for App Service
   F1 in some regions (`SubscriptionIsOverQuotaForSku`). The Cloud Shell installer offers another region
   or the Team (B1) tier when that happens.

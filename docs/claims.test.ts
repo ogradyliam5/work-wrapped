@@ -22,13 +22,16 @@ describe("public claims", () => {
     expect(rollout).toMatch(/compliance tools|retention policies/i);
   });
 
-  it("uses Azure Cloud Shell instead of a broken Deploy to Azure portal button, and explains how to change tier without losing settings", () => {
+  it("points the Deploy to Azure button at infra/portal.json (never main.json), explains the Cloud Shell Entra step, and sends tier changes to Redeploy or the script", () => {
     expect(readme).not.toMatch(/nothing is lost, because/i);
-    expect(readme).not.toMatch(/aka\.ms\/deploytoazurebutton|portal\.azure\.com\/#create\/Microsoft\.Template/);
-    expect(deployment).not.toMatch(/aka\.ms\/deploytoazurebutton|portal\.azure\.com\/#create\/Microsoft\.Template/);
-    expect(readme).toMatch(/shell\.azure\.com/);
-    expect(readme).toMatch(/-Tier/);
-    expect(deployment).toMatch(/Verified as not working/i);
+    expect(readme).toMatch(/aka\.ms\/deploytoazurebutton/);
+    expect(readme).toMatch(/infra%2Fportal\.json/);
+    expect(readme).not.toMatch(/infra%2Fmain\.json/);
+    expect(deployment).toMatch(/infra%2Fportal\.json/);
+    expect(deployment).not.toMatch(/infra%2Fmain\.json/);
+    expect(readme).toMatch(/nextStepCommand/);
+    expect(readme).toMatch(/Redeploy/);
+    expect(deployment).toMatch(/Verified as not working in the Azure portal/i);
     expect(status).toMatch(/Azure portal custom deployments cannot run Microsoft Graph Bicep extension resources/i);
   });
 

@@ -668,3 +668,56 @@ describe("infra/createUiDefinition.json (the Deploy to Azure wizard)", () => {
     }
   });
 });
+
+// ------------------------------------------------------------------------------------------------
+// The Azure portal template (infra/portal.json, from `az bicep build --file infra/portal.bicep`)
+
+const portalTemplate = JSON.parse(readFileSync(new URL("./portal.json", import.meta.url), "utf8")) as Json;
+const portalResourceList = (Array.isArray(portalTemplate.resources) ? portalTemplate.resources : Object.values(portalTemplate.resources ?? {})) as Json[];
+const portalByType = (type: string) => portalResourceList.find((r) => r.type === type)!;
+
+describe("infra/portal.json (Azure portal Deploy to Azure template)", () => {
+  it("declares zero Microsoft Graph resources or extensions so Azure portal deployments never hit Authorization_RequestDenied", () => {
+    expect(portalTemplate.imports).toBeUndefined();
+    expect(portalTemplate.extensions).toBeUndefined();
+    expect(JSON.stringify(portalTemplate)).not.toMatch(/Microsoft\.Graph|MicrosoftGraph/);
+  });
+
+  it("accepts every output of infra/createUiDefinition.json as a parameter", () => {
+    const portalParams = Object.keys(portalTemplate.parameters ?? {});
+    for (const key of Object.keys(ui.parameters.outputs)) expect(portalParams, key).toContain(key);
+    expect(portalTemplate.parameters.packageUrl.defaultValue).toBe(template.parameters.packageUrl.defaultValue);
+  });
+
+  it("uses the exact same Azure resource names and tier SKUs as infra/main.json so nextStepCommand updates in place", () => {
+    expect(portalTemplate.variables.tiers).toEqual(template.variables.tiers);
+    for (const [key, type] of [
+      ["identity", "Microsoft.ManagedIdentity/userAssignedIdentities"],
+      ["plan", "Microsoft.Web/serverfarms"],
+      ["site", "Microsoft.Web/sites"],
+      ["storage", "Microsoft.Storage/storageAccounts"],
+      ["autoscale", "Microsoft.Insights/autoscalesettings"],
+    ] as const) {
+      expect(portalByType(type)?.name, key).toBe(resources[key]?.name);
+    }
+  });
+
+  it("merges app settings without overwriting Entra client id or audiences configured by nextStepCommand", () => {
+    const mod = portalResourceList.find((r) => r.type === "Microsoft.Resources/deployments" && r.properties?.parameters?.appSettings)!;
+    const s = mod.properties.parameters.appSettings.value as Record<string, unknown>;
+    expect(s.WEBSITE_RUN_FROM_PACKAGE).toBe("[parameters('packageUrl')]");
+    for (const preserved of ["WW_ENTRA_CLIENT_ID", "WW_WEB_CLIENT_ID", "WW_ENTRA_AUDIENCES", "WW_ENTRA_ALLOWED_CLIENT_APPS"]) {
+      expect(Object.keys(s), preserved).not.toContain(preserved);
+    }
+  });
+
+  it("outputs a nextStepCommand that runs the release's deploy/install.ps1 for this resource group, name and subscription", () => {
+    const next = String(portalTemplate.outputs?.nextStepCommand?.value ?? "");
+    expect(next).toContain("installScriptUrl");
+    expect(next).toContain("resourceGroup().name");
+    expect(next).toContain("parameters('name')");
+    expect(next).toContain("subscription().subscriptionId");
+    expect(next).toContain("-Yes");
+    expect(String(portalTemplate.variables?.installScriptUrl ?? "")).toMatch(/^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\/deploy\/install\.ps1$/);
+  });
+});

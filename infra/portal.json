@@ -1,0 +1,562 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.46.1.21595",
+      "templateHash": "15787004784943346280"
+    }
+  },
+  "parameters": {
+    "name": {
+      "type": "string",
+      "defaultValue": "workwrapped",
+      "minLength": 3,
+      "maxLength": 20,
+      "metadata": {
+        "description": "Short name for the resources (lowercase letters, digits and hyphens)."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region for every resource."
+      }
+    },
+    "tier": {
+      "type": "string",
+      "defaultValue": "free",
+      "allowedValues": [
+        "free",
+        "team",
+        "organisation"
+      ],
+      "metadata": {
+        "description": "Size: free (App Service F1, no cost), team (B1, always on) or organisation (P0v3, autoscale 1-3, Table storage for Copilot build progress)."
+      }
+    },
+    "copilotAddOn": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Turn on the Copilot add-on (WorkWrapped in Microsoft 365 Copilot chat). It needs one more single sign-on step afterwards."
+      }
+    },
+    "packageUrl": {
+      "type": "string",
+      "defaultValue": "https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.1/workwrapped-app.zip",
+      "metadata": {
+        "description": "Release package the app runs from (WEBSITE_RUN_FROM_PACKAGE). Each release's portal.json points at its own package."
+      }
+    },
+    "customDomain": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional custom domain (no scheme), e.g. wrapped.contoso.com. Team and above only (ignored on Free). Its CNAME and asuid TXT records must exist first."
+      }
+    },
+    "copilotSsoApplicationIdUri": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Copilot add-on, after the single sign-on step: the Application ID URI the Teams Developer Portal gave. Leave empty on the first deployment."
+      }
+    },
+    "copilotAuthConfigId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Copilot add-on, after the single sign-on step: the Microsoft Entra SSO registration id (auth config id). Leave empty on the first deployment."
+      }
+    }
+  },
+  "variables": {
+    "tags": {
+      "app": "workwrapped"
+    },
+    "installScriptUrl": "https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1",
+    "tiers": {
+      "free": {
+        "sku": "F1",
+        "alwaysOn": false,
+        "maxJobs": 1
+      },
+      "team": {
+        "sku": "B1",
+        "alwaysOn": true,
+        "maxJobs": 3
+      },
+      "organisation": {
+        "sku": "P0v3",
+        "alwaysOn": true,
+        "maxJobs": 3
+      }
+    },
+    "maxJobsTotal": 6,
+    "suffix": "[uniqueString(resourceGroup().id, parameters('name'))]",
+    "siteName": "[format('{0}-{1}', parameters('name'), take(variables('suffix'), 6))]",
+    "jobTableName": "workwrappedjobs",
+    "hasCustomDomain": "[and(not(empty(parameters('customDomain'))), not(equals(parameters('tier'), 'free')))]",
+    "tableDataContributor": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
+    "hasCopilotSsoUri": "[not(empty(parameters('copilotSsoApplicationIdUri')))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('id-{0}', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2024-11-01",
+      "name": "[format('asp-{0}', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "kind": "linux",
+      "sku": {
+        "name": "[variables('tiers')[parameters('tier')].sku]"
+      },
+      "properties": {
+        "reserved": true
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2024-11-01",
+      "name": "[variables('siteName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "kind": "app,linux",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))))]": {}
+        }
+      },
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]",
+        "httpsOnly": true,
+        "clientAffinityEnabled": false,
+        "publicNetworkAccess": "Enabled",
+        "siteConfig": {
+          "linuxFxVersion": "NODE|24-lts",
+          "appCommandLine": "node src/server.mjs",
+          "alwaysOn": "[variables('tiers')[parameters('tier')].alwaysOn]",
+          "ftpsState": "Disabled",
+          "minTlsVersion": "1.2",
+          "scmMinTlsVersion": "1.2",
+          "http20Enabled": true,
+          "healthCheckPath": "/healthz",
+          "use32BitWorkerProcess": "[equals(parameters('tier'), 'free')]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name')))]",
+        "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2024-11-01",
+      "name": "[format('{0}/{1}', variables('siteName'), 'ftp')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2024-11-01",
+      "name": "[format('{0}/{1}', variables('siteName'), 'scm')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]"
+      ]
+    },
+    {
+      "condition": "[and(not(empty(parameters('customDomain'))), not(equals(parameters('tier'), 'free')))]",
+      "type": "Microsoft.Web/sites/hostNameBindings",
+      "apiVersion": "2024-11-01",
+      "name": "[format('{0}/{1}', variables('siteName'), if(empty(parameters('customDomain')), 'unused.invalid', parameters('customDomain')))]",
+      "properties": {
+        "siteName": "[variables('siteName')]",
+        "hostNameType": "Verified",
+        "customHostNameDnsRecordType": "CName",
+        "sslState": "Disabled"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]"
+      ]
+    },
+    {
+      "condition": "[and(not(empty(parameters('customDomain'))), not(equals(parameters('tier'), 'free')))]",
+      "type": "Microsoft.Web/certificates",
+      "apiVersion": "2024-11-01",
+      "name": "[format('{0}-{1}', variables('siteName'), if(empty(parameters('customDomain')), 'unused', replace(parameters('customDomain'), '.', '-')))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]",
+        "canonicalName": "[parameters('customDomain')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites/hostNameBindings', variables('siteName'), if(empty(parameters('customDomain')), 'unused.invalid', parameters('customDomain')))]",
+        "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('tier'), 'organisation')]",
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2024-01-01",
+      "name": "[format('st{0}', take(variables('suffix'), 13))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "kind": "StorageV2",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "properties": {
+        "minimumTlsVersion": "TLS1_2",
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": false,
+        "defaultToOAuthAuthentication": true,
+        "supportsHttpsTrafficOnly": true,
+        "publicNetworkAccess": "Enabled"
+      }
+    },
+    {
+      "condition": "[equals(parameters('tier'), 'organisation')]",
+      "type": "Microsoft.Storage/storageAccounts/tableServices",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}', format('st{0}', take(variables('suffix'), 13)), 'default')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13)))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('tier'), 'organisation')]",
+      "type": "Microsoft.Storage/storageAccounts/tableServices/tables",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}/{2}', format('st{0}', take(variables('suffix'), 13)), 'default', variables('jobTableName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/tableServices', format('st{0}', take(variables('suffix'), 13)), 'default')]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('tier'), 'organisation')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13)))]",
+      "name": "[guid(resourceGroup().id, resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13))), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))), variables('tableDataContributor'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('tableDataContributor'))]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name')))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13)))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('tier'), 'organisation')]",
+      "type": "Microsoft.Insights/autoscalesettings",
+      "apiVersion": "2022-10-01",
+      "name": "[format('autoscale-{0}', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "enabled": true,
+        "targetResourceUri": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]",
+        "profiles": [
+          {
+            "name": "cpu",
+            "capacity": {
+              "minimum": "1",
+              "maximum": "3",
+              "default": "1"
+            },
+            "rules": [
+              {
+                "metricTrigger": {
+                  "metricName": "CpuPercentage",
+                  "metricResourceUri": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT10M",
+                  "timeAggregation": "Average",
+                  "operator": "GreaterThan",
+                  "threshold": 70
+                },
+                "scaleAction": {
+                  "direction": "Increase",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT10M"
+                }
+              },
+              {
+                "metricTrigger": {
+                  "metricName": "CpuPercentage",
+                  "metricResourceUri": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT10M",
+                  "timeAggregation": "Average",
+                  "operator": "LessThan",
+                  "threshold": 30
+                },
+                "scaleAction": {
+                  "direction": "Decrease",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT10M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('name')))]"
+      ]
+    },
+    {
+      "condition": "[and(not(empty(parameters('customDomain'))), not(equals(parameters('tier'), 'free')))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "workwrapped-domain-tls",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "siteName": {
+            "value": "[variables('siteName')]"
+          },
+          "hostName": {
+            "value": "[parameters('customDomain')]"
+          },
+          "thumbprint": {
+            "value": "[reference(resourceId('Microsoft.Web/certificates', format('{0}-{1}', variables('siteName'), if(empty(parameters('customDomain')), 'unused', replace(parameters('customDomain'), '.', '-')))), '2024-11-01').thumbprint]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.46.1.21595",
+              "templateHash": "15639180203495288329"
+            }
+          },
+          "parameters": {
+            "siteName": {
+              "type": "string"
+            },
+            "hostName": {
+              "type": "string"
+            },
+            "thumbprint": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Web/sites/hostNameBindings",
+              "apiVersion": "2024-11-01",
+              "name": "[format('{0}/{1}', parameters('siteName'), parameters('hostName'))]",
+              "properties": {
+                "siteName": "[parameters('siteName')]",
+                "hostNameType": "Verified",
+                "customHostNameDnsRecordType": "CName",
+                "sslState": "SniEnabled",
+                "thumbprint": "[parameters('thumbprint')]"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/certificates', format('{0}-{1}', variables('siteName'), if(empty(parameters('customDomain')), 'unused', replace(parameters('customDomain'), '.', '-'))))]",
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "workwrapped-app-settings",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "siteName": {
+            "value": "[variables('siteName')]"
+          },
+          "currentAppSettings": {
+            "value": "[list(format('{0}/config/appsettings', resourceId('Microsoft.Web/sites', variables('siteName'))), '2024-11-01').properties]"
+          },
+          "appSettings": {
+            "value": {
+              "WEBSITE_RUN_FROM_PACKAGE": "[parameters('packageUrl')]",
+              "SCM_DO_BUILD_DURING_DEPLOYMENT": "false",
+              "WEBSITES_CONTAINER_START_TIME_LIMIT": "600",
+              "WW_AUTH": "entra",
+              "WW_HOST": "0.0.0.0",
+              "WW_PUBLIC_URL": "[format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').defaultHostName))]",
+              "WW_WEB_ORIGIN": "[format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').defaultHostName))]",
+              "WW_ALLOWED_HOSTS": "[join(concat(concat(createArray(reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').defaultHostName), if(variables('hasCustomDomain'), createArray(parameters('customDomain')), createArray())), createArray('localhost', '127.0.0.1')), ',')]",
+              "WW_STORE": "onedrive",
+              "WW_ALLOW_DEMO": "false",
+              "WW_ENTRA_TENANT_ID": "[tenant().tenantId]",
+              "WW_ENTRA_REQUIRED_SCOPE": "access_as_user",
+              "WW_GRAPH_SCOPES": "https://graph.microsoft.com/Files.ReadWrite",
+              "WW_MANAGED_IDENTITY_CLIENT_ID": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))), '2023-01-31').clientId]",
+              "WW_SERVER_BUILDS": "[if(parameters('copilotAddOn'), 'on', 'off')]",
+              "WW_COPILOT_ADDON": "[if(parameters('copilotAddOn'), 'on', 'off')]",
+              "WW_HOSTED": "off",
+              "WW_MAX_CONCURRENT_JOBS": "[string(variables('tiers')[parameters('tier')].maxJobs)]",
+              "WW_JOB_TABLE_URL": "[if(equals(parameters('tier'), 'organisation'), format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13))), '2024-01-01').primaryEndpoints.table, variables('jobTableName')), '')]",
+              "WW_MAX_CONCURRENT_JOBS_TOTAL": "[if(equals(parameters('tier'), 'organisation'), string(variables('maxJobsTotal')), '')]"
+            }
+          },
+          "appSettingsIfSet": {
+            "value": {
+              "WW_MCP_AUTH_CONFIG_ID": "[if(parameters('copilotAddOn'), parameters('copilotAuthConfigId'), '')]"
+            }
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.46.1.21595",
+              "templateHash": "3399638531874066061"
+            }
+          },
+          "parameters": {
+            "siteName": {
+              "type": "string",
+              "metadata": {
+                "description": "Name of the existing web app."
+              }
+            },
+            "currentAppSettings": {
+              "type": "secureObject",
+              "metadata": {
+                "description": "The settings the app has now (list() of its appsettings config)."
+              }
+            },
+            "appSettings": {
+              "type": "object",
+              "metadata": {
+                "description": "Settings the template owns: always written, even when empty (an empty value turns a feature off)."
+              }
+            },
+            "appSettingsIfSet": {
+              "type": "object",
+              "defaultValue": {},
+              "metadata": {
+                "description": "Settings written only when they have a value; otherwise whatever is there stays."
+              }
+            }
+          },
+          "variables": {
+            "setOnly": "[toObject(filter(items(parameters('appSettingsIfSet')), lambda('item', not(empty(lambdaVariables('item').value)))), lambda('item', lambdaVariables('item').key), lambda('item', lambdaVariables('item').value))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Web/sites/config",
+              "apiVersion": "2024-11-01",
+              "name": "[format('{0}/{1}', parameters('siteName'), 'appsettings')]",
+              "properties": "[union(parameters('currentAppSettings'), parameters('appSettings'), variables('setOnly'))]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name')))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/tableServices/tables', format('st{0}', take(variables('suffix'), 13)), 'default', variables('jobTableName'))]",
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13)))]",
+        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13))), 'Microsoft.Authorization/roleAssignments', guid(resourceGroup().id, resourceId('Microsoft.Storage/storageAccounts', format('st{0}', take(variables('suffix'), 13))), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))), variables('tableDataContributor')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "nextStepCommand": {
+      "type": "string",
+      "metadata": {
+        "description": "Paste this line into Azure Cloud Shell (the >_ button in the Azure portal) to create the Microsoft Entra app registration and print adminConsentUrl."
+      },
+      "value": "[format('& ([scriptblock]::Create((irm {0}))) -ResourceGroup {1} -Name {2} -SubscriptionId {3} -Yes', variables('installScriptUrl'), resourceGroup().name, parameters('name'), subscription().subscriptionId)]"
+    },
+    "appUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "The WorkWrapped address to share with people (available once nextStepCommand finishes)."
+      },
+      "value": "[format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').defaultHostName))]"
+    },
+    "teamsAppPackageUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "The Teams / Microsoft 365 app package, available once nextStepCommand finishes."
+      },
+      "value": "[format('{0}/teams-app.zip', format('https://{0}', if(variables('hasCustomDomain'), parameters('customDomain'), reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').defaultHostName)))]"
+    },
+    "siteName": {
+      "type": "string",
+      "metadata": {
+        "description": "App Service site name."
+      },
+      "value": "[variables('siteName')]"
+    },
+    "resourceGroupName": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource group name."
+      },
+      "value": "[resourceGroup().name]"
+    },
+    "managedIdentityClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "Managed identity client id."
+      },
+      "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('name'))), '2023-01-31').clientId]"
+    },
+    "customDomainVerificationId": {
+      "type": "string",
+      "metadata": {
+        "description": "Custom domain verification id (value for the asuid TXT record)."
+      },
+      "value": "[reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2024-11-01').customDomainVerificationId]"
+    },
+    "copilotSsoConfigured": {
+      "type": "bool",
+      "metadata": {
+        "description": "Whether a Copilot SSO Application ID URI was supplied in this deployment."
+      },
+      "value": "[and(parameters('copilotAddOn'), variables('hasCopilotSsoUri'))]"
+    }
+  }
+}

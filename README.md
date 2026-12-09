@@ -65,17 +65,16 @@ Everything runs in your own Azure subscription and Microsoft 365 tenant: one App
 the app, one app registration with delegated permissions only, and a Teams app you upload. No
 resource stores anyone's mail, chats, files or stories, and there are no client secrets.
 
-Open [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.1%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.1%2Finfra%2FcreateUiDefinition.json)
 
-```powershell
-irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1 | iex
-```
+The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
+it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
+which you can change. Free is the default.
 
-The script asks roughly how many people will use it and whether you want the Copilot add-on,
-recommends a tier with the monthly estimate (which you can change; Free is the default), deploys
-that release's template and package, and prints the admin consent link, app address and Teams app
-package link. If your subscription has no Free (F1) quota in the chosen region, it offers another
-region or the Team tier.
+Because the Azure portal cannot create Microsoft Graph resources directly, the button deploys the
+Azure resources (App Service and managed identity) and outputs a single `nextStepCommand` line: click
+the **Cloud Shell** (`>_`) icon at the top of the Azure portal and paste it to create the Microsoft
+Entra app registration and print your admin consent link.
 
 | Tier | Roughly for | What it deploys | Per month |
 |---|---|---|---|
@@ -83,25 +82,36 @@ region or the Team tier.
 | **Team** | Up to ~2,000 | App Service B1, always on; several Copilot builds at once | ~€12 |
 | **Organisation** | 2,000+ | App Service P0v3 with autoscale (1 to 3 instances), and Table storage for Copilot build progress | ~€56–€170, plus a few cents for storage |
 
-Prices are Azure's retail prices for North Europe on 8 December 2026, in euro; the Cloud Shell
-installer shows the same estimates in US dollars alongside euro. A custom domain needs Team or
-above. To change tier later, run the Cloud Shell script with `-Tier` (or clone the repo and run
-`./deploy/deploy.ps1 -Tier team`): every option you don't pass — region, custom domain and Copilot
-settings — is kept from the last deployment.
+Prices are Azure's retail prices for North Europe on 8 December 2026, in euro; the portal form and
+Cloud Shell installer show the same estimates in US dollars. A custom domain needs Team or above. To
+change tier later, use **Redeploy** on the deployment in the Azure portal, or run the Cloud Shell
+script with `-Tier`: both keep your Entra registration, custom domain and Copilot settings. Clicking
+the button afresh starts from the defaults.
 
 **Then, in about 15 minutes:**
 
-1. **Grant admin consent** with the `adminConsentUrl` link the script prints. Microsoft's default
-   consent policy doesn't let people approve mail, calendar or file access themselves.
-2. **Upload the Teams app.** Download it from `teamsAppPackageUrl` (`https://<your app>/teams-app.zip`),
+1. **Finish the Entra app registration** by pasting `nextStepCommand` from the portal deployment's
+   **Outputs** into Azure Cloud Shell (`>_` at the top of the portal). It runs in about a minute and
+   prints `adminConsentUrl`, `appUrl` and `teamsAppPackageUrl`.
+2. **Grant admin consent** with the `adminConsentUrl` link it prints. Microsoft's default consent
+   policy doesn't let people approve mail, calendar or file access themselves.
+3. **Upload the Teams app.** Download it from `teamsAppPackageUrl` (`https://<your app>/teams-app.zip`),
    upload it in the Teams admin center and pin it for a pilot group with a setup policy. Staff then
    see **My Wrapped** in Teams. Or just share the web address. Adding Copilot? Finish its step below
    first, so the package includes the agent.
-3. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
+4. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
    the questions staff ask, and a summary for your data protection officer.
 
-Prefer to inspect the files first or run `-WhatIf`? Clone the release tag in Cloud Shell and run
-`deploy/deploy.ps1` directly:
+Prefer to do both Azure and Entra in one terminal step? Open [Azure Cloud Shell](https://shell.azure.com)
+(PowerShell) and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1 | iex
+```
+
+It asks the same headcount and Copilot questions, handles 0 Free (F1) quota by offering another
+region or Team, and deploys the App Service and Entra app registration together. Or clone a release
+tag and run `./deploy/deploy.ps1 -WhatIf`:
 
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git; cd work-wrapped
@@ -110,10 +120,8 @@ git checkout v1.0.1                  # a release: its template runs its own pack
 ```
 
 Some parts haven't been tried in a real tenant yet, such as App Service fetching the release package
-from GitHub (and Azure portal custom deployments are confirmed not to work for the template's
-Microsoft Graph resources, which is why Cloud Shell is the supported path). The deployment guide
-[lists each one with its fallback](docs/deployment.md#not-yet-verified-in-a-real-tenant), along with
-the roles you need, each permission explained, updating and removing it.
+from GitHub. The deployment guide [lists each one with its fallback](docs/deployment.md#not-yet-verified-in-a-real-tenant),
+along with the roles you need, each permission explained, updating and removing it.
 
 ## Copilot add-on (optional)
 
@@ -225,7 +233,7 @@ pnpm demo          # the sample year to out/demo: the report as JSON and a porta
 | `apps/mcp-server` | The server: the web app, `/config.json`, `/teams-app.zip` and the Copilot add-on |
 | `apps/cli` | Command-line generation, patches and exports |
 | `agents/` | The declarative agent for Microsoft 365 Copilot and the JSON Schemas |
-| `infra/`, `deploy/` | The Bicep template and the Cloud Shell deployment scripts |
+| `infra/`, `deploy/` | The Bicep templates, the portal form and the Cloud Shell scripts |
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: it covers the product rules
 every change has to respect.
