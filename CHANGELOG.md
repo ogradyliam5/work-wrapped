@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-09
+
+### Changed
+
+- **Azure Cloud Shell is now the primary deployment path.** Azure portal custom deployments refuse
+  Microsoft Graph Bicep extension resources (`Authorization_RequestDenied` even for a Global
+  Administrator), while Azure CLI / Cloud Shell with the same account and template succeeds.
+- Added `deploy/install.ps1`: a single-line PowerShell command for Azure Cloud Shell that asks
+  roughly how many people will use WorkWrapped and whether to include the Copilot add-on, recommends
+  Free / Team / Organisation with monthly cost estimates, falls back cleanly when Free (F1) quota is
+  0 (offering another region or Team), delegates deployment to `deploy/deploy.ps1` with carry-over on
+  redeploy, and prints `adminConsentUrl`, `appUrl` and `teamsAppPackageUrl`.
+- Ordered `id-<name>` (`Microsoft.ManagedIdentity/userAssignedIdentities`) after `asp-<name>` in
+  `infra/main.bicep` so a Free (F1) quota error doesn't leave the managed identity stranded in the
+  first region when retrying in another region.
+- Removed the Deploy to Azure portal button from `README.md` and `docs/deployment.md`, updated
+  `pnpm release:prepare` and `.github/workflows/release.yml` to pin the Cloud Shell command and
+  `deploy/install.ps1` per release tag, and kept `createUiDefinition.json` in release assets for
+  release contract v1 compatibility.
+
+## [1.0.0] - 2026-12-08
+
 The first public version of WorkWrapped: a Microsoft 365 year in review for employees, built from
 deterministic analytics over each user's own Microsoft Graph data.
 
@@ -111,4 +133,6 @@ deterministic analytics over each user's own Microsoft Graph data.
   the Copilot add-on in a live Copilot tenant. See `docs/status.md`.
 - The server has no rate limiting yet.
 
-[Unreleased]: https://github.com/ogradyliam5/work-wrapped/commits/main
+[Unreleased]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/ogradyliam5/work-wrapped/releases/tag/v1.0.0

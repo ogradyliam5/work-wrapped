@@ -65,11 +65,17 @@ Everything runs in your own Azure subscription and Microsoft 365 tenant: one App
 the app, one app registration with delegated permissions only, and a Teams app you upload. No
 resource stores anyone's mail, chats, files or stories, and there are no client secrets.
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
+Open [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
 
-The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
-it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
-which you can change. Free is the default.
+```powershell
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1 | iex
+```
+
+The script asks roughly how many people will use it and whether you want the Copilot add-on,
+recommends a tier with the monthly estimate (which you can change; Free is the default), deploys
+that release's template and package, and prints the admin consent link, app address and Teams app
+package link. If your subscription has no Free (F1) quota in the chosen region, it offers another
+region or the Team tier.
 
 | Tier | Roughly for | What it deploys | Per month |
 |---|---|---|---|
@@ -77,33 +83,35 @@ which you can change. Free is the default.
 | **Team** | Up to ~2,000 | App Service B1, always on; several Copilot builds at once | ~€12 |
 | **Organisation** | 2,000+ | App Service P0v3 with autoscale (1 to 3 instances), and Table storage for Copilot build progress | ~€56–€170, plus a few cents for storage |
 
-Prices are Azure's retail prices for North Europe on 8 December 2026, in euro; the portal form shows
-the same estimates in US dollars. A custom domain needs Team or above. To change tier later, use
-**Redeploy** on the deployment in the Azure portal, or run the Cloud Shell script with `-Tier`: both
-keep your custom domain and Copilot settings. Clicking the button afresh starts from the defaults.
+Prices are Azure's retail prices for North Europe on 8 December 2026, in euro; the Cloud Shell
+installer shows the same estimates in US dollars alongside euro. A custom domain needs Team or
+above. To change tier later, run the Cloud Shell script with `-Tier` (or clone the repo and run
+`./deploy/deploy.ps1 -Tier team`): every option you don't pass — region, custom domain and Copilot
+settings — is kept from the last deployment.
 
 **Then, in about 15 minutes:**
 
-1. **Grant admin consent** with the `adminConsentUrl` link in the deployment's outputs. Microsoft's
-   default consent policy doesn't let people approve mail, calendar or file access themselves.
-2. **Upload the Teams app.** Download it from `https://<your app>/teams-app.zip`, upload it in the
-   Teams admin center and pin it for a pilot group with a setup policy. Staff then see **My Wrapped**
-   in Teams. Or just share the web address. Adding Copilot? Finish its step below first, so the
-   package includes the agent.
+1. **Grant admin consent** with the `adminConsentUrl` link the script prints. Microsoft's default
+   consent policy doesn't let people approve mail, calendar or file access themselves.
+2. **Upload the Teams app.** Download it from `teamsAppPackageUrl` (`https://<your app>/teams-app.zip`),
+   upload it in the Teams admin center and pin it for a pilot group with a setup policy. Staff then
+   see **My Wrapped** in Teams. Or just share the web address. Adding Copilot? Finish its step below
+   first, so the package includes the agent.
 3. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
    the questions staff ask, and a summary for your data protection officer.
 
-Prefer a terminal? [Azure Cloud Shell](https://shell.azure.com) (PowerShell) deploys the same
-template:
+Prefer to inspect the files first or run `-WhatIf`? Clone the release tag in Cloud Shell and run
+`deploy/deploy.ps1` directly:
 
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git; cd work-wrapped
-git checkout v1.0.0                  # a release: its template runs its own package
-./deploy/deploy.ps1 -Tier free       # or team, organisation; add -CopilotAddOn for Copilot chat
+git checkout v1.0.1                  # a release: its template runs its own package
+./deploy/deploy.ps1 -WhatIf          # see what it would do, then run with -Tier free|team|organisation
 ```
 
-Some parts haven't been tried in a real tenant yet, such as a portal deployment creating the app
-registration, and App Service fetching the release package from GitHub. The deployment guide
+Some parts haven't been tried in a real tenant yet, such as App Service fetching the release package
+from GitHub (and Azure portal custom deployments are confirmed not to work for the template's
+Microsoft Graph resources, which is why Cloud Shell is the supported path). The deployment guide
 [lists each one with its fallback](docs/deployment.md#not-yet-verified-in-a-real-tenant), along with
 the roles you need, each permission explained, updating and removing it.
 
@@ -217,7 +225,7 @@ pnpm demo          # the sample year to out/demo: the report as JSON and a porta
 | `apps/mcp-server` | The server: the web app, `/config.json`, `/teams-app.zip` and the Copilot add-on |
 | `apps/cli` | Command-line generation, patches and exports |
 | `agents/` | The declarative agent for Microsoft 365 Copilot and the JSON Schemas |
-| `infra/`, `deploy/` | The Bicep template, the portal form and the Cloud Shell script |
+| `infra/`, `deploy/` | The Bicep template and the Cloud Shell deployment scripts |
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: it covers the product rules
 every change has to respect.

@@ -1,30 +1,42 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-/** deploy/deploy.ps1: the Cloud Shell path, a thin wrapper over the same template as the button. */
+/** deploy/deploy.ps1 and deploy/install.ps1: the Azure Cloud Shell deployment path. */
 const path = fileURLToPath(new URL("../deploy/deploy.ps1", import.meta.url));
+const installerPath = fileURLToPath(new URL("../deploy/install.ps1", import.meta.url));
+const infraDir = fileURLToPath(new URL(".", import.meta.url));
 const script = readFileSync(path, "utf8");
+const installerScript = readFileSync(installerPath, "utf8");
 const hasPwsh = spawnSync("pwsh", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" }).status === 0;
 const code = script.replace(/<#[\s\S]*?#>/g, "").split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+const installerCode = installerScript.replace(/<#[\s\S]*?#>/g, "").split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
 
 /**
- * Runs one of the script's functions on its own: pwsh parses deploy.ps1, defines only that function
- * (nothing else in the script runs, so no az call is made) and evaluates `body`, which prints JSON.
+ * Runs one of a script's functions on its own: pwsh parses the script, defines only that function
+ * (nothing else in the script runs, so no az or network call is made) and evaluates `body`, which prints JSON.
  */
-function runFunction(name: string, body: string, env: Record<string, string> = {}): unknown {
+function runFunction(name: string, body: string, env: Record<string, string> = {}, scriptPath = path): unknown {
   const ps = [
     "Set-StrictMode -Version Latest",
     "$ErrorActionPreference = 'Stop'",
     "$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:WW_SCRIPT, [ref]$null, [ref]$null)",
     "$fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $env:WW_FUNCTION }, $true)",
-    "if (-not $fn) { throw \"deploy.ps1 has no function $($env:WW_FUNCTION)\" }",
+    "if (-not $fn) { throw \"script has no function $($env:WW_FUNCTION)\" }",
     ". ([scriptblock]::Create($fn.Extent.Text))",
     body,
   ].join("\n");
-  const out = execFileSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", ps], { env: { ...process.env, WW_SCRIPT: path, WW_FUNCTION: name, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const out = execFileSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", ps], { env: { ...process.env, WW_SCRIPT: scriptPath, WW_FUNCTION: name, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   return JSON.parse(out);
+}
+
+function listFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? listFiles(full) : [full];
+  });
 }
 
 describe("deploy/deploy.ps1", () => {
@@ -183,5 +195,70 @@ describe("deploy/deploy.ps1", () => {
     expect(consent).toBeGreaterThan(0);
     expect(consent).toBeLessThan(tail.indexOf("$appUrl/"));
     expect(consent).toBeLessThan(tail.indexOf("teamsAppPackageUrl"));
+  });
+
+  it("suggests another region or Team when Free (F1) quota is 0", () => {
+    expect(code).toMatch(/SubscriptionIsOverQuotaForSku/);
+    expect(code).toMatch(/-Tier team/);
+  });
+});
+
+describe("deploy/install.ps1 (Cloud Shell one-line installer)", () => {
+  it.skipIf(!hasPwsh)("parses with PowerShell and runs under both iex and scriptblock invocation", () => {
+    const check = "$t = $null; $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($env:WW_SCRIPT, [ref]$t, [ref]$e) | Out-Null; if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }";
+    expect(() => execFileSync("pwsh", ["-NoProfile", "-Command", check], { env: { ...process.env, WW_SCRIPT: installerPath }, stdio: "pipe" })).not.toThrow();
+
+    const probe = [
+      "$raw = Get-Content -Raw $env:WW_SCRIPT",
+      "$head = ($raw -split 'function Get-RecommendedTier')[0] + 'Write-Output (\"ok:\" + $Tag)'",
+      "$a = $head | Invoke-Expression",
+      "$a2 = $head | Invoke-Expression",
+      "$b = & ([scriptblock]::Create($head)) -Tag 'v9.9.9'",
+      "ConvertTo-Json -Compress -InputObject @($a, $a2, $b)",
+    ].join("\n");
+    const out = execFileSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", probe], { env: { ...process.env, WW_SCRIPT: installerPath }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const parsed = JSON.parse(out) as [string, string, string];
+    expect(parsed[0]).toMatch(/^ok:v\d+\.\d+\.\d+/);
+    expect(parsed[1]).toBe(parsed[0]);
+    expect(parsed[2]).toBe("ok:v9.9.9");
+  });
+
+  it.skipIf(!hasPwsh)("recommends free up to 100 people, team up to 2,000 and organisation above (matching createUiDefinition.json)", () => {
+    const body = "ConvertTo-Json -Compress -InputObject @(@(1, 100, 101, 2000, 2001, 100000) | ForEach-Object { Get-RecommendedTier -Headcount $_ })";
+    expect(runFunction("Get-RecommendedTier", body, {}, installerPath)).toEqual(["free", "free", "team", "team", "organisation", "organisation"]);
+  });
+
+  it.skipIf(!hasPwsh)("recognises F1 quota errors and suggests alternate Azure regions", () => {
+    const quotaBody = "ConvertTo-Json -Compress -InputObject @((Test-QuotaError 'SubscriptionIsOverQuotaForSku: no quota'), (Test-QuotaError 'This subscription has no App Service quota for free'), (Test-QuotaError 'Authorization_RequestDenied'))";
+    expect(runFunction("Test-QuotaError", quotaBody, {}, installerPath)).toEqual([true, true, false]);
+
+    const locs = runFunction("Get-AlternateLocations", "ConvertTo-Json -Compress -InputObject @(Get-AlternateLocations -CurrentLocation 'westeurope')", {}, installerPath) as string[];
+    expect(locs.length).toBeGreaterThanOrEqual(4);
+    expect(locs).not.toContain("westeurope");
+  });
+
+  it("downloads deploy/deploy.ps1 and every Bicep file needed to compile infra/main.bicep", () => {
+    const expected = [
+      "deploy/deploy.ps1",
+      ...listFiles(infraDir)
+        .filter((f) => f.endsWith(".bicep") || f.endsWith("bicepconfig.json"))
+        .map((f) => `infra/${relative(infraDir, f).replace(/\\/g, "/")}`),
+    ].sort();
+    const quoted = [...installerCode.matchAll(/"((?:deploy|infra)\/[^"]+)"/g)].map((m) => m[1]!);
+    for (const rel of expected) expect(quoted, rel).toContain(rel);
+  });
+
+  it("asks headcount and Copilot add-on, shows monthly estimates in EUR and USD, reuses deploy/deploy.ps1 and falls back on F1 quota", () => {
+    expect(installerCode).toMatch(/How many people will use it\?/);
+    expect(installerCode).toMatch(/Copilot chat/i);
+    expect(installerCode).toMatch(/Get-RecommendedTier/);
+    expect(installerCode).toMatch(/€0.*\$0|EUR 0.*\$0/);
+    expect(installerCode).toMatch(/~€12.*\$13/);
+    expect(installerCode).toMatch(/~€56-€170.*\$60-`?\$180/);
+    expect(installerCode).toMatch(/never bills/i);
+    expect(installerCode).toMatch(/& \$deployScript @deployParams/);
+    expect(installerCode).toMatch(/Test-QuotaError/);
+    expect(installerCode).toMatch(/\$deployParams\["Tier"\] = "team"/);
+    expect(installerCode).toMatch(/\$deployParams\["Location"\] = \$nextLoc/);
   });
 });

@@ -106,7 +106,7 @@ ports first. To run the suite against a deployed site, set `E2E_BASE_URL`.
 | `apps/mcp-server` | The one server: the web app, `/config.json`, `/teams-app.zip` and the Copilot add-on (MCP server and MCP App) |
 | `apps/cli` | Headless demo, generation, patching, export and benchmark |
 | `agents/` | The declarative agent for Microsoft 365 Copilot and JSON Schemas |
-| `infra/`, `deploy/` | The Bicep template, the Deploy to Azure form and the Cloud Shell script |
+| `infra/`, `deploy/` | The Bicep template and the Cloud Shell deployment scripts |
 | `e2e/` | Playwright specs |
 | `scripts/` | JSON Schema export, release preparation, and the README images (`readme-screenshots.ts`, `readme-capture.ts`) |
 | `docs/` | Architecture, metrics, story, Graph acquisition, providers, MCP Apps, costs, deployment, status |

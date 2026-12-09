@@ -39,7 +39,7 @@ body:
         - Web app
         - Copilot add-on or MCP App (Microsoft 365 Copilot)
         - Teams app
-        - Deployment (Deploy to Azure, Cloud Shell, tiers)
+        - Deployment (Cloud Shell, tiers, GitHub Actions)
         - Copilot wording patches
         - Export and sharing
         - CLI

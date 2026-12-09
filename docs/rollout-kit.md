@@ -8,8 +8,8 @@ starts their own story when they want to.
 
 ## Before you announce it
 
-- [ ] Grant admin consent with the `adminConsentUrl` from the deployment's outputs. Without it, staff
-      see "Need admin approval" when they sign in.
+- [ ] Grant admin consent with the `adminConsentUrl` printed by the Cloud Shell deployment script (also
+      saved in `deployment.json`). Without it, staff see "Need admin approval" when they sign in.
 - [ ] Generate your own story from the deployed site, and play it on a phone and on a laptop.
 - [ ] Upload the Teams app (`https://<your app>/teams-app.zip`) and pin it for a pilot group with a
       setup policy.

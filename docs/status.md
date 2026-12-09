@@ -1,6 +1,6 @@
 # Project status
 
-Last reviewed: 8 December 2026, for 1.0. This page is the honest state of each part of WorkWrapped:
+Last reviewed: 9 December 2026, for 1.0.1. This page is the honest state of each part of WorkWrapped:
 what is built, what has been verified and how, what hasn't been tried in a real tenant yet, and what
 depends on your tenant, your licences or Microsoft platform limits. For setting it up, see
 [deployment.md](deployment.md).
@@ -11,7 +11,7 @@ depends on your tenant, your licences or Microsoft platform limits. For setting 
 |---|---|---|---|
 | **The web app** | The story built in each person's browser, in a Web Worker: their own data, read with their own sign-in. Also the Teams tab. | Ready | One App Service (Free is enough to try it); admin consent for the Graph permissions |
 | **The Copilot add-on** (optional) | People with Microsoft 365 Copilot build and play their story in Copilot chat. Your App Service builds it on their behalf, in memory, and saves it to their OneDrive. Copilot can reword the story through validated patches. | Built and tested locally; not yet run in a live Copilot tenant | Microsoft 365 Copilot licences; one single sign-on step in the Teams Developer Portal |
-| **Deployment** | A Deploy to Azure button with a step-by-step form that sizes a tier from headcount (Free, Team, Organisation), and the same template from Cloud Shell | Built and tested locally; see the unverified items below | Contributor on the subscription; Application Developer to register the app |
+| **Deployment** | A one-line Azure Cloud Shell installer (`deploy/install.ps1` + `deploy/deploy.ps1`) that recommends a tier from headcount (Free, Team, Organisation), handles 0 Free quota, and deploys `infra/main.bicep` | Template validated with `az deployment group validate` in a real tenant; full end-to-end Cloud Shell run pending; portal custom deployment confirmed not working | Contributor on the subscription; Application Developer to register the app |
 
 ## Verified
 
@@ -26,7 +26,7 @@ depends on your tenant, your licences or Microsoft platform limits. For setting 
 | Graph acquisition: paging, `$batch`, `Retry-After`, checkpoints, coverage, the Copilot Chat and Cowork file folders | Unit tests against a fake Graph, plus a timed run on a real tenant before 1.0 (178 documents, including 107 Copilot and Cowork outputs, in about 7 seconds) |
 | Patch validation and application | Unit tests (`packages/providers`) |
 | The server: Entra token validation, on-behalf-of with a managed identity (no client secret), per-user isolation, server builds (`start_generation`, `get_generation_status`, `cancel_generation`), one active build per person, build progress in Table storage across instances, export links, the MCP App, `/config.json` and `/teams-app.zip` | Unit tests and protocol tests over HTTP; the release bundle smoke-tested (it starts and serves `/`, `/config.json` and a Teams package that validates against Microsoft's schema) |
-| The template and the form | `az bicep build` with no warnings; the form's tier recommendation evaluated for every headcount from 1 to 100,000; the Cloud Shell script's parameters and steps tested |
+| The template and Cloud Shell scripts | `az bicep build` with no warnings; `az deployment group validate --template-file infra/main.json` succeeded against a real tenant and subscription; tier recommendations and `deploy/install.ps1` / `deploy/deploy.ps1` logic tested |
 | Web app journeys | Playwright on desktop and mobile: the sample year end to end; Microsoft sign-in (same-tab redirect, and the popup used inside Teams frames) with Entra ID and Graph stubbed; failed-run retry; the desktop frame ("How we counted" beside the card, with axe finding no accessibility violations) |
 | Real tenant (before 1.0) | Signed in and generated a story against a real Microsoft 365 tenant (mail, calendar, Teams chats, files, Planner, To Do) |
 
@@ -36,10 +36,6 @@ Run everything locally with `pnpm test`, `pnpm typecheck` and `pnpm e2e`.
 
 Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified-in-a-real-tenant).
 
-- **UNVERIFIED: a portal deployment creating the app registration.** The Deploy to Azure button
-  creates the Entra app registration with the Microsoft Graph Bicep extension. Whether a portal
-  deployment can run Graph extension resources hasn't been tried. Fallback: the Cloud Shell script,
-  which deploys the same template with your own CLI sign-in.
 - **UNVERIFIED: run-from-package through GitHub's redirect.** App Service runs the release package
   from its GitHub release URL (`WEBSITE_RUN_FROM_PACKAGE`), which redirects to a storage host. Fallback:
   download the package and deploy it with `az webapp deploy`.
@@ -64,6 +60,13 @@ Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified
 
 ## Platform limits worth knowing
 
+- **Azure portal custom deployments cannot run Microsoft Graph Bicep extension resources.** Confirmed
+  against a real tenant: every Graph call fails from the portal with `Authorization_RequestDenied`
+  even for a Global Administrator, whereas `az deployment group validate` on the same template with the
+  same account succeeds. Deploying from Azure Cloud Shell is therefore the primary supported path.
+- **Free (F1) quota on new subscriptions.** New Azure subscriptions can have 0 quota for App Service
+  F1 in some regions (`SubscriptionIsOverQuotaForSku`). The Cloud Shell installer offers another region
+  or the Team (B1) tier when that happens.
 - MCP Apps render in Microsoft 365 Copilot (web and desktop); not every Copilot host supports full
   screen. Where they don't render, every tool result still ends with a link into the web app.
 - `/me/drive/recent` is documented as returning no data after November 2026, so files come from

@@ -1,7 +1,7 @@
 // WorkWrapped for one organisation: one App Service that serves the web app, /config.json,
 // /teams-app.zip and the optional Copilot add-on (the MCP server), its managed identity and the
-// Microsoft Entra app registration. The "Deploy to Azure" wizard (createUiDefinition.json) and
-// deploy/deploy.ps1 both deploy this template. Compiled to main.json (`pnpm infra:build`).
+// Microsoft Entra app registration. deploy/install.ps1 and deploy/deploy.ps1 deploy this template
+// from Azure Cloud Shell or the Azure CLI. Compiled to main.json (`pnpm infra:build`).
 //
 // Nothing here holds a secret or user data:
 //   - the server signs in to Microsoft Entra with its managed identity (a federated credential), not a secret;
@@ -41,7 +41,7 @@ param tier string = 'free'
 param copilotAddOn bool = false
 
 @description('Release package the app runs from (WEBSITE_RUN_FROM_PACKAGE). Each release\'s main.json points at its own package.')
-param packageUrl string = 'https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.0/workwrapped-app.zip'
+param packageUrl string = 'https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.1/workwrapped-app.zip'
 
 @description('Optional custom domain (no scheme), e.g. wrapped.contoso.com. Team and above only (ignored on Free). Its CNAME and asuid TXT records must exist first.')
 param customDomain string = ''
@@ -118,6 +118,11 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
   name: 'id-${name}'
   location: location
   tags: tags
+  // Wait for the App Service plan so a quota failure on Free (SubscriptionIsOverQuotaForSku) doesn't
+  // leave the identity stranded in that region when the admin retries in another region.
+  dependsOn: [
+    plan
+  ]
 }
 
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {

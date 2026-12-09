@@ -47,7 +47,7 @@ the portable HTML export.
 | `apps/mcp-server` | The one server: serves the web app, `/config.json` and `/teams-app.zip`; with the add-on, the MCP server and the MCP App | Node (App Service) |
 | `apps/cli` | Headless demo, generation, patching, export, benchmark | Node |
 | `agents/` | The declarative agent for Microsoft 365 Copilot and the JSON Schemas | Microsoft 365 |
-| `infra/`, `deploy/` | The Bicep template, the Deploy to Azure form, the Cloud Shell script | Azure |
+| `infra/`, `deploy/` | The Bicep template and the Cloud Shell deployment scripts | Azure |
 
 ## Key decisions
 

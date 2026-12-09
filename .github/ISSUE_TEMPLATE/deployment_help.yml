@@ -1,5 +1,5 @@
 name: Deployment help
-description: Stuck deploying WorkWrapped to your own tenant (Deploy to Azure, deploy.ps1, consent, Teams, the Copilot add-on).
+description: Stuck deploying WorkWrapped to your own tenant (Cloud Shell installer, deploy.ps1, consent, Teams, the Copilot add-on).
 title: "[Deployment]: "
 labels: ["question"]
 body:
@@ -16,8 +16,8 @@ body:
       label: Which step are you on?
       multiple: true
       options:
-        - The Deploy to Azure wizard
-        - deploy/deploy.ps1 (Cloud Shell)
+        - Azure Cloud Shell installer (deploy/install.ps1)
+        - deploy/deploy.ps1 (Cloud Shell or local CLI)
         - Admin consent and permissions
         - The app doesn't start or answer
         - Teams app package
@@ -41,7 +41,7 @@ body:
       label: Steps you followed
       description: Which commands you ran and which section of the docs you were following.
       placeholder: |
-        1. Clicked Deploy to Azure and chose the ... tier
+        1. Ran the Cloud Shell installer and chose the ... tier
         2. Opened the admin consent link and ...
         3. Signed in and ...
     validations:

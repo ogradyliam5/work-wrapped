@@ -22,9 +22,14 @@ describe("public claims", () => {
     expect(rollout).toMatch(/compliance tools|retention policies/i);
   });
 
-  it("sends anyone changing tier to Redeploy or the script, never a fresh click on the button", () => {
+  it("uses Azure Cloud Shell instead of a broken Deploy to Azure portal button, and explains how to change tier without losing settings", () => {
     expect(readme).not.toMatch(/nothing is lost, because/i);
-    expect(readme).toMatch(/Redeploy/);
+    expect(readme).not.toMatch(/aka\.ms\/deploytoazurebutton|portal\.azure\.com\/#create\/Microsoft\.Template/);
+    expect(deployment).not.toMatch(/aka\.ms\/deploytoazurebutton|portal\.azure\.com\/#create\/Microsoft\.Template/);
+    expect(readme).toMatch(/shell\.azure\.com/);
+    expect(readme).toMatch(/-Tier/);
+    expect(deployment).toMatch(/Verified as not working/i);
+    expect(status).toMatch(/Azure portal custom deployments cannot run Microsoft Graph Bicep extension resources/i);
   });
 
   it("points to the full list of untried parts instead of counting them", () => {

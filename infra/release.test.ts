@@ -1,15 +1,30 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkPinned, deployButtonTag, pinDeployButton, pinPackageUrl, releasePackageUrl, REPOSITORY } from "./release";
+import {
+  checkPinned,
+  cloudShellTag,
+  cloudShellTags,
+  installScriptTag,
+  installScriptUrl,
+  pinCloudShellCommand,
+  pinInstallScript,
+  pinPackageUrl,
+  releasePackageUrl,
+  REPOSITORY,
+} from "./release";
 
 const bicep = readFileSync(new URL("./main.bicep", import.meta.url), "utf8");
 const docs = readFileSync(new URL("../docs/deployment.md", import.meta.url), "utf8");
+const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+const installer = readFileSync(new URL("../deploy/install.ps1", import.meta.url), "utf8");
 const mainJson = JSON.parse(readFileSync(new URL("./main.json", import.meta.url), "utf8")) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 describe("release pins (scripts/prepare-release.ts)", () => {
-  it("names a release's own package", () => {
+  it("names a release's own package and install script", () => {
     expect(releasePackageUrl("1.2.0")).toBe(`https://github.com/${REPOSITORY}/releases/download/v1.2.0/workwrapped-app.zip`);
+    expect(installScriptUrl("1.2.0")).toBe(`https://raw.githubusercontent.com/${REPOSITORY}/v1.2.0/deploy/install.ps1`);
     expect(() => releasePackageUrl("1.2")).toThrow(/version/);
+    expect(() => installScriptUrl("1.2")).toThrow(/version/);
   });
 
   it("pins the template's packageUrl default to the release, and does it again idempotently", () => {
@@ -21,13 +36,22 @@ describe("release pins (scripts/prepare-release.ts)", () => {
     expect(() => pinPackageUrl("param other string = 'x'", "1.2.0")).toThrow(/packageUrl/);
   });
 
-  it("points the Deploy to Azure link at the release's tagged template and form", () => {
-    const pinned = pinDeployButton(docs, "1.2.0");
-    expect(deployButtonTag(pinned)).toBe("v1.2.0");
-    expect(pinned).toContain(encodeURIComponent(`https://raw.githubusercontent.com/${REPOSITORY}/v1.2.0/infra/main.json`));
-    expect(pinned).toContain(encodeURIComponent(`https://raw.githubusercontent.com/${REPOSITORY}/v1.2.0/infra/createUiDefinition.json`));
-    expect(pinDeployButton(pinned, "1.2.0")).toBe(pinned);
-    expect(() => pinDeployButton("# no button here", "1.2.0")).toThrow(/Deploy to Azure/);
+  it("pins the Cloud Shell install.ps1 command in docs to the release's tag", () => {
+    const sample = "Run `irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.0/deploy/install.ps1 | iex` or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.0/deploy/install.ps1))) -Tier team`.";
+    const pinned = pinCloudShellCommand(sample, "1.2.0");
+    expect(cloudShellTag(pinned)).toBe("v1.2.0");
+    expect(cloudShellTags(pinned)).toEqual(["v1.2.0", "v1.2.0"]);
+    expect(pinned).toContain(installScriptUrl("1.2.0"));
+    expect(pinCloudShellCommand(pinned, "1.2.0")).toBe(pinned);
+    expect(() => pinCloudShellCommand("# no Cloud Shell command here", "1.2.0")).toThrow(/Cloud Shell/);
+  });
+
+  it("pins deploy/install.ps1's default $Tag and header examples to the release's tag", () => {
+    const pinned = pinInstallScript(installer, "1.2.0");
+    expect(installScriptTag(pinned)).toBe("v1.2.0");
+    expect(cloudShellTags(pinned).every((t) => t === "v1.2.0")).toBe(true);
+    expect(pinInstallScript(pinned, "1.2.0")).toBe(pinned);
+    expect(() => pinInstallScript("# no Tag parameter", "1.2.0")).toThrow(/\$Tag/);
   });
 
   it("checks a compiled template runs its own release's package", () => {
@@ -37,9 +61,15 @@ describe("release pins (scripts/prepare-release.ts)", () => {
     expect(checkPinned({ parameters: {} }, "v1.2.0")[0]).toMatch(/packageUrl/);
   });
 
-  it("keeps the docs link on a release tag (never main) and the committed template on a release package", () => {
-    expect(deployButtonTag(docs)).toMatch(/^v\d+\.\d+\.\d+$/);
+  it("keeps the README, deployment guide, install.ps1 and committed template on the same release tag (never main)", () => {
+    const docsTag = cloudShellTag(docs);
+    expect(docsTag).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(cloudShellTags(docs).every((t) => t === docsTag)).toBe(true);
+    expect(cloudShellTag(readme)).toBe(docsTag);
+    expect(cloudShellTags(readme).every((t) => t === docsTag)).toBe(true);
+    expect(installScriptTag(installer)).toBe(docsTag);
+    expect(cloudShellTags(installer).every((t) => t === docsTag)).toBe(true);
     const url = mainJson.parameters.packageUrl.defaultValue as string;
-    expect(url === `https://github.com/${REPOSITORY}/releases/latest/download/workwrapped-app.zip` || checkPinned(mainJson, deployButtonTag(docs)!).length === 0).toBe(true);
+    expect(url === `https://github.com/${REPOSITORY}/releases/latest/download/workwrapped-app.zip` || checkPinned(mainJson, docsTag!).length === 0).toBe(true);
   });
 });

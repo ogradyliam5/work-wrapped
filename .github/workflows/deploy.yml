@@ -1,8 +1,8 @@
 name: Deploy to Azure
 
 # Deploys (or upgrades) WorkWrapped into your own Azure subscription and Microsoft 365 tenant from this
-# repository (typically your fork), by running deploy/deploy.ps1 non-interactively: the same template and
-# tiers as the "Deploy to Azure" button. Manual trigger only. Set-up: docs/deployment.md, "GitHub Actions".
+# repository (typically your fork), by running deploy/deploy.ps1 non-interactively with the same template
+# and tiers as Cloud Shell. Manual trigger only. Set-up: docs/deployment.md, "GitHub Actions".
 #
 # One-time set-up (an administrator):
 #   1. Create a Microsoft Entra app (or user-assigned managed identity) for this workflow with a federated

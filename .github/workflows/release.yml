@@ -2,15 +2,15 @@ name: Release
 
 # Pushing a tag such as v1.2.0 builds the tenant-neutral release and publishes it on GitHub. Prepare the
 # tag first with `pnpm release:prepare 1.2.0` (commit, then tag): the tag's infra/main.json must run the
-# tag's own package and the Deploy to Azure link must open the tag's template; this workflow checks both.
+# tag's own package and the Cloud Shell installer command must run the tag's script; this workflow checks both.
 #
 # Assets:
 #   workwrapped-app.zip        what App Service runs (WEBSITE_RUN_FROM_PACKAGE): the server bundle
 #                              (src/server.mjs), the web app (web/), the Teams app template (teams-app/)
 #                              and the MCP App player (dist/app/player.html). No tenant settings inside:
 #                              the server builds /config.json and /teams-app.zip from its app settings.
-#   main.json                  the ARM template compiled from infra/main.bicep (Deploy to Azure, deploy.ps1)
-#   createUiDefinition.json    the Deploy to Azure wizard
+#   main.json                  the ARM template compiled from infra/main.bicep (deploy.ps1, work-wrapped-hosted)
+#   createUiDefinition.json    kept in Contract v1 for compatibility (portal deployment is blocked by Azure)
 #   SHA256SUMS.txt             checksums of the three files above
 # Each asset gets a signed build-provenance attestation (gh attestation verify <file> -R <repo>).
 
@@ -51,7 +51,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check the tag is prepared (template, Deploy to Azure link, versions)
+      - name: Check the tag is prepared (template, Cloud Shell command, versions)
         env:
           TAG: ${{ github.ref_name }}
         run: pnpm release:prepare --check "$TAG"
@@ -71,7 +71,7 @@ jobs:
           az bicep install --version "v$bicep"
           az bicep version
           az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/main.json"
-          # The Deploy to Azure link opens the committed infra/main.json at this tag, so it must be current.
+          # The release attaches the committed infra/main.json at this tag, so it must match infra/main.bicep.
           if ! diff -q <(jq -S 'del(.metadata._generator)' infra/main.json) <(jq -S 'del(.metadata._generator)' "$RUNNER_TEMP/main.json") >/dev/null; then
             echo "::error file=infra/main.json::infra/main.json is out of date; run 'pnpm infra:build', commit and tag again."
             exit 1

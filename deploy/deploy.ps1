@@ -1,12 +1,12 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 <#
 .SYNOPSIS
   Deploys (or upgrades) WorkWrapped into your own Azure subscription and Microsoft 365 tenant.
 
 .DESCRIPTION
-  The scripted path to the same deployment as the "Deploy to Azure" button: it wraps
-  `az deployment group create --template-file infra/main.bicep` with the same tiers. Run it in Azure
-  Cloud Shell (PowerShell), or locally with PowerShell 7 and the Azure CLI:
+  Deploys `infra/main.bicep` with `az deployment group create` (Free, Team or Organisation tiers).
+  Run it via the one-line Cloud Shell installer (`deploy/install.ps1`), or directly in Azure Cloud
+  Shell (PowerShell) or locally with PowerShell 7 and the Azure CLI:
 
     git clone https://github.com/ogradyliam5/work-wrapped.git
     cd work-wrapped
@@ -291,7 +291,7 @@ if ($rgExists) {
 }
 
 # A redeployment keeps what was set last time (see Resolve-DeploymentValues): the last deployment of this
-# template for this name is the script's own (workwrapped-<name>), else the newest one the portal made.
+# template for this name is the script's own (workwrapped-<name>), else the newest one in the group.
 $previous = $null
 $groupLocation = ""
 if ($rgExists) {
@@ -378,7 +378,8 @@ if ($script:IsWhatIf) {
         $err = [string](Get-Content -Raw $errFile -ErrorAction SilentlyContinue)
         if ($err) { Write-Host $err.Trim() -ForegroundColor Red }
         if ($err -match 'SubscriptionIsOverQuotaForSku') {
-          throw "This subscription has no App Service quota for '$Tier' in '$Location' (new subscriptions often have none in some regions). Try another -Location, or request quota at https://aka.ms/azure-quota (Provider: App Service)."
+          $tierHint = if ($Tier -eq "free") { " Try another -Location (e.g. northeurope, swedencentral, eastus2), use -Tier team (App Service B1, about €12 / `$13 a month), or request quota at https://aka.ms/azure-quota (Provider: App Service)." } else { " Try another -Location, or request quota at https://aka.ms/azure-quota (Provider: App Service)." }
+          throw "SubscriptionIsOverQuotaForSku: This subscription has no App Service quota for '$Tier' in '$Location' (new subscriptions often have none in some regions).$tierHint"
         }
         if ($err -match 'Authorization_RequestDenied|Insufficient privileges') {
           throw "Creating the app registration was refused. You need the Application Developer role (or a tenant that lets users register apps), or Application Administrator to update one someone else created."
@@ -449,7 +450,8 @@ Write-Host "  1. Admin consent (a Cloud Application Administrator or Privileged 
 Write-Host "       $(Get-Output $outputs 'adminConsentUrl')"
 Write-Host "     Needed in practice: Microsoft's default consent policy doesn't let people approve mail, calendar, chat or files access themselves."
 Write-Host "  2. Try it: $appUrl/"
-Write-Host "  3. Teams app: $(if ($teamsZip) { $teamsZip } else { Get-Output $outputs 'teamsAppPackageUrl' })"
+Write-Host "  3. Teams app: $(Get-Output $outputs 'teamsAppPackageUrl')"
+if ($teamsZip) { Write-Host "       (also saved to $teamsZip)" }
 Write-Host "       Teams admin center > Teams apps > Manage apps > Upload new app, then add it to a setup policy."
 $next = Get-Output $outputs "copilotNextStep"
 if ($CopilotAddOn -and $next) {

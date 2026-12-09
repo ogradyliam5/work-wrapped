@@ -307,7 +307,7 @@ data rides in `_meta`).
 
 | Option | Fit | Cost model |
 | --- | --- | --- |
-| **Azure App Service (Linux)**: what `infra/main.bicep` deploys (button or `deploy/deploy.ps1`) | Simple, managed TLS, health checks; runs from the release package, same origin as the web app | Free (F1) costs nothing (60 CPU minutes a day, sleeps when idle, so the first call after a quiet spell is slow). Team (B1) is always on; Organisation (P0v3) autoscales 1-3 instances. See [deployment](deployment.md#tiers-and-what-they-cost). |
+| **Azure App Service (Linux)**: what `infra/main.bicep` deploys (Cloud Shell installer or `deploy/deploy.ps1`) | Simple, managed TLS, health checks; runs from the release package, same origin as the web app | Free (F1) costs nothing (60 CPU minutes a day, sleeps when idle, so the first call after a quiet spell is slow). Team (B1) is always on; Organisation (P0v3) autoscales 1-3 instances. See [deployment](deployment.md#tiers-and-what-they-cost). |
 | Azure Container Apps (consumption) | Stateless HTTP container, scale to zero | Per-second vCPU/GiB + requests with a monthly free grant per subscription; needs a container image (not provided). |
 | Azure Functions / other serverless | Possible (stateless) | Per-execution; not validated for this server |
 

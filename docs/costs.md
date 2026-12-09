@@ -8,8 +8,8 @@ are Azure's list prices.
 ## Tiers
 
 Prices are from Azure's retail price API for North Europe on 2026-12-08, at 730 hours a month, in euro.
-The Deploy to Azure form shows the same estimates in US dollars (Azure's base currency: about $0, $13
-and $60 to $180) and links to the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/)
+The Cloud Shell installer shows the same estimates in euro and US dollars (Azure's base currency: about
+$0, $13 and $60 to $180) and links to the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/)
 for your region and currency.
 
 | Tier | Roughly for | What it deploys | Per month |
@@ -21,7 +21,7 @@ for your region and currency.
 - **Free never bills.** When it uses its daily quota it pauses for the rest of the day and starts again
   the next day. The first visit after a quiet spell can take up to a minute.
 - **Custom domains need Team or above**, with a free managed certificate.
-- **Choosing a tier.** The form recommends Free up to 100 people, Team up to 2,000 and Organisation
+- **Choosing a tier.** The Cloud Shell installer recommends Free up to 100 people, Team up to 2,000 and Organisation
   above that; any tier can be chosen. Moving up or down means deploying again, which upgrades in place
   ([deployment.md](deployment.md#changing-tier-and-updating)).
 - **Organisation's range** is the autoscale range: one P0v3 instance most of the time, up to three

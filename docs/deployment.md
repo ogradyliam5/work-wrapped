@@ -12,10 +12,11 @@ approval.
 - [Tiers and what they cost](#tiers-and-what-they-cost)
 - [Roles you need](#roles-you-need)
 - [Permissions WorkWrapped asks for](#permissions-workwrapped-asks-for)
-- [Option A: Deploy to Azure (one click)](#option-a-deploy-to-azure-one-click)
-- [Option B: Azure Cloud Shell](#option-b-azure-cloud-shell)
+- [Option A: Azure Cloud Shell (recommended)](#option-a-azure-cloud-shell-recommended)
+  - [Inspecting first or running deploy.ps1 directly](#inspecting-first-or-running-deployps1-directly)
   - [Upgrading from 0.x](#upgrading-from-0x)
-- [Option C: GitHub Actions from a fork](#option-c-github-actions-from-a-fork)
+- [Option B: GitHub Actions from a fork](#option-b-github-actions-from-a-fork)
+- [Why there is no Deploy to Azure portal button](#why-there-is-no-deploy-to-azure-portal-button)
 - [After deploying: admin consent](#after-deploying-admin-consent)
 - [Rolling out: the Teams app](#rolling-out-the-teams-app)
 - [The Copilot add-on](#the-copilot-add-on)
@@ -80,9 +81,9 @@ app itself, and the app runs that copy until the next deployment sets `packageUr
 
 ## Tiers and what they cost
 
-Prices are from Azure's retail price API for North Europe on 2026-12-08, at 730 hours a month, in euro. The Deploy to
-Azure wizard shows the same estimates in US dollars (Azure's base currency: about $0, $13 and $60 to $180) and links
-to the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) for your region and currency.
+Prices are from Azure's retail price API for North Europe on 2026-12-08, at 730 hours a month, in euro. The Cloud Shell
+installer shows the same estimates in euro and US dollars (Azure's base currency: about $0, $13 and $60 to $180) and
+links to the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) for your region and currency.
 
 | Tier | Roughly for | What it deploys | Per month |
 |---|---|---|---|
@@ -93,7 +94,7 @@ to the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator
 - **Free never bills.** When it uses its daily quota it pauses for the rest of the day and starts again the next day.
   The first visit after a quiet spell can take up to a minute while it wakes up.
 - **Custom domains need Team or above**, with a free managed certificate. Free uses its `azurewebsites.net` address.
-- The wizard recommends Free up to 100 people, Team up to 2,000 and Organisation above that; you can choose any tier.
+- The Cloud Shell installer recommends Free up to 100 people, Team up to 2,000 and Organisation above that; you can choose any tier.
 - The app registration, the Teams app and the managed identity cost nothing. The Copilot add-on is included for
   people with a Microsoft 365 Copilot licence (see [costs](costs.md)).
 
@@ -130,18 +131,27 @@ calendar, chat or files access themselves, so without admin consent staff see "N
 | `ChannelMessage.Read.All` | Channel posts the person wrote (a source that's off unless the person turns it on) | **Yes** |
 | `access_as_user` (exposed by WorkWrapped) | The web app and, with the add-on, Copilot call the server as the person | No |
 
-## Option A: Deploy to Azure (one click)
+## Option A: Azure Cloud Shell (recommended)
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2Fmain.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.0%2Finfra%2FcreateUiDefinition.json)
+Open [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
 
-The button opens a step-by-step form in the Azure portal:
+```powershell
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1 | iex
+```
 
-1. **Basics**: subscription, resource group, region and a short name.
-2. **Your organisation**: roughly how many people will use it, and whether you want the Copilot add-on.
-3. **Size**: the recommended tier with its monthly estimate, which you can change. Free is the default.
-4. **Review and create.**
+The installer walks through the same choices in your terminal:
 
-When it finishes, open the deployment's **Outputs**:
+1. **Your organisation**: roughly how many people will use it, and whether you want the Copilot add-on.
+2. **Size**: recommends Free (up to 100), Team (up to 2,000) or Organisation (2,000+) with monthly estimates in euro and
+   US dollars; press Enter to accept or choose another tier.
+3. **Region and name**: Azure region (default `westeurope`), optional custom domain on Team and above, and a short name
+   (default `workwrapped`).
+4. **Preflight and confirmation**: checks your Azure CLI, Bicep and sign-in, lets you pick a subscription if you have
+   several, prints the full plan and asks before creating anything.
+
+It downloads that release tag's `infra/main.bicep` and `deploy/deploy.ps1` (pinned to the release's own package, never
+`main`), deploys them with `az deployment group create`, waits for the app to answer, saves `deployment.json` and
+`workwrapped-teams-app.zip` to `./workwrapped-out`, and prints the links you need:
 
 | Output | What to do with it |
 |---|---|
@@ -151,30 +161,31 @@ When it finishes, open the deployment's **Outputs**:
 | `copilotNextStep`, `copilotSsoRegistration` | With the add-on: where to do its one remaining step, and the values to enter (see [the Copilot add-on](#the-copilot-add-on)). |
 | `customDomainVerificationId` | For a custom domain: the value of its `asuid` TXT record. |
 
-The button points at the template and the form of one release (the tag in the link), never at `main`, and each
-release's template runs that release's package. The links are
-`https://raw.githubusercontent.com/ogradyliam5/work-wrapped/<tag>/infra/main.json` and
-`.../<tag>/infra/createUiDefinition.json`. The same two files are attached to each GitHub release (`main.json`,
-`createUiDefinition.json`), but the portal loads the button's files in the browser and GitHub's release downloads
-don't allow that (they send no CORS header), so the button uses the tagged files in the repository.
+If your subscription has 0 quota for App Service Free (F1) in the chosen region (`SubscriptionIsOverQuotaForSku`, which
+is common on new subscriptions), the installer catches it and lets you pick another region on Free or switch to Team
+(B1) immediately without starting over.
 
-## Option B: Azure Cloud Shell
+To skip the prompts (for example when changing tier or finishing Copilot single sign-on), pass parameters directly —
+every option you don't pass is kept from the last deployment:
 
-The scripted path deploys the same template with the same tiers. Open [Azure Cloud Shell](https://shell.azure.com)
-(PowerShell) and run:
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1))) -Tier team
+```
+
+### Inspecting first or running deploy.ps1 directly
+
+If you prefer to clone the release tag and inspect the template or run `-WhatIf` locally (PowerShell 7.2+ and Azure CLI
+2.70+) or in Cloud Shell:
 
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git
 cd work-wrapped
-git checkout v1.0.0                       # a release tag: its template runs its own package
+git checkout v1.0.1                       # a release tag: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf               # what it would do (Azure resources only; see below)
 ./deploy/deploy.ps1 -Tier team            # or free (default) or organisation; add -CopilotAddOn
 ```
 
-It checks your sign-in and tools, deploys `infra/main.bicep` with `az deployment group create`, waits for the app to
-answer, saves the Teams app package to `deploy/out/workwrapped-teams-app.zip`, and prints the admin consent link
-first, then the rest. `deploy/out/deployment.json` keeps the outputs (no secrets).
-
+`deploy/deploy.ps1` saves its outputs (`deployment.json`, no secrets) and `workwrapped-teams-app.zip` to `deploy/out/`.
 `-WhatIf` uses Azure's what-if, which can't preview Microsoft Graph resources: it lists the Azure resources only. The
 app registration is always the one named by its `uniqueName`, so it is updated, never duplicated.
 
@@ -202,7 +213,7 @@ The script also lists any old registrations (`az ad app delete --id <app id>`, w
 secret) and an old Static Web App (`az staticwebapp delete`), with the commands to remove them. It never deletes
 anything itself.
 
-## Option C: GitHub Actions from a fork
+## Option B: GitHub Actions from a fork
 
 `.github/workflows/deploy.yml` runs `deploy/deploy.ps1` from a manual trigger, signed in to Azure with OpenID Connect
 (no stored credentials). Its header lists the one-time set-up: a workflow identity with a federated credential,
@@ -210,6 +221,19 @@ Contributor (and Role Based Access Control Administrator for Organisation) on th
 Graph application permissions `Application.ReadWrite.OwnedBy` and `Application.Read.All` so the template can create
 and update the registration. Admin consent for WorkWrapped is still granted by a person, with the link the run
 prints.
+
+## Why there is no Deploy to Azure portal button
+
+`infra/main.bicep` uses the Microsoft Graph Bicep extension (`microsoftGraphV1`) to read Microsoft Graph's service
+principal and create the WorkWrapped app registration without client secrets. When a template containing Microsoft
+Graph resources is deployed from the Azure portal's custom deployment UI, Azure refuses every Graph call with
+`Authorization_RequestDenied: Insufficient privileges to complete the operation`, even for a Global Administrator who
+is a tenant member.
+
+With the exact same account, tenant, subscription, resource group and `infra/main.json`, Azure CLI
+(`az deployment group validate` / `create`, which Cloud Shell runs) succeeds. Until the Azure portal supports
+Microsoft Graph Bicep extension deployments, use [Option A: Azure Cloud Shell](#option-a-azure-cloud-shell-recommended).
+`infra/createUiDefinition.json` remains in the repository and release assets for release contract v1 compatibility.
 
 ## After deploying: admin consent
 
@@ -252,9 +276,10 @@ after the deployment:
    - **Client ID**: the WorkWrapped registration's client id
    - **Scope**: `api://<tenant id>/<registration unique name>/access_as_user`
 2. Save, and copy the **Microsoft Entra SSO registration ID** and the **Application ID URI** it shows.
-3. Deploy again with those two values: in the portal, the wizard's "Finishing the Copilot add-on" fields (resource
-   group > Deployments > the deployment > Redeploy also works); or
-   `./deploy/deploy.ps1 -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`.
+3. Deploy again with those two values from Cloud Shell:
+   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1))) -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
+   (or `./deploy/deploy.ps1 -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
+   from a cloned checkout).
    This adds the Application ID URI to the registration, lets the server accept Copilot's tokens and puts the agent
    into `/teams-app.zip`. (The first deployment already pre-authorised Copilot's token store and added its consent
    redirect.)
@@ -262,8 +287,8 @@ after the deployment:
    is available to the right people.
 
 Later deployments must keep the two values: a deployment without them leaves the registration's extra Application
-ID URI out, and Copilot can no longer sign in. The script keeps them by itself, and so does the portal's Redeploy; with
-the Deploy to Azure button, enter them again (see [changing tier](#changing-tier-and-updating)).
+ID URI out, and Copilot can no longer sign in. `deploy/deploy.ps1` (and the Cloud Shell installer when invoked with
+parameters) keeps them automatically (see [changing tier](#changing-tier-and-updating)).
 
 ## Security model
 
@@ -291,14 +316,12 @@ add-on and its two single sign-on values. A value that isn't given goes back to 
 default one (which Azure refuses for resources that already exist), and the custom domain, the add-on and its single
 sign-on values to off. So:
 
-- **Cloud Shell: pass only what changes**, for example `./deploy/deploy.ps1 -Tier organisation`. The script takes
-  every value you don't pass from the last deployment of this template (its own `workwrapped-<name>` deployment, else
-  the newest one the portal made) and the region from the existing resource group, and prints the values it kept.
-  To turn something off, pass it: `-CopilotAddOn:$false`, `-CustomDomain ""`.
-- **Portal: use Redeploy**, not the button. In the resource group, open **Deployments**, select the last WorkWrapped
-  deployment and choose **Redeploy**: it opens with every value as it was; change the tier and deploy. The Deploy to
-  Azure button starts from the defaults, so with the button you must enter **every** value again (the same region,
-  the custom domain, the Copilot add-on and its two single sign-on values), or the ones you leave out are removed.
+- **Pass only what changes** in Cloud Shell, for example:
+  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1))) -Tier organisation`
+  (or `./deploy/deploy.ps1 -Tier organisation` from a checkout). `deploy/deploy.ps1` takes every value you don't pass
+  from the last deployment of this template (`workwrapped-<name>`, else the newest one in the group) and the region
+  from the existing resource group, and prints the values it kept. To turn something off, pass it:
+  `-CopilotAddOn:$false`, `-CustomDomain ""`.
 
 A redeployment:
 
@@ -307,10 +330,9 @@ A redeployment:
 - merges the app settings, so a setting you added yourself stays;
 - keeps the export-link key, so links people already have keep working.
 
-To update to a new release, `git checkout` its tag in Cloud Shell and run the script again (or pass
-`-ReleaseTag v1.2.0`); the values are kept as above. In the portal, use that release's button and enter every value
-again (Redeploy runs the template it was made with, so it doesn't change the release). The server keeps no user
-content, so nothing is lost.
+To update to a new release, run the new release tag's Cloud Shell installer with `-Yes` (or `-Tier` if also changing
+size), or `git checkout` its tag and run `./deploy/deploy.ps1` (or pass `-ReleaseTag v1.2.0`); your existing settings
+are kept as above. The server keeps no user content, so nothing is lost.
 
 Moving **down** from Organisation leaves its storage account and autoscale setting in place (the server stops using
 them). Delete them in the resource group when you're ready: `az monitor autoscale delete -g <rg> -n autoscale-<name>`
@@ -331,10 +353,10 @@ and `az storage account delete -g <rg> -n <st...>`.
 
 | Symptom | Cause and fix |
 |---|---|
-| The deployment fails creating the app registration (`Authorization_RequestDenied`, "Insufficient privileges") | You can't register applications in this tenant. Ask for the Application Developer role, or have an Application Administrator deploy. |
+| The deployment fails creating the app registration (`Authorization_RequestDenied`, "Insufficient privileges") | If you deployed from the Azure portal, use [Azure Cloud Shell](#option-a-azure-cloud-shell-recommended) instead: the portal refuses Microsoft Graph Bicep extension calls even for Global Administrators. From Cloud Shell/CLI, you can't register applications in this tenant: ask for the Application Developer role, or have an Application Administrator deploy. |
 | "Another object with the same value for property uniqueName already exists" | The registration was deleted outside the template and is in the recycle bin. Restore it, or permanently delete it, and deploy again. |
 | The first deployment fails on the federated credential or the role assignment ("principal not found") | The new managed identity hadn't replicated yet. Deploy again; it's safe. |
-| `SubscriptionIsOverQuotaForSku` | The subscription has no quota for that plan in that region (new subscriptions often have none for F1 outside a few regions). Choose another region, another tier, or request quota at [aka.ms/azure-quota](https://aka.ms/azure-quota) (Provider: App Service). |
+| `SubscriptionIsOverQuotaForSku` | The subscription has no quota for that plan in that region (new subscriptions often have 0 Free F1 quota in some regions). The Cloud Shell installer offers to pick another region on Free or switch to Team (B1); with `deploy.ps1`, pass another `-Location`, use `-Tier team`, or request quota at [aka.ms/azure-quota](https://aka.ms/azure-quota) (Provider: App Service). |
 | "Need admin approval", `AADSTS65001`, `AADSTS90094` | Admin consent hasn't been granted. Open `adminConsentUrl`. |
 | Sign-in fails with `AADSTS50011` (redirect URI mismatch) | The app is opened at an address the registration doesn't list (for example a custom domain added by hand). Deploy again with the domain as `customDomain`. |
 | `AADSTS50105` (not assigned) | Assignment required is on and the person isn't in an assigned group. |
@@ -349,14 +371,17 @@ Don't include tenant ids, client ids or host names.
 
 ## Not yet verified in a real tenant
 
-These parts are checked locally (the template compiles, its JSON is tested, the server's routes are tested), but
-need a real subscription and tenant to confirm. Each has a fallback.
+**Verified as not working:** Azure portal custom deployments (`Deploy to Azure` button) cannot run this template's
+Microsoft Graph Bicep extension resources — every Graph call fails in the portal with `Authorization_RequestDenied`
+even for a Global Administrator, while `az deployment group validate` on `infra/main.json` with the same account,
+tenant, subscription and resource group succeeds. Use [Option A: Azure Cloud Shell](#option-a-azure-cloud-shell-recommended).
+
+These remaining parts are checked locally (the template compiles, its JSON is tested, the server's routes are tested),
+but need a full end-to-end deployment in a real subscription and tenant to confirm. Each has a fallback.
 
 | What | Fallback if it doesn't hold |
 |---|---|
-| A portal (Deploy to Azure) deployment can create Microsoft Graph Bicep extension resources (the app registration). | Use Cloud Shell (`deploy/deploy.ps1`), which deploys the same template with your CLI sign-in. |
 | `WEBSITE_RUN_FROM_PACKAGE` follows GitHub's redirect for a release asset. | Download `workwrapped-app.zip` from the release and run `az webapp deploy -g <rg> -n <siteName> --src-path workwrapped-app.zip --type zip`, then set `WEBSITE_RUN_FROM_PACKAGE` to `1`. |
-| The portal applies the wizard's expression default for the size (the recommended tier preselected). | The recommendation box above it names the tier; choose it in the list. |
 | The Application ID URI `api://<tenant id>/<unique name>` is accepted (an app can't name its own client id in a template). Tenants that enforce the `nonDefaultUriAddition` app-management restriction without its default exclusion for v2-token apps refuse it. | Ask the tenant's admin to exclude the app, or change the URI by hand to `api://<client id>` and set `WW_ENTRA_AUDIENCES` to match. |
 | One registration for the web app and the API: the web app's token for its own `access_as_user` scope, and the on-behalf-of exchange using the consent granted at `#/connect` or by the admin. The web app asks for the scope by the registration's client id (`<client id>/access_as_user`), because Microsoft Entra lets an app ask for a token for itself only with that form (`AADSTS90009`); the registration lists its own `access_as_user` among its permissions (added in the second step, once its client id exists). (The earlier agent version ran with the same shape.) | Grant admin consent with `adminConsentUrl`, which covers every permission at once, `access_as_user` included. |
 | The registration is written in two steps within one deployment, because Microsoft Graph refuses to pre-authorise a client for a scope created in the same request: first with its `access_as_user` scope only, then (the nested deployment `workwrapped-app-registration-step2`) the same registration, same `uniqueName` and properties, with Copilot's token store pre-authorised. Needs one real tenant deployment with the add-on to confirm Graph accepts the second declaration. On a redeployment, the pre-authorisation may be absent for the moment between the two steps. | Pre-authorise it by hand: **App registrations > WorkWrapped > Expose an API > Add a client application**, client id `ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b`, scope `access_as_user`. |
@@ -417,18 +442,18 @@ Not yet verified in a real tenant (as the rows [above](#not-yet-verified-in-a-re
 
 ## Reference: the release contract
 
-What a release promises to anything that deploys it (Deploy to Azure, `deploy.ps1`, `work-wrapped-hosted`). Contract
+What a release promises to anything that deploys it (`install.ps1`, `deploy.ps1`, `work-wrapped-hosted`). Contract
 version 1, from release 1.0. Later releases only add: a field or asset is never renamed or removed without a new
 major version.
 
 **Release assets** (every one but the checksums has a build-provenance attestation:
-`gh attestation verify <file> -R <owner>/workwrapped`):
+`gh attestation verify <file> -R <owner>/work-wrapped`):
 
 | Asset | What |
 |---|---|
 | `workwrapped-app.zip` | What App Service runs (`WEBSITE_RUN_FROM_PACKAGE`): the server, the web app and the Teams app template. No tenant settings inside. |
 | `main.json` | The ARM template (from `infra/main.bicep`); its `packageUrl` defaults to the same release's `workwrapped-app.zip`. |
-| `createUiDefinition.json` | The Deploy to Azure wizard. |
+| `createUiDefinition.json` | Kept in Contract v1 for compatibility (Azure portal custom deployments cannot run the template's Microsoft Graph resources). |
 | `SHA256SUMS.txt` | SHA-256 checksums of the three files above (`sha256sum` format). |
 
 **`/config.json`**, which the server builds from its app settings and the web app reads before it starts
@@ -448,8 +473,8 @@ major version.
 ## For maintainers: releasing
 
 1. `pnpm release:prepare 1.2.0`: sets the package versions (the Teams app version comes from the server's), pins
-   `infra/main.bicep`'s `packageUrl` to the v1.2.0 release asset, points the Deploy to Azure link above at the v1.2.0
-   template and form, and recompiles `infra/main.json`.
+   `infra/main.bicep`'s `packageUrl` to the v1.2.0 release asset, pins `deploy/install.ps1` and the Cloud Shell
+   commands in `README.md` and `docs/deployment.md` to v1.2.0, and recompiles `infra/main.json`.
 2. Commit, then `git tag v1.2.0` and push the tag. `.github/workflows/release.yml` checks those pins, builds and
    smoke-tests the package, and publishes `workwrapped-app.zip`, `main.json`, `createUiDefinition.json` and
    `SHA256SUMS.txt` with build-provenance attestations.
