@@ -98,7 +98,7 @@ jobs:
 
       - name: Upload deployment summary and Teams app package
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: workwrapped-deployment
           # Non-secret files only: deployment.json holds ids and URLs.
