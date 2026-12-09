@@ -13,4 +13,19 @@ describe("release.yml", () => {
     expect(uses.length).toBeGreaterThan(0);
     for (const ref of uses) expect(ref, ref).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
   });
+
+  // Each Bicep release compiles a little differently, so the runner's newest Bicep need not reproduce the
+  // committed infra/main.json. The check compiles with the version that built it (its metadata._generator).
+  it("compiles the template with the Bicep version recorded in infra/main.json before comparing", () => {
+    const text = workflow("release.yml");
+    const install = text.search(/az bicep install --version "v\$\{?\w+/);
+    const build = text.indexOf("az bicep build");
+    expect(text).toMatch(/_generator\.version/);
+    expect(install, "az bicep install --version v<recorded version>").toBeGreaterThan(-1);
+    expect(install).toBeLessThan(build);
+    // In CI the Azure CLI otherwise prefers a bicep already on the PATH (GitHub's runners carry the newest).
+    const fromPath = text.indexOf("az config set bicep.use_binary_from_path=false");
+    expect(fromPath, "az config set bicep.use_binary_from_path=false").toBeGreaterThan(-1);
+    expect(fromPath).toBeLessThan(build);
+  });
 });

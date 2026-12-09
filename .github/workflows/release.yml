@@ -61,6 +61,15 @@ jobs:
 
       - name: Compile the ARM template and check it matches the committed one
         run: |
+          # Each Bicep release compiles a little differently, so compile with the version that built the
+          # committed template (recorded in it as e.g. 0.46.1.21595), not whatever the runner has.
+          generator=$(jq -r '.metadata._generator.version' infra/main.json)
+          bicep="${generator%.*}"
+          [[ "$bicep" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error file=infra/main.json::No Bicep version recorded in infra/main.json; run 'pnpm infra:build'."; exit 1; }
+          # In CI the Azure CLI otherwise uses a bicep found on the PATH (the runner image's, the newest).
+          az config set bicep.use_binary_from_path=false
+          az bicep install --version "v$bicep"
+          az bicep version
           az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/main.json"
           # The Deploy to Azure link opens the committed infra/main.json at this tag, so it must be current.
           if ! diff -q <(jq -S 'del(.metadata._generator)' infra/main.json) <(jq -S 'del(.metadata._generator)' "$RUNNER_TEMP/main.json") >/dev/null; then
