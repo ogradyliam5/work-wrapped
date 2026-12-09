@@ -59,7 +59,7 @@ jobs:
       id-token: write  # OpenID Connect to Azure (no stored Azure credentials)
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
