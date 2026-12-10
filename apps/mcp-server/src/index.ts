@@ -3,6 +3,7 @@ import { credentialLogLine, loadConfig, type ServerConfig } from "./config";
 import { createEntraTokenVerifier } from "./auth/entra";
 import { OneDriveLedgerAdapter } from "./onedrive-store";
 import { createHttpApp } from "./server";
+import { createSetupPendingApp, isSetupPending } from "./setup-pending";
 import { FileLedgerStore, MemoryLedgerStore, type LedgerStore } from "./store";
 import { isPlayerBuilt } from "./ui-resource";
 
@@ -12,6 +13,7 @@ export * from "./links";
 export * from "./store";
 export * from "./tools";
 export { createHttpApp, createMcpServer, corsMiddleware, PLAYER_TOOL_META, PLAYER_RESOURCE_META, SERVER_INFO } from "./server";
+export { createSetupPendingApp, isSetupPending } from "./setup-pending";
 export { createEntraTokenVerifier } from "./auth/entra";
 export { createOboTokenProvider, createJobTokenProvider, ConsentRequiredError, SignInExpiredError, asConsentError, qualifyScopes } from "./auth/obo";
 export { JobManager, JobFailure, isActive, type JobState, type JobTask } from "./generation/jobs";
@@ -35,6 +37,20 @@ export function createStore(config: ServerConfig): LedgerStore {
 }
 
 export async function main(): Promise<void> {
+  if (isSetupPending()) {
+    const host = process.env.WW_HOST ?? "127.0.0.1";
+    const port = Number(process.env.WW_PORT ?? process.env.PORT ?? 3978);
+    const app = createSetupPendingApp();
+    const httpServer = app.listen(port, host, () => {
+      console.log(`WorkWrapped setup pending on http://${host}:${port} (WW_ENTRA_CLIENT_ID is not set yet).`);
+      console.log("  Paste nextStepCommand from your Azure deployment Outputs into Azure Cloud Shell (>_).");
+    });
+    const shutdown = () => httpServer.close(() => process.exit(0));
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+    return;
+  }
+
   const config = loadConfig();
   const store = createStore(config);
   const verifier = config.auth === "entra" && config.entra ? createEntraTokenVerifier(config.entra) : undefined;

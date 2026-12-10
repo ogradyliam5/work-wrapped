@@ -65,7 +65,7 @@ Everything runs in your own Azure subscription and Microsoft 365 tenant: one App
 the app, one app registration with delegated permissions only, and a Teams app you upload. No
 resource stores anyone's mail, chats, files or stories, and there are no client secrets.
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.1%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.1%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.2%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.2%2Finfra%2FcreateUiDefinition.json)
 
 The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
 it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
@@ -106,7 +106,7 @@ Prefer to do both Azure and Entra in one terminal step? Open [Azure Cloud Shell]
 (PowerShell) and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.1/deploy/install.ps1 | iex
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1 | iex
 ```
 
 It asks the same headcount and Copilot questions, handles 0 Free (F1) quota by offering another
@@ -115,7 +115,7 @@ tag and run `./deploy/deploy.ps1 -WhatIf`:
 
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git; cd work-wrapped
-git checkout v1.0.1                  # a release: its template runs its own package
+git checkout v1.0.2                  # a release: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf          # see what it would do, then run with -Tier free|team|organisation
 ```
 

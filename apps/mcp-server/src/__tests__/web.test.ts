@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { loadConfig, type ServerConfig } from "../config";
 import { createHttpApp } from "../server";
+import { createSetupPendingApp, isSetupPending } from "../setup-pending";
 import { webRuntimeConfig } from "../web";
 import { MemoryLedgerStore } from "../store";
 import { TEST_SECRET, testConfig } from "./helpers";
@@ -385,6 +386,42 @@ describe("the /config.json contract (docs/deployment.md)", () => {
       loadConfig({ ...base, WW_ENTRA_TENANT_ID: "organizations", WW_HOSTED: "on", WW_OPERATOR_NAME: "x", WW_OPERATOR_CONTACT_URL: "https://x.example", WW_ADD_TO_ORGANISATION_URL: "https://login.example/a" }),
     );
     for (const key of new Set([...Object.keys(own), ...Object.keys(hosted)])) expect(contract, key).toContain(`| \`${key}\` |`);
-    for (const asset of ["workwrapped-app.zip", "main.json", "createUiDefinition.json", "SHA256SUMS.txt"]) expect(contract, asset).toContain(`\`${asset}\``);
+    for (const asset of ["workwrapped-app.zip", "main.json", "portal.json", "createUiDefinition.json", "SHA256SUMS.txt"]) expect(contract, asset).toContain(`\`${asset}\``);
+  });
+});
+
+describe("setup-pending mode (after Azure portal deploy, before nextStepCommand)", () => {
+  it("activates only when WW_AUTH=entra and WW_ENTRA_CLIENT_ID is empty", () => {
+    expect(isSetupPending({ WW_AUTH: "entra" })).toBe(true);
+    expect(isSetupPending({ WW_AUTH: "entra", WW_ENTRA_CLIENT_ID: "   " })).toBe(true);
+    expect(isSetupPending({ WW_AUTH: "entra", WW_ENTRA_CLIENT_ID: "cccccccc-0000-0000-0000-000000000003" })).toBe(false);
+    expect(isSetupPending({ WW_AUTH: "dev" })).toBe(false);
+  });
+
+  it("answers /healthz and a clear setup page on /, while keeping /mcp, /api, /config.json and /teams-app.zip fail-closed (503)", async () => {
+    const app = createSetupPendingApp();
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const health = await fetch(`${base}/healthz`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toMatchObject({ status: "ok", setupPending: true });
+
+      const home = await fetch(`${base}/`);
+      expect(home.status).toBe(200);
+      expect(home.headers.get("content-security-policy")).toBeTruthy();
+      const html = await home.text();
+      expect(html).toContain("nextStepCommand");
+      expect(html).toContain("adminConsentUrl");
+
+      for (const path of ["/config.json", "/teams-app.zip", "/mcp", "/api/export/verify", "/.well-known/oauth-protected-resource"]) {
+        const res = await fetch(`${base}${path}`, { method: path === "/mcp" || path.startsWith("/api") ? "POST" : "GET" });
+        expect(res.status, path).toBe(503);
+      }
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 });

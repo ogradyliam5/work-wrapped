@@ -403,10 +403,10 @@ if (-not $outputs) {
 } elseif ($SkipHealthCheck) {
   Write-Info "Skipped (-SkipHealthCheck)."
 } else {
-  $health = Wait-Http -Url "$appUrl/healthz" -What "The app" -Check { param($r) $r.StatusCode -eq 200 }
+  $health = Wait-Http -Url "$appUrl/healthz" -What "The app" -Check { param($r) $r.StatusCode -eq 200 -and ([string]$r.Content) -notmatch '"setupPending"\s*:\s*true' }
   if ($health) {
     Write-Ok "$appUrl/healthz answers"
-    $config = Wait-Http -Url "$appUrl/config.json" -What "/config.json" -TimeoutSeconds 60 -Check { param($r) $r.StatusCode -eq 200 -and ([string]$r.Content) -match '"clientId"' }
+    $config = Wait-Http -Url "$appUrl/config.json" -What "/config.json" -TimeoutSeconds 120 -Check { param($r) $r.StatusCode -eq 200 -and ([string]$r.Content) -match '"clientId"' }
     if ($config) { Write-Ok "/config.json names the app registration" }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $teamsZip = Join-Path $OutDir "workwrapped-teams-app.zip"

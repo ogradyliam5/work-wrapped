@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-10
+
+### Fixed
+
+- **Prevent Free (F1) App Service crash-loop after portal deploy:** When deployed via the Azure
+  portal button (`infra/portal.json`), `WW_ENTRA_CLIENT_ID` is not set yet until the admin runs
+  `nextStepCommand` in Cloud Shell. Previously the server exited with code 1 on startup, causing
+  App Service Free (F1) to crash-loop until it exhausted its 60 daily CPU minutes (`QuotaExceeded` /
+  HTTP 403). The server now starts in a fail-closed setup-pending mode that keeps `/healthz` healthy
+  (`setupPending: true`), returns HTTP 503 on `/mcp`, `/api/*`, `/config.json` and `/teams-app.zip`,
+  and renders a clear "One step left" page at `/` pointing the admin to `nextStepCommand`.
+- `deploy/deploy.ps1` now waits for `/healthz` without `setupPending: true` before checking
+  `/config.json`, so finishing setup waits cleanly for the restarted production container.
+
 ## [1.0.1] - 2026-12-09
 
 ### Changed
@@ -136,6 +150,7 @@ deterministic analytics over each user's own Microsoft Graph data.
   the Copilot add-on in a live Copilot tenant. See `docs/status.md`.
 - The server has no rate limiting yet.
 
-[Unreleased]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ogradyliam5/work-wrapped/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ogradyliam5/work-wrapped/releases/tag/v1.0.0
