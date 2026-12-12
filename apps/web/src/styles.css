@@ -182,3 +182,59 @@ table.defs th { font-weight: 650; }
 .for-admins .for-admins__note { font-size: 0.9rem; }
 .site-footer { background: var(--paper); color: var(--ink-soft); padding: 20px clamp(20px, 5vw, 64px) 32px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; }
 .site-footer a { color: inherit; }
+
+/* Share page: post to Teams, Viva Engage or LinkedIn. */
+.post-share {
+  margin-bottom: 2.5rem;
+}
+.post-share-scenes {
+  margin: 0 0 1rem;
+}
+.post-share h2 {
+  margin: 0 0 0.5rem;
+}
+.post-share-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.post-share-card {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(26, 18, 51, 0.18);
+}
+.post-share-caption {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.post-share-caption textarea {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: #fff;
+  resize: vertical;
+}
+.post-share-hint {
+  min-height: 1.5em;
+  color: var(--ultra-deep);
+  font-weight: 600;
+}
+.post-share-note {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+@media (max-width: 720px) {
+  .post-share-grid {
+    grid-template-columns: 1fr;
+  }
+  .post-share-card {
+    max-width: 280px;
+  }
+}

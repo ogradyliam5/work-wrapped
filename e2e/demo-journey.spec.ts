@@ -32,6 +32,23 @@ test("sample-year journey: setup → generate → story → hub → export", asy
 
   await page.getByRole("link", { name: "Share highlights" }).click();
   await expect(page.getByRole("heading", { name: "Share your highlights" })).toBeVisible();
+
+  // Posting: a caption and a picture built from the chosen scenes, and a button per destination.
+  await expect(page.getByRole("heading", { name: "Post them" })).toBeVisible();
+  await expect(page.getByLabel("Caption (edit it freely)")).toHaveValue(/^My .+ at work, wrapped/);
+  await expect(page.getByAltText(/Preview of the picture/)).toBeVisible();
+  for (const name of ["Teams channel or chat", "Viva Engage", "LinkedIn"]) await expect(page.getByRole("button", { name })).toBeVisible();
+  // The Teams button opens Microsoft's own share dialog with this site's address, and nothing else.
+  await page.context().route(/teams\.microsoft\.com/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>stub</title>" }));
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Teams channel or chat" }).click();
+  const teams = new URL((await popup).url());
+  expect(teams.origin + teams.pathname).toBe("https://teams.microsoft.com/share");
+  expect(teams.searchParams.get("href")).toBe(new URL(page.url()).origin);
+  await expect(page.getByRole("status")).toContainText(/copied|wouldn't copy/);
+  const picture = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download picture" }).click();
+  expect((await picture).suggestedFilename()).toMatch(/^WorkWrapped-.+\.png$/);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /Download \d+ scenes? as HTML/ }).click();
   const file = await download;

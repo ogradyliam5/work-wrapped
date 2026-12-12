@@ -1,7 +1,9 @@
 README images
 
 Every image here shows the sample year only: Niamh, a fictional colleague at the fictional Contoso.
-Never add a screenshot of real data, a real tenant or a real person.
+Never add a screenshot of real data, a real tenant or a real person. The one exception is deploy.gif,
+a real deployment into a test tenant: every tenant, subscription and client id, host name and account
+name in it is covered with a solid box. Check each frame before replacing it.
 
   landing.png          the landing page
   setup.png            the setup page with a named custom period ("Atlas launch")
@@ -11,6 +13,8 @@ Never add a screenshot of real data, a real tenant or a real person.
   share.png            the share page
   story.gif            eight scenes of the sample year on a phone, looping (the README's capture)
   story.mp4            the same capture as a video, sharper, for posts
+  deploy.gif           the deployment, from the Deploy to Azure button to the live site (assembled by
+                       hand from a screen recording with ffmpeg; no script regenerates it)
 
 Regenerating them
 

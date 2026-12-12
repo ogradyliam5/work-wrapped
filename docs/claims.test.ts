@@ -61,6 +61,16 @@ describe("public claims", () => {
     expect(pkg).toMatch(/az webapp deploy[\s\S]*pins? a copy|pins? a copy[\s\S]*az webapp deploy/i);
   });
 
+  it("says posting to Teams, Viva Engage or LinkedIn is done by the person, with no extra permission", () => {
+    const row = readme.split("\n").find((l) => l.includes("docs/images/share.png"))!;
+    expect(row).toMatch(/Teams/);
+    expect(row).toMatch(/Viva Engage/);
+    expect(row).toMatch(/LinkedIn/);
+    expect(row).toMatch(/never posts/i);
+    expect(row).toMatch(/no extra permission/i);
+    expect(status).toMatch(/Share to Teams/);
+  });
+
   it("tells admins to upload the Teams app again after the Copilot step and check Agents", () => {
     const copilot = readme.slice(readme.indexOf("## Copilot add-on"));
     expect(copilot).toMatch(/teams-app\.zip/);

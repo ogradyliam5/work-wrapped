@@ -67,6 +67,12 @@ Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified
   tenant: with the account Cloud Shell signs in by itself (`az account show` marks it `cloudShellID`),
   `infra/main.bicep` fails with the same `Authorization_RequestDenied`; after `az login --use-device-code`
   in the same session it deploys. `deploy/deploy.ps1` therefore runs that sign-in itself in Cloud Shell.
+- **Posting highlights goes through the other app.** The share page opens Microsoft's Share to Teams
+  dialog, Viva Engage or LinkedIn with a caption and picture ready; WorkWrapped sends nothing and asks
+  for no permission to. Microsoft supports Share to Teams only in desktop Edge and Chrome, and limits
+  its message to 200 characters. Viva Engage has no link that pre-fills a post, so the caption is
+  copied for pasting. The LinkedIn composer link isn't documented by LinkedIn and could change; the
+  copied caption and downloaded picture work regardless.
 - **Free (F1) quota on new subscriptions.** New Azure subscriptions can have 0 quota for App Service
   F1 in some regions (`SubscriptionIsOverQuotaForSku`). The Cloud Shell installer offers another region
   or the Team (B1) tier when that happens.

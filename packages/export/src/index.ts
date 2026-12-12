@@ -17,3 +17,4 @@ export {
 } from "./portable";
 export { readEmbeddedBundleLoose } from "./island";
 export { defaultTemplatePath, exportPortableHtmlFile } from "./node";
+export { SHARE_TARGETS, buildShareCaption, captionFor, renderShareCardSvg, shareTargetUrl, type SharePost, type ShareTarget } from "./post";

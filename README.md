@@ -57,7 +57,7 @@ Open http://localhost:5173 and choose **Try it with a sample year**.
 | <img src="docs/images/player-desktop.png" alt="The story player on a desktop: a tall story card showing 34 people across 4 circles of work, with 'How we counted' open in a panel beside it"> | **A story, not a dashboard.** Tap, swipe or use the keyboard. On a desktop the card fills the window's height and "How we counted" opens beside it. Motion follows the reduced-motion setting and every scene has a text alternative. |
 | <img src="docs/images/report-hub.png" alt="Report hub: 'Niamh's last 12 months', with highlights labelled by confidence and buttons to confirm, edit or hide each one"> | **Everything can be corrected.** Each highlight shows how sure WorkWrapped is and the evidence behind it. People confirm, edit or hide highlights, rename and merge projects, or pick the moment that defined their year; the story is rebuilt around their changes. |
 | <img src="docs/images/sources.png" alt="Sources and definitions tab: how much of each source was read, and how every number was counted"> | **Honest numbers.** Each source reports how much of it was read and any gaps, such as mail removed by a retention policy. Every number has its definition. |
-| <img src="docs/images/share.png" alt="Share page: a list of scenes with switches, to choose which ones to download"> | **Sharing is a choice.** People pick the scenes that leave their device. The download is one self-contained HTML file, with no tracking and no evidence links or message excerpts. |
+| <img src="docs/images/share.png" alt="Share page: a list of scenes with switches, a picture and caption built from the chosen scenes, and buttons for a Teams channel or chat, Viva Engage and LinkedIn"> | **Sharing is a choice.** People pick the scenes that leave their device. They can download one self-contained HTML file, or post a picture and caption to a Teams channel or chat, Viva Engage or LinkedIn. WorkWrapped never posts for them and needs no extra permission: it opens the app, and they choose the audience and send. Nothing shared carries tracking, evidence links or message excerpts. |
 
 ## Deploy to your organisation
 
@@ -88,7 +88,11 @@ change tier later, use **Redeploy** on the deployment in the Azure portal, or ru
 script with `-Tier`: both keep your Entra registration, custom domain and Copilot settings. Clicking
 the button afresh starts from the defaults.
 
-**Then, in about 15 minutes:**
+**<img src="docs/images/deploy.gif" alt="The whole deployment in about half a minute: the Deploy to Azure button, the four-step form recommending Free for 50 people, the finished deployment's Outputs, the nextStepCommand pasted into Azure Cloud Shell, Cloud Shell asking to sign in once more with a code, 'WorkWrapped is deployed' with the next steps, and the live landing page" width="100%">
+
+*A real deployment into a test tenant, start to finish (identifiers blurred).*
+
+Then, in about 15 minutes:**
 
 1. **Finish the Entra app registration** by pasting `nextStepCommand` from the portal deployment's
    **Outputs** into Azure Cloud Shell (`>_` at the top of the portal). It asks you to sign in once more
