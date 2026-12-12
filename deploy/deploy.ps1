@@ -107,6 +107,18 @@ function Test-Interactive {
   return $true
 }
 
+# Azure Cloud Shell signs the Azure CLI in by itself, and `az account show` marks that account with
+# user.cloudShellID. Microsoft Graph refuses that sign-in for app registrations (Authorization_RequestDenied,
+# even for a Global Administrator), while a sign-in the admin does with `az login` is accepted.
+function Test-CloudShellAutoSignIn {
+  param($Account)
+  if ($null -eq $Account) { return $false }
+  $user = $Account.PSObject.Properties["user"]
+  if ($null -eq $user -or $null -eq $user.Value) { return $false }
+  $flag = $user.Value.PSObject.Properties["cloudShellID"]
+  return ($null -ne $flag -and $flag.Value -eq $true)
+}
+
 function Invoke-AzJson {
   $azArgs = @($args)
   $out = & az @azArgs --only-show-errors -o json
@@ -229,8 +241,22 @@ elseif (Test-ShouldProcess -Target "Azure CLI" -Action "Install or upgrade Bicep
 
 $account = $null
 try { $account = Invoke-AzJson account show } catch { $account = $null }
-if (-not $account) { throw "Azure CLI is not signed in. Run: az login   (Cloud Shell signs you in automatically)." }
+if (-not $account) { throw "Azure CLI is not signed in. Run: az login --use-device-code   and then run this again." }
 $TenantId = $account.tenantId
+if ((Test-CloudShellAutoSignIn -Account $account) -and -not $script:IsWhatIf) {
+  Write-Hint "Azure Cloud Shell signed you in automatically, and Microsoft Graph doesn't accept that sign-in for"
+  Write-Hint "creating the app registration. Sign in once more: open the page below, enter the code and choose"
+  Write-Hint "the same account ($($account.user.name))."
+  # No --only-show-errors here: az prints the device code as a warning. The environment variable (for this
+  # call only) skips az's subscription picker; the subscription is chosen below.
+  $pickerBefore = $env:AZURE_CORE_LOGIN_EXPERIENCE_V2
+  $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = "off"
+  try { & az login --use-device-code --tenant $TenantId -o none }
+  finally { $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = $pickerBefore }
+  if ($LASTEXITCODE -ne 0) { throw "The sign-in didn't complete. Run: az login --use-device-code   and then run this again." }
+  $account = Invoke-AzJson account show
+  $TenantId = $account.tenantId
+}
 Write-Ok "Signed in as $($account.user.name) to tenant $TenantId"
 
 if (-not $SubscriptionId) {
@@ -382,7 +408,7 @@ if ($script:IsWhatIf) {
           throw "SubscriptionIsOverQuotaForSku: This subscription has no App Service quota for '$Tier' in '$Location' (new subscriptions often have none in some regions).$tierHint"
         }
         if ($err -match 'Authorization_RequestDenied|Insufficient privileges') {
-          throw "Creating the app registration was refused. You need the Application Developer role (or a tenant that lets users register apps), or Application Administrator to update one someone else created."
+          throw "Creating the app registration was refused by Microsoft Graph. In Azure Cloud Shell this happens with its automatic sign-in, even for a Global Administrator: run  az login --use-device-code  and then run this again. Otherwise you need the Application Developer role (or a tenant that lets users register apps), or Application Administrator to update one someone else created."
         }
         throw "The deployment failed (exit $LASTEXITCODE); see the error above. Running the script again is safe."
       }

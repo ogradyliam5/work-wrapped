@@ -134,7 +134,7 @@ calendar, chat or files access themselves, so without admin consent staff see "N
 
 ## Option A: Deploy to Azure (Azure portal)
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.2%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.2%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2FcreateUiDefinition.json)
 
 The button opens a step-by-step form in the Azure portal using `infra/portal.json` (Azure resources only — App Service,
 managed identity, optional custom domain, and Organisation Table storage/autoscale):
@@ -148,9 +148,14 @@ managed identity, optional custom domain, and Organisation Table storage/autosca
 When the portal deployment finishes, open **Outputs** and copy `nextStepCommand`, then click the **Cloud Shell** (`>_`)
 icon in the top bar of the Azure portal (PowerShell) and paste it.
 
+The script asks you to sign in once more: it prints a code and the page to enter it on
+(`https://login.microsoft.com/device`); choose the same account. Microsoft Graph doesn't accept Cloud Shell's
+automatic sign-in for creating app registrations, so the script runs `az login --use-device-code` for you when it sees
+that sign-in. It changes no Azure CLI settings.
+
 Why the one-line Cloud Shell follow-up? The Azure portal refuses Microsoft Graph Bicep extension calls with
-`Authorization_RequestDenied` even for a Global Administrator, whereas Azure CLI / Cloud Shell with the same account
-succeeds. `nextStepCommand` runs `infra/main.bicep` with the exact same resource names and carried-over portal choices,
+`Authorization_RequestDenied` even for a Global Administrator, and so does Cloud Shell's automatic sign-in; the Azure
+CLI signed in with `az login` on the same account succeeds. `nextStepCommand` runs `infra/main.bicep` with the exact same resource names and carried-over portal choices,
 creates the **WorkWrapped** Microsoft Entra app registration (no client secret), wires its client id into App Service,
 and prints the links you need:
 
@@ -172,7 +177,7 @@ To deploy both the Azure resources and the Entra app registration in a single te
 [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1 | iex
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1 | iex
 ```
 
 The installer walks through the same choices in your terminal (headcount, Copilot add-on, recommended tier with monthly
@@ -180,6 +185,9 @@ estimates in euro and US dollars, region, optional custom domain, short name), d
 `infra/main.bicep` and `deploy/deploy.ps1`, deploys everything with `az deployment group create`, saves
 `deployment.json` and `workwrapped-teams-app.zip` to `./workwrapped-out`, and prints `adminConsentUrl`, `appUrl` and
 `teamsAppPackageUrl`.
+
+Before it deploys, it asks you to sign in once more with a code, for the reason given under
+[Option A](#option-a-deploy-to-azure-azure-portal): Microsoft Graph doesn't accept Cloud Shell's automatic sign-in.
 
 If your subscription has 0 quota for App Service Free (F1) in the chosen region (`SubscriptionIsOverQuotaForSku`, which
 is common on new subscriptions), the installer catches it and lets you pick another region on Free or switch to Team
@@ -189,7 +197,7 @@ To skip the prompts (for example when changing tier or finishing Copilot single 
 every option you don't pass is kept from the last deployment:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1))) -Tier team
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -Tier team
 ```
 
 ### Inspecting first or running deploy.ps1 directly
@@ -200,7 +208,7 @@ If you prefer to clone the release tag and inspect the template or run `-WhatIf`
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git
 cd work-wrapped
-git checkout v1.0.2                       # a release tag: its template runs its own package
+git checkout v1.0.3                       # a release tag: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf               # what it would do (Azure resources only; see below)
 ./deploy/deploy.ps1 -Tier team            # or free (default) or organisation; add -CopilotAddOn
 ```
@@ -284,7 +292,7 @@ after the deployment:
    - **Scope**: `api://<tenant id>/<registration unique name>/access_as_user`
 2. Save, and copy the **Microsoft Entra SSO registration ID** and the **Application ID URI** it shows.
 3. Deploy again with those two values from Cloud Shell:
-   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1))) -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
+   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
    (or `./deploy/deploy.ps1 -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
    from a cloned checkout).
    This adds the Application ID URI to the registration, lets the server accept Copilot's tokens and puts the agent
@@ -324,7 +332,7 @@ default one (which Azure refuses for resources that already exist), and the cust
 sign-on values to off. So:
 
 - **Cloud Shell: pass only what changes**, for example:
-  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1))) -Tier organisation`
+  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -Tier organisation`
   (or `./deploy/deploy.ps1 -Tier organisation` from a checkout). `deploy/deploy.ps1` takes every value you don't pass
   from the newest deployment of this template in the group (portal or script) and the region from the existing resource
   group, and prints the values it kept. To turn something off, pass it: `-CopilotAddOn:$false`, `-CustomDomain ""`.
@@ -365,7 +373,7 @@ and `az storage account delete -g <rg> -n <st...>`.
 
 | Symptom | Cause and fix |
 |---|---|
-| The deployment fails creating the app registration (`Authorization_RequestDenied`, "Insufficient privileges") | If you imported `infra/main.json` directly into the Azure portal, use the **Deploy to Azure** button (`infra/portal.json` + `nextStepCommand` in Cloud Shell) or [Option B: Azure Cloud Shell](#option-b-azure-cloud-shell-single-step) instead: the portal refuses Microsoft Graph Bicep extension calls even for Global Administrators. From Cloud Shell/CLI, you can't register applications in this tenant: ask for the Application Developer role, or have an Application Administrator deploy. |
+| The deployment fails creating the app registration (`Authorization_RequestDenied`, "Insufficient privileges") | If you imported `infra/main.json` directly into the Azure portal, use the **Deploy to Azure** button (`infra/portal.json` + `nextStepCommand` in Cloud Shell) or [Option B: Azure Cloud Shell](#option-b-azure-cloud-shell-single-step) instead: the portal refuses Microsoft Graph Bicep extension calls even for Global Administrators. In Azure Cloud Shell, the automatic sign-in is refused even for a Global Administrator: run `az login --use-device-code`, then run the command again (from v1.0.3 the script does this for you). If it still fails after that, you can't register applications in this tenant: ask for the Application Developer role, or have an Application Administrator deploy. |
 | "Another object with the same value for property uniqueName already exists" | The registration was deleted outside the template and is in the recycle bin. Restore it, or permanently delete it, and deploy again. |
 | The first deployment fails on the federated credential or the role assignment ("principal not found") | The new managed identity hadn't replicated yet. Deploy again; it's safe. |
 | `SubscriptionIsOverQuotaForSku` | The subscription has no quota for that plan in that region (new subscriptions often have 0 Free F1 quota in some regions). The Cloud Shell installer offers to pick another region on Free or switch to Team (B1); with `deploy.ps1`, pass another `-Location`, use `-Tier team`, or request quota at [aka.ms/azure-quota](https://aka.ms/azure-quota) (Provider: App Service). |

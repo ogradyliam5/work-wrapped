@@ -35,6 +35,14 @@ describe("public claims", () => {
     expect(status).toMatch(/Azure portal custom deployments cannot run Microsoft Graph Bicep extension resources/i);
   });
 
+  it("tells the admin Cloud Shell asks them to sign in once more, and why", () => {
+    expect(readme).toMatch(/sign in once more/i);
+    expect(deployment).toMatch(/sign in once more/i);
+    expect(deployment).toMatch(/cloudShellID|automatic sign-in/i);
+    expect(deployment).not.toMatch(/whereas Azure CLI \/ Cloud Shell with the same account\s+succeeds/);
+    expect(status).toMatch(/Cloud Shell's automatic sign-in/i);
+  });
+
   it("points to the full list of untried parts instead of counting them", () => {
     expect(readme).not.toMatch(/Two parts haven't yet been tried/i);
     expect(readme).toMatch(/docs\/deployment\.md#not-yet-verified-in-a-real-tenant/);

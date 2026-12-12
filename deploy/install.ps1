@@ -6,7 +6,7 @@
 .DESCRIPTION
   Paste this line into Azure Cloud Shell (PowerShell, https://shell.azure.com):
 
-    irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1 | iex
+    irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1 | iex
 
   It asks roughly how many people will use WorkWrapped and whether you want the Microsoft 365 Copilot
   add-on, recommends a tier (Free, Team or Organisation) with monthly cost estimates, downloads the
@@ -16,13 +16,13 @@
   To change tier, finish Copilot single sign-on, or pass options without prompts, invoke it with
   parameters (every option you don't pass is kept from the last deployment):
 
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.2/deploy/install.ps1))) -Tier team
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -Tier team
 #>
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Interactive console output for the person deploying')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
   # Release tag whose template and package to deploy (pinned by `pnpm release:prepare`).
-  [string] $Tag = "v1.0.2",
+  [string] $Tag = "v1.0.3",
   [string] $Repository = "ogradyliam5/work-wrapped",
   # Optional pass-through parameters for deploy/deploy.ps1. Passing any of these skips the
   # interactive wizard and carries over every other value from the last deployment.

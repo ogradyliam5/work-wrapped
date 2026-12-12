@@ -197,6 +197,43 @@ describe("deploy/deploy.ps1", () => {
     expect(consent).toBeLessThan(tail.indexOf("teamsAppPackageUrl"));
   });
 
+  describe("Azure Cloud Shell's automatic sign-in (Microsoft Graph refuses it for app registrations)", () => {
+    const run = (account: string) => runFunction("Test-CloudShellAutoSignIn", `$a = $env:WW_ACCOUNT | ConvertFrom-Json; Test-CloudShellAutoSignIn -Account $a | ConvertTo-Json`, { WW_ACCOUNT: account });
+
+    it.skipIf(!hasPwsh)("recognises the account Cloud Shell signs in by itself, and nothing else", () => {
+      expect(run(JSON.stringify({ tenantId: "t", user: { cloudShellID: true, name: "admin@contoso.com", type: "user" } }))).toBe(true);
+      expect(run(JSON.stringify({ tenantId: "t", user: { name: "admin@contoso.com", type: "user" } }))).toBe(false);
+      expect(run(JSON.stringify({ tenantId: "t", user: { cloudShellID: false, name: "admin@contoso.com", type: "user" } }))).toBe(false);
+      expect(run(JSON.stringify({ tenantId: "t" }))).toBe(false);
+      expect(run("null")).toBe(false);
+    });
+
+    it("signs in with a device code before deploying, only for that account and never in what-if mode", () => {
+      const login = code.split("\n").find((l) => /&\s*az login /.test(l));
+      expect(login, "an az login call").toBeDefined();
+      expect(login).toMatch(/--use-device-code/);
+      expect(login).toMatch(/--tenant \$TenantId/);
+      // --only-show-errors would hide the device code, which az prints as a warning.
+      expect(login).not.toMatch(/--only-show-errors/);
+      const at = code.indexOf(login!);
+      const guard = code.lastIndexOf("Test-CloudShellAutoSignIn -Account $account", at);
+      expect(guard).toBeGreaterThan(0);
+      expect(code.slice(guard, at)).toMatch(/-not \$script:IsWhatIf/);
+      expect(at).toBeLessThan(code.indexOf("az deployment group create"));
+    });
+
+    it("doesn't change the admin's Azure CLI settings to do it", () => {
+      expect(code).not.toMatch(/az config set/);
+    });
+
+    it("says to sign in again, before blaming roles, when Microsoft Graph refuses the app registration", () => {
+      const line = code.split("\n").find((l) => /Creating the app registration was refused/.test(l));
+      expect(line).toBeDefined();
+      expect(line).toMatch(/az login --use-device-code/);
+      expect(line!.indexOf("az login --use-device-code")).toBeLessThan(line!.indexOf("Application Developer"));
+    });
+  });
+
   it("suggests another region or Team when Free (F1) quota is 0", () => {
     expect(code).toMatch(/SubscriptionIsOverQuotaForSku/);
     expect(code).toMatch(/-Tier team/);

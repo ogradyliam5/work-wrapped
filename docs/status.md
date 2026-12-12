@@ -63,6 +63,10 @@ Each has a fallback, described in [deployment.md](deployment.md#not-yet-verified
   same account succeeds. The **Deploy to Azure** button therefore uses `infra/portal.json` (Azure
   resources only) and outputs a one-line `nextStepCommand` for Azure Cloud Shell to register the Entra
   app; the single-step Cloud Shell installer (`deploy/install.ps1`) deploys both in one run.
+- **Cloud Shell's automatic sign-in is refused by Microsoft Graph too.** Confirmed against a real
+  tenant: with the account Cloud Shell signs in by itself (`az account show` marks it `cloudShellID`),
+  `infra/main.bicep` fails with the same `Authorization_RequestDenied`; after `az login --use-device-code`
+  in the same session it deploys. `deploy/deploy.ps1` therefore runs that sign-in itself in Cloud Shell.
 - **Free (F1) quota on new subscriptions.** New Azure subscriptions can have 0 quota for App Service
   F1 in some regions (`SubscriptionIsOverQuotaForSku`). The Cloud Shell installer offers another region
   or the Team (B1) tier when that happens.

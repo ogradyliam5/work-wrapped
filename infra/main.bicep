@@ -41,7 +41,7 @@ param tier string = 'free'
 param copilotAddOn bool = false
 
 @description('Release package the app runs from (WEBSITE_RUN_FROM_PACKAGE). Each release\'s main.json points at its own package.')
-param packageUrl string = 'https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.2/workwrapped-app.zip'
+param packageUrl string = 'https://github.com/ogradyliam5/work-wrapped/releases/download/v1.0.3/workwrapped-app.zip'
 
 @description('Optional custom domain (no scheme), e.g. wrapped.contoso.com. Team and above only (ignored on Free). Its CNAME and asuid TXT records must exist first.')
 param customDomain string = ''
