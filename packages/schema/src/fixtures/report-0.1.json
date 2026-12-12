@@ -5,9 +5,9 @@
   "version": 0,
   "user": {
     "id": "aad-me",
-    "displayName": "Niamh Kelly",
-    "firstName": "Niamh",
-    "mail": "niamh.kelly@contoso.com",
+    "displayName": "Alex Kelly",
+    "firstName": "Alex",
+    "mail": "alex.kelly@contoso.com",
     "timeZone": "Europe/Dublin",
     "locale": "en-IE",
     "homeDomains": [
@@ -3271,7 +3271,7 @@
         "contract has been awarded",
         "thank you"
       ],
-      "personalContribution": "Niamh, your technical evaluation was decisive — thank you."
+      "personalContribution": "Alex, your technical evaluation was decisive — thank you."
     },
     {
       "id": "evt_1dj491w",
@@ -3461,7 +3461,7 @@
       "projectId": "prj_estax",
       "type": "new-responsibility",
       "title": "Platform Guild leadership",
-      "description": "New responsibility in Platform Guild on 30 June, supported by 1 item (received email). “I'm delighted to announce that Niamh will lead the Platform Guild from July, taking over responsibility for our engineering standards.”",
+      "description": "New responsibility in Platform Guild on 30 June, supported by 1 item (received email). “I'm delighted to announce that Alex will lead the Platform Guild from July, taking over responsibility for our engineering standards.”",
       "assertion": "completed",
       "contribution": "led",
       "quantities": [],
@@ -3497,7 +3497,7 @@
         "taking over responsibility",
         "delighted to announce"
       ],
-      "personalContribution": "I'm delighted to announce that Niamh will lead the Platform Guild from July, taking over responsibility for our engineering standards."
+      "personalContribution": "I'm delighted to announce that Alex will lead the Platform Guild from July, taking over responsibility for our engineering standards."
     },
     {
       "id": "evt_1obw5oo",
@@ -3946,7 +3946,7 @@
         "migration complete",
         "thanks"
       ],
-      "personalContribution": "Legacy cluster decommissioned ✅ Migration complete — thanks Niamh for driving the final waves.",
+      "personalContribution": "Legacy cluster decommissioned ✅ Migration complete — thanks Alex for driving the final waves.",
       "documentedOutcome": "The lakehouse migration is complete: all 120 pipelines have been migrated and the legacy cluster was decommissioned yesterday, saving €85,000 per year in licensing and hosting.",
       "businessImpact": "€85,000 per year"
     },
@@ -4051,7 +4051,7 @@
       "projectId": "prj_1ymo6z9",
       "type": "recognition",
       "title": "Thank you – Copilot pilot",
-      "description": "Recognition in Copilot Pilot on 2 December, supported by 1 item (received email). “Thank you Niamh for leading the Copilot pilot — fantastic work.”",
+      "description": "Recognition in Copilot Pilot on 2 December, supported by 1 item (received email). “Thank you Alex for leading the Copilot pilot — fantastic work.”",
       "assertion": "completed",
       "contribution": "led",
       "quantities": [
@@ -4095,7 +4095,7 @@
         "approved",
         "hours saved"
       ],
-      "personalContribution": "Thank you Niamh for leading the Copilot pilot — fantastic work.",
+      "personalContribution": "Thank you Alex for leading the Copilot pilot — fantastic work.",
       "documentedOutcome": "Early results show 4 hours saved per user per week, and the board has approved the wider rollout."
     }
   ],
@@ -4762,7 +4762,7 @@
       "lastVerifiedAt": "2026-12-05T18:00:00.000Z",
       "provider": "analytics",
       "link": "https://contoso.example/mail/msg-7ix",
-      "excerpt": "I'm delighted to announce that Niamh will lead the Platform Guild from July, taking over responsibility for our engineering standards."
+      "excerpt": "I'm delighted to announce that Alex will lead the Platform Guild from July, taking over responsibility for our engineering standards."
     },
     {
       "id": "evd_l58ne4",
@@ -4860,7 +4860,7 @@
       "lastVerifiedAt": "2026-12-05T18:00:00.000Z",
       "provider": "analytics",
       "link": "https://contoso.example/chat/chatmsg-7iu",
-      "excerpt": "Confirmed resolved — great catch on the cert Niamh, root cause found and fixed"
+      "excerpt": "Confirmed resolved — great catch on the cert Alex, root cause found and fixed"
     },
     {
       "id": "evd_1pjgwxr",
@@ -4987,7 +4987,7 @@
       "lastVerifiedAt": "2026-12-05T18:00:00.000Z",
       "provider": "analytics",
       "link": "https://contoso.example/channel/chan-7iq",
-      "excerpt": "Legacy cluster decommissioned ✅ Migration complete — thanks Niamh for driving the final waves."
+      "excerpt": "Legacy cluster decommissioned ✅ Migration complete — thanks Alex for driving the final waves."
     },
     {
       "id": "evd_l49p5",
@@ -5050,7 +5050,7 @@
       "lastVerifiedAt": "2026-12-05T18:00:00.000Z",
       "provider": "analytics",
       "link": "https://contoso.example/mail/msg-7is",
-      "excerpt": "Thank you Niamh for leading the Copilot pilot — fantastic work."
+      "excerpt": "Thank you Alex for leading the Copilot pilot — fantastic work."
     }
   ],
   "appliedPatchIds": [],
@@ -5066,7 +5066,7 @@
     {
       "scene": "intro",
       "kicker": "WorkWrapped 2026",
-      "headline": "Ready, Niamh? Here's your 2026",
+      "headline": "Ready, Alex? Here's your 2026",
       "footnote": "Built from your email, calendar, Teams chats, Teams channels, files, Planner and To Do. Not included this time: meeting transcripts. Some files history was incomplete, so a few figures are lower bounds.",
       "evidenceIds": [],
       "provenance": [
@@ -5074,7 +5074,7 @@
       ],
       "shareable": true,
       "data": {
-        "firstName": "Niamh",
+        "firstName": "Alex",
         "periodLabel": "2026",
         "tagline": "Your work. Your impact. Your year."
       },
@@ -6568,7 +6568,7 @@
             "confidence": "likely",
             "detail": "2 December: Thank you – Copilot pilot. You were credited with leading this. Documented outcome: 4 hours saved per user per week. Backed by 1 item (received email).",
             "projectName": "Copilot Pilot",
-            "quote": "Thank you Niamh for leading the Copilot pilot — fantastic work."
+            "quote": "Thank you Alex for leading the Copilot pilot — fantastic work."
           }
         ]
       },
@@ -6911,7 +6911,7 @@
     {
       "scene": "summary",
       "kicker": "Your year in one frame",
-      "headline": "Niamh's 2026, wrapped",
+      "headline": "Alex's 2026, wrapped",
       "footnote": "Collaborators are listed alphabetically.",
       "evidenceIds": [
         "evd_1f8t6pg",
@@ -6923,7 +6923,7 @@
       ],
       "shareable": true,
       "data": {
-        "firstName": "Niamh",
+        "firstName": "Alex",
         "periodLabel": "2026",
         "stats": [
           {

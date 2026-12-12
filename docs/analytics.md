@@ -110,7 +110,7 @@ research ≤ 8 — **targets and caps, never quotas**.
      known nouns (`120 pipelines`, `200 users`, `4 hours saved per user per week`); times, ticket ids,
      severities and versions are ignored.
    - **Contribution**: sent by you with "I led/coordinated/identified…" → led; sent by you → contributed;
-     "thank you Niamh for leading", "great work leading", "Niamh will lead" → led; credited by name or as
+     "thank you Alex for leading", "great work leading", "Alex will lead" → led; credited by name or as
      "you/your" in a small thread → contributed; on To of a small thread → participated; distribution
      list/broadcast → mentioned.
    - **De-duplication**: candidates merge (union-find) when they share a mail thread (≤ 14 days), or are the

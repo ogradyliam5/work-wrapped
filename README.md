@@ -4,14 +4,17 @@
 
 # WorkWrapped
 
-**Your year at work, told as a short animated story, built in your own browser from your own Microsoft 365.**
+### Your year at work, told as a short animated story.
+
+Built in each person's own browser, from their own Microsoft 365. Free to run, and no AI required.
 
 [![CI](https://github.com/ogradyliam5/work-wrapped/actions/workflows/ci.yml/badge.svg)](https://github.com/ogradyliam5/work-wrapped/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2A27D6.svg)](LICENSE)
+[![Runs on Azure Free tier](https://img.shields.io/badge/Azure-runs%20on%20the%20Free%20tier-2A27D6.svg)](#what-it-costs)
 
-[Try it](#try-it-in-a-minute) · [Deploy it](#deploy-to-your-organisation) · [Privacy](#privacy-by-design) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
+[What people see](#what-people-see) · [What gets installed](#what-gets-installed) · [Copilot add-on](#copilot-add-on-optional) · [Deploy it](#deploy-to-your-organisation) · [Privacy](#privacy-by-design) · [Questions](#questions-people-ask)
 
-<img src="docs/images/story.gif" alt="The sample year playing on a phone: an intro for Niamh, 3,087 moments of work in motion, 319 hours of scheduled meetings, 34 people across four circles of work, her top project, a highlight reel, the moment that defined her year and a summary card" width="320">
+<img src="docs/images/story.gif" alt="The sample year playing on a phone: an intro for Alex, thousands of moments of work in motion, hours of scheduled meetings, the people across four circles of work, the top project, a highlight reel, the moment that defined the year and a summary card" width="320">
 
 </div>
 
@@ -21,21 +24,34 @@ WorkWrapped reads a person's own mail metadata, calendar, Teams chats, files, Pl
 tasks, finds the projects, moments and people that shaped their year, and plays it back in up to 15
 short scenes they can check, correct and choose to share.
 
-- **For the person, not their manager.** It runs with their own sign-in and builds the story on their
-  device. WorkWrapped has no admin view: nobody else can open a story through it unless the person
-  shares it.
-- **Numbers you can check.** Every figure says how it was counted, and highlights link to the mail,
-  meetings and chats they came from. Meetings are "scheduled", never "attended"; message counts are
-  never presented as output.
-- **AI is optional.** The story is built with plain, explainable rules. With the Copilot add-on,
-  Microsoft 365 Copilot can suggest better wording, but it can't change a number or invent an
-  achievement.
-- **Free to run.** The Free tier costs nothing. Team is about €12 a month and Organisation about
-  €56–€170, for the whole organisation.
+| | |
+|---|---|
+| 🙋 **For the person, not their manager** | It runs with their own sign-in and builds the story on their device. There is no admin view: nobody else can open a story through WorkWrapped unless the person shares it. |
+| 🔢 **Numbers you can check** | Every figure says how it was counted, and highlights link to the mail, meetings and chats they came from. Meetings are "scheduled", never "attended"; message counts are never presented as output. |
+| 🧮 **No AI required** | The story is built with plain, explainable rules. The optional Copilot add-on can suggest better wording, but it can't change a number or invent an achievement. |
+| 💶 **Free to run** | The Free tier costs nothing. Team is about €12 a month and Organisation about €56–€170, for the whole organisation. There is no charge per person or per story. |
+
+## What people see
+
+| | |
+|---|---|
+| <img src="docs/images/setup.png" alt="Setup page: period choices with a custom period named 'Atlas launch', and a switch for each data source showing the Microsoft Graph permission it uses"> | **They choose what's read.** A calendar year, the last 12 or 6 months, or any dates with a name of their own ("Atlas launch", "First year in the team"). Each source can be switched off, and shows the permission it uses. Nothing is read until they press the button. |
+| <img src="docs/images/player-desktop.png" alt="The story player on a desktop: a tall story card showing the people Alex worked with across circles of work, with 'How we counted' open in a panel beside it"> | **A story, not a dashboard.** Tap, swipe or use the keyboard. On a desktop the card fills the window's height and "How we counted" opens beside it. Motion follows the reduced-motion setting and every scene has a text alternative. |
+| <img src="docs/images/report-hub.png" alt="Report hub for Alex's last 12 months, with highlights labelled by confidence and buttons to confirm, edit or hide each one"> | **Everything can be corrected.** Each highlight shows how sure WorkWrapped is and the evidence behind it. People confirm, edit or hide highlights, rename and merge projects, or pick the moment that defined their year; the story is rebuilt around their changes. |
+| <img src="docs/images/sources.png" alt="Sources and definitions tab: how much of each source was read, and how every number was counted"> | **Honest numbers.** Each source reports how much of it was read and any gaps, such as mail removed by a retention policy. Every number has its definition. |
+| <img src="docs/images/share.png" alt="Share page: a picture and an editable caption built from the chosen scenes, with buttons for a Teams channel or chat, Viva Engage and LinkedIn, above the list of scenes with a switch for each"> | **Sharing is a choice.** People pick the scenes that leave their device. They can download one self-contained HTML file, or post a picture and caption to a Teams channel or chat, Viva Engage or LinkedIn. WorkWrapped never posts for them and needs no extra permission: it opens the app, and they choose the audience and send. Nothing shared carries tracking, evidence links or message excerpts. |
+
+<div align="center">
+
+<img src="docs/images/share-card.png" alt="The picture WorkWrapped makes for a post: 'Alex's 2026' on a deep blue square with four highlights from the scenes Alex chose" width="360">
+
+*The picture made for a post, from the scenes the person chose.*
+
+</div>
 
 ## Try it in a minute
 
-No tenant needed: the sample year follows Niamh, a fictional colleague at the fictional Contoso.
+No tenant needed: the sample year follows Alex, a fictional colleague at the fictional Contoso.
 You need Node 22.13 or later.
 
 ```powershell
@@ -49,32 +65,102 @@ pnpm dev:web
 
 Open http://localhost:5173 and choose **Try it with a sample year**.
 
-## What people see
+## What gets installed
 
-| | |
+Everything is created inside your own Azure subscription and Microsoft 365 tenant. Nothing runs
+anywhere else, and you can remove all of it in three steps.
+
+| Where | What is created | What it does |
+|---|---|---|
+| **Azure**, in one resource group | **One App Service** (a plan and a web app) | Hands the web app's files to people's browsers, plus its settings (`/config.json`) and the Teams app package (`/teams-app.zip`). Without the Copilot add-on it is only a file server: people's browsers read Microsoft 365 directly, and the server isn't in that path. |
+| **Azure**, same resource group | **One managed identity** | Lets the server prove who it is to Microsoft Entra without a password, so there is no client secret to leak or rotate. |
+| **Microsoft Entra ID** | **One app registration**, "WorkWrapped" | Signs people in. Single tenant, with delegated permissions only: it can act only as the signed-in person and sees only what they can already see. |
+| **Teams** (you upload it) | **One app**, "My Wrapped" | A personal tab that opens the same web app inside Teams, Outlook and the Microsoft 365 app. Optional: people can use the web address instead. |
+| Organisation tier only | A small storage table, and autoscale | Progress of Copilot add-on builds (stage and counts, never content), so any server instance can answer. |
+
+**What is not installed**
+
+- No database, and no copy of anyone's mail, chats, files or stories.
+- No client secret or stored password.
+- No AI model or AI service. Stories are built by rules that run in the browser.
+- No admin console, no reporting on staff, no bulk export.
+- No application permissions, so nothing can read a mailbox in the background.
+
+**Where each thing lives**
+
+| Thing | Where it lives |
 |---|---|
-| <img src="docs/images/setup.png" alt="Setup page: period choices with a custom period named 'Atlas launch', and a switch for each data source showing the Microsoft Graph permission it uses"> | **They choose what's read.** A calendar year, the last 12 or 6 months, or any dates with a name of their own ("Atlas launch", "First year in the team"). Each source can be switched off, and shows the permission it uses. Nothing is read until they press the button. |
-| <img src="docs/images/player-desktop.png" alt="The story player on a desktop: a tall story card showing 34 people across 4 circles of work, with 'How we counted' open in a panel beside it"> | **A story, not a dashboard.** Tap, swipe or use the keyboard. On a desktop the card fills the window's height and "How we counted" opens beside it. Motion follows the reduced-motion setting and every scene has a text alternative. |
-| <img src="docs/images/report-hub.png" alt="Report hub: 'Niamh's last 12 months', with highlights labelled by confidence and buttons to confirm, edit or hide each one"> | **Everything can be corrected.** Each highlight shows how sure WorkWrapped is and the evidence behind it. People confirm, edit or hide highlights, rename and merge projects, or pick the moment that defined their year; the story is rebuilt around their changes. |
-| <img src="docs/images/sources.png" alt="Sources and definitions tab: how much of each source was read, and how every number was counted"> | **Honest numbers.** Each source reports how much of it was read and any gaps, such as mail removed by a retention policy. Every number has its definition. |
-| <img src="docs/images/share.png" alt="Share page: a list of scenes with switches, a picture and caption built from the chosen scenes, and buttons for a Teams channel or chat, Viva Engage and LinkedIn"> | **Sharing is a choice.** People pick the scenes that leave their device. They can download one self-contained HTML file, or post a picture and caption to a Teams channel or chat, Viva Engage or LinkedIn. WorkWrapped never posts for them and needs no extra permission: it opens the app, and they choose the audience and send. Nothing shared carries tracking, evidence links or message excerpts. |
+| Mail, calendar, chats, files, tasks | Where they already are, in Microsoft 365. The person's browser reads them and keeps no copy. |
+| The finished story | The person's own browser and, if they choose, their own OneDrive (`/WorkWrapped`). They can delete it at any time. |
+| Sign-in tokens | The person's browser. The server stores none. |
+| On the server | The app's files and its settings. No content and no tokens at rest. |
+
+The permissions it asks for are [listed one by one, with the reason for each](docs/deployment.md#permissions-workwrapped-asks-for).
+[Removing it](docs/deployment.md#removing-workwrapped) means deleting the Teams app, the resource group and the app registration.
+
+## Copilot add-on (optional)
+
+WorkWrapped is complete without it. The add-on is for organisations that have Microsoft 365 Copilot
+and want people to be able to ask for their story in Copilot chat.
+
+| | Without the add-on | With the add-on |
+|---|---|---|
+| **Where people open it** | The web address, or the **My Wrapped** tab in Teams | The same, plus by asking in Microsoft 365 Copilot chat |
+| **Where the story is built** | On the person's own device | For a story asked for in Copilot: on your own App Service, in memory, on the person's behalf. The data is dropped when the build ends. |
+| **Where it's saved** | The person's browser, and their OneDrive if they choose | The person's OneDrive |
+| **What AI does** | Nothing. No AI is involved. | Copilot holds the conversation and can suggest clearer wording. Each suggestion is checked against the facts before it's applied, and numbers are off-limits to it. The story itself is still built by the same rules. |
+| **Licence needed** | Microsoft 365 | A Microsoft 365 Copilot licence, only for the people who use it in Copilot chat. Everyone else carries on as before. |
+| **Extra Azure resources** | | None. It runs on the same App Service. |
+| **Extra setup** | | One guided step, about ten minutes (below). |
+
+**What it looks like in Copilot chat**
+
+1. The person adds the WorkWrapped agent and says "Open my Wrapped".
+2. The agent asks which period, and whether to read metadata only or short previews too.
+3. Copilot shows exactly what it is about to run and waits for the person to confirm.
+4. A progress card counts up as their year is read: emails, meetings, chat messages, files.
+5. The story plays in the chat, with **Play full screen** and **Export**.
+
+This was run end to end in a real tenant in December 2026, on the Free tier.
+
+**Setting it up.** Tick the Copilot box in the deployment form. It needs one guided step after
+deploying, because Microsoft requires single sign-on for Copilot to be registered in the Teams
+Developer Portal: the deployment's outputs link to the page and list the values to enter, and you
+then deploy again with the two values it gives back ([how](docs/deployment.md#the-copilot-add-on)).
+Then download `/teams-app.zip` again, upload the new version in the Teams admin center, and check
+under **Agents** in the Microsoft 365 admin center that WorkWrapped is available to the people you
+chose.
 
 ## Deploy to your organisation
 
-Everything runs in your own Azure subscription and Microsoft 365 tenant: one App Service that serves
-the app, one app registration with delegated permissions only, and a Teams app you upload. No
-resource stores anyone's mail, chats, files or stories, and there are no client secrets.
+About 15 minutes, from a button. You need an Azure subscription and someone who can grant admin
+consent ([the roles, task by task](docs/deployment.md#roles-you-need)).
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.1.0%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.1.0%2Finfra%2FcreateUiDefinition.json)
 
-The button opens a step-by-step form in the Azure portal. You say roughly how many people will use
-it and whether you want the Copilot add-on; it recommends a tier and shows the monthly estimate,
-which you can change. Free is the default.
+<img src="docs/images/deploy.gif" alt="The whole deployment in about half a minute: the Deploy to Azure button, the four-step form recommending Free for 50 people, the finished deployment's Outputs, the nextStepCommand pasted into Azure Cloud Shell, Cloud Shell asking to sign in once more with a code, 'WorkWrapped is deployed' with the next steps, and the live landing page" width="100%">
 
-Because the Azure portal cannot create Microsoft Graph resources directly, the button deploys the
-Azure resources (App Service and managed identity) and outputs a single `nextStepCommand` line: click
-the **Cloud Shell** (`>_`) icon at the top of the Azure portal and paste it to create the Microsoft
-Entra app registration and print your admin consent link.
+*A real deployment into a test tenant, start to finish (identifiers covered).*
+
+1. **Click the button and answer two questions.** The form asks roughly how many people will use it
+   and whether you want the Copilot add-on. It recommends a tier and shows the monthly estimate, which
+   you can change. Free is the default. This creates the App Service and its managed identity.
+2. **Paste one line into Cloud Shell.** The Azure portal can't create the Microsoft Entra app
+   registration itself, so the finished deployment's **Outputs** give you a single `nextStepCommand`
+   line. Click the **Cloud Shell** (`>_`) icon at the top of the portal and paste it. It asks you to
+   sign in once more with a code (Microsoft Graph doesn't accept Cloud Shell's automatic sign-in for
+   app registrations), runs for about a minute, and prints your admin consent link, the app's address
+   and the Teams app package's address.
+3. **Grant admin consent** with the link it prints. Microsoft's default consent policy doesn't let
+   people approve mail, calendar or file access themselves.
+4. **Upload the Teams app** (optional). Download it from `https://<your app>/teams-app.zip`, upload
+   it in the Teams admin center and pin it for a pilot group with a setup policy. Staff then see
+   **My Wrapped** in Teams. Or just share the web address. Adding Copilot? Finish
+   [its step](#copilot-add-on-optional) first, so the package includes the agent.
+5. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
+   the questions staff ask, and a summary for your data protection officer.
+
+### What it costs
 
 | Tier | Roughly for | What it deploys | Per month |
 |---|---|---|---|
@@ -88,30 +174,12 @@ change tier later, use **Redeploy** on the deployment in the Azure portal, or ru
 script with `-Tier`: both keep your Entra registration, custom domain and Copilot settings. Clicking
 the button afresh starts from the defaults.
 
-**<img src="docs/images/deploy.gif" alt="The whole deployment in about half a minute: the Deploy to Azure button, the four-step form recommending Free for 50 people, the finished deployment's Outputs, the nextStepCommand pasted into Azure Cloud Shell, Cloud Shell asking to sign in once more with a code, 'WorkWrapped is deployed' with the next steps, and the live landing page" width="100%">
+### Prefer one terminal step?
 
-*A real deployment into a test tenant, start to finish (identifiers blurred).*
-
-Then, in about 15 minutes:**
-
-1. **Finish the Entra app registration** by pasting `nextStepCommand` from the portal deployment's
-   **Outputs** into Azure Cloud Shell (`>_` at the top of the portal). It asks you to sign in once more
-   with a code (Microsoft Graph doesn't accept Cloud Shell's automatic sign-in for app registrations),
-   then runs in about a minute and prints `adminConsentUrl`, `appUrl` and `teamsAppPackageUrl`.
-2. **Grant admin consent** with the `adminConsentUrl` link it prints. Microsoft's default consent
-   policy doesn't let people approve mail, calendar or file access themselves.
-3. **Upload the Teams app.** Download it from `teamsAppPackageUrl` (`https://<your app>/teams-app.zip`),
-   upload it in the Teams admin center and pin it for a pilot group with a setup policy. Staff then
-   see **My Wrapped** in Teams. Or just share the web address. Adding Copilot? Finish its step below
-   first, so the package includes the agent.
-4. **Tell people.** The [rollout kit](docs/rollout-kit.md) has an announcement to paste, answers to
-   the questions staff ask, and a summary for your data protection officer.
-
-Prefer to do both Azure and Entra in one terminal step? Open [Azure Cloud Shell](https://shell.azure.com)
-(PowerShell) and paste:
+Open [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1 | iex
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.1.0/deploy/install.ps1 | iex
 ```
 
 It asks the same headcount and Copilot questions, handles 0 Free (F1) quota by offering another
@@ -120,28 +188,13 @@ tag and run `./deploy/deploy.ps1 -WhatIf`:
 
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git; cd work-wrapped
-git checkout v1.0.3                  # a release: its template runs its own package
+git checkout v1.1.0                  # a release: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf          # see what it would do, then run with -Tier free|team|organisation
 ```
 
 Some parts haven't been tried in a real tenant yet, such as App Service fetching the release package
 from GitHub. The deployment guide [lists each one with its fallback](docs/deployment.md#not-yet-verified-in-a-real-tenant),
-along with the roles you need, each permission explained, updating and removing it.
-
-## Copilot add-on (optional)
-
-With the add-on, people with a Microsoft 365 Copilot licence can ask for their story in Copilot chat
-and play it there. Your own App Service builds it on their behalf, in memory, with the same rules as
-the browser, and saves it to their OneDrive. Copilot can also suggest clearer wording for the story
-and its project names; each change is checked against the facts before it's applied, and numbers
-are off-limits to it. Everyone else uses the web app or the Teams tab as before.
-
-It needs one guided step after deploying, because Microsoft requires single sign-on for Copilot to be
-registered in the Teams Developer Portal: the deployment's outputs link to the page and list the
-values to enter, and you then deploy again with the two values it gives back
-([how](docs/deployment.md#the-copilot-add-on)). Then download `/teams-app.zip` again, upload the new
-version in the Teams admin center, and check under **Agents** in the Microsoft 365 admin center that
-WorkWrapped is available to the people you chose.
+along with each permission explained, updating and removing it.
 
 ## Privacy by design
 
@@ -195,6 +248,62 @@ flowchart LR
 [architecture.md](docs/architecture.md) has the details, and [status.md](docs/status.md) what has been
 verified so far.
 
+## Questions people ask
+
+<details>
+<summary><b>Does it use AI?</b></summary>
+
+Not unless you add the Copilot option. Stories are built by plain rules you can read in this
+repository, and every number says how it was counted. With the Copilot add-on, Copilot can suggest
+wording; it can't change a number or add an achievement.
+</details>
+
+<details>
+<summary><b>Can a manager or IT see someone's story?</b></summary>
+
+Not through WorkWrapped: it has no admin view and no way to open someone else's story. A copy a
+person saves to their OneDrive is a file like any other there, so your organisation's usual
+compliance tools (retention, eDiscovery) apply to it.
+</details>
+
+<details>
+<summary><b>Does any data leave our tenant?</b></summary>
+
+No personal data does. The browser reads Microsoft 365 with the person's own sign-in, and the story stays in their
+browser or their OneDrive. The App Service is in your own Azure subscription. Data leaves only if
+a person chooses to share scenes themselves.
+</details>
+
+<details>
+<summary><b>What does it cost per person?</b></summary>
+
+Nothing per person. You pay only for the App Service tier you pick: €0 on Free, about €12 a month on
+Team, about €56–€170 on Organisation. Free pauses for the rest of the day if its daily quota runs out
+and never bills.
+</details>
+
+<details>
+<summary><b>Do people need a Copilot licence?</b></summary>
+
+No. Only people who want to ask for their story inside Microsoft 365 Copilot chat need one, and only
+if you turned the add-on on.
+</details>
+
+<details>
+<summary><b>Is it used to measure performance?</b></summary>
+
+No. There are no scores, no rankings and no comparison between
+people. Meetings are "scheduled", never "attended", and message counts are never presented as output.
+</details>
+
+<details>
+<summary><b>How do we remove it?</b></summary>
+
+Delete the Teams app, the Azure resource group and the app registration
+([the steps](docs/deployment.md#removing-workwrapped)). People's stories are their own files;
+WorkWrapped never kept a central copy.
+</details>
+
 ## Scales to heavy mailboxes
 
 Built for people with hundreds of thousands of emails and files a year. It is tested against a
@@ -246,4 +355,5 @@ every change has to respect.
 ## Licence
 
 [MIT](LICENSE). WorkWrapped is an independent project and isn't affiliated with or endorsed by
-Microsoft. The screenshots show the sample year: the people and the company are fictional.
+Microsoft. The screenshots show the sample year: the people and the company are fictional. The
+deployment recording is of a test tenant.

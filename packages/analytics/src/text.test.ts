@@ -17,7 +17,7 @@ describe("text", () => {
     expect(contentTokens("Quick question")).toEqual([]);
     expect(contentTokens("Friday catch-up")).toEqual([]);
     expect(contentTokens("Lakehouse: medallion layer naming conventions")).toEqual(["lakehouse", "medallion", "layer", "naming", "conventions"]);
-    expect(contentTokens("Niamh / Declan 1:1", new Set(["niamh", "declan"]))).toEqual([]);
+    expect(contentTokens("Alex / Declan 1:1", new Set(["alex", "declan"]))).toEqual([]);
     expect(contentTokens("Sev1 post-incident review")).toEqual(["sev", "post", "incident"]);
   });
 

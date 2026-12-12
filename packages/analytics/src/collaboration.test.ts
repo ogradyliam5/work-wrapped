@@ -42,7 +42,7 @@ describe("direct interaction rules", () => {
   });
 
   it("treats your other accounts (same display name as you) as you, not as a collaborator", () => {
-    const alias = person("niamh-personal", { email: "niamh.k@gmail.example", name: "Niamh Kelly" });
+    const alias = person("alex-personal", { email: "alex.k@gmail.example", name: "Alex Kelly" });
     const ds = dataset({
       mail: [
         mail({ at: "2026-02-02T10:00:00Z", subject: "note to self", to: [alias] }),
@@ -53,11 +53,11 @@ describe("direct interaction rules", () => {
   });
 
   it("never counts apps, notetakers, brands, test accounts or your own other accounts as collaborators", () => {
-    const upn = "niamhkelly7_example.org#ext#@niamhkelly7example.onmicrosoft.com";
+    const upn = "alexkelly7_example.org#ext#@alexkelly7example.onmicrosoft.com";
     const fakes = [
       { name: "Microsoft Power Automate", email: "flow-noreply@microsoft.com" },
       { name: "Microsoft Power Automate" },
-      { name: "Fireflies.ai Notetaker Niamh", email: "fred@fireflies.ai" },
+      { name: "Fireflies.ai Notetaker Alex", email: "fred@fireflies.ai" },
       { name: "Fireflies.ai", email: "hello@fireflies.ai" },
       { name: "Microsoft", email: "microsoft@email.microsoft.com" },
       { name: "Loom", email: "hello@loom.com" },
@@ -65,8 +65,8 @@ describe("direct interaction rules", () => {
       // Your own guest identity (personal account), an unnamed address with your first name + surname,
       // and another work address listed in your aliases
       { name: upn, email: upn },
-      { name: "kelly.niamh@otherco.com", email: "kelly.niamh@otherco.com" },
-      { name: "niamh@otherco.ie", email: "niamh@otherco.ie" },
+      { name: "kelly.alex@otherco.com", email: "kelly.alex@otherco.com" },
+      { name: "alex@otherco.ie", email: "alex@otherco.ie" },
     ].map((x, i) => ({ id: `fake-${i}`, kind: "person" as const, ...x }));
     const real = [
       person("siobhan", { email: "siobhan.byrne@contoso.com", name: "Siobhan Byrne" }),
@@ -79,7 +79,7 @@ describe("direct interaction rules", () => {
       meetings: [...fakes, ...real].map((x, i) => meeting({ start: `2026-03-${String(i + 2).padStart(2, "0")}T09:00:00Z`, subject: `1:1 ${i}`, attendees: [x] })),
       mail: [...fakes, ...real].map((x, i) => mail({ at: `2026-04-${String(i + 2).padStart(2, "0")}T09:00:00Z`, subject: `note ${i}`, to: [x] })),
     });
-    ds.user.aliases = ["niamh.kelly@contoso.com", "niamh@otherco.ie"];
+    ds.user.aliases = ["alex.kelly@contoso.com", "alex@otherco.ie"];
     const { collaborators } = buildCollaboration(ds);
     expect(collaborators.map((x) => x.displayName).sort()).toEqual(["Adele Vance", "Priya Shah", "Sam Test-Smith", "Satya Nadella", "Siobhan Byrne"]);
     expect(collaborators.some((x) => /#ext#/i.test(`${x.displayName} ${x.email ?? ""}`))).toBe(false);

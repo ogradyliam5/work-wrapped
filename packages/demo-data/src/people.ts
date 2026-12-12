@@ -27,7 +27,7 @@ const c = (key: string, name: string, team: string, email?: string, kind: Person
       .join(".")}@contoso.com`,
 });
 
-export const ME: CastMember = c("me", "Niamh Kelly", "architecture");
+export const ME: CastMember = c("me", "Alex Kelly", "architecture");
 
 export const CAST: CastMember[] = [
   // Leadership & architecture

@@ -1,5 +1,5 @@
 /**
- * Rich, hand-written report for a fictional persona: Niamh Byrne, a solutions lead at
+ * Rich, hand-written report for a fictional persona: Alex Byrne, a solutions lead at
  * Contoso (fictional), reporting period 2026. Analytics-only mode (no AI narrative), with
  * every scene type supportable. It deliberately also contains events that must NEVER be
  * shown (planned, negated, contradicted, rejected, disputed, hidden, on a hidden project).
@@ -170,14 +170,14 @@ const activityByMonth = [1020, 1180, 1650, 1210, 1340, 1190, 820, 610, 1290, 148
 
 const raw: StoryReport = {
   schemaVersion: "1.0.0",
-  reportId: "rpt-niamh-2026",
-  runId: "run-niamh-2026-a",
+  reportId: "rpt-alex-2026",
+  runId: "run-alex-2026-a",
   version: 3,
   user: {
-    id: "u-niamh",
-    displayName: "Niamh Byrne",
-    firstName: "Niamh",
-    mail: "niamh.byrne@contoso.com",
+    id: "u-alex",
+    displayName: "Alex Byrne",
+    firstName: "Alex",
+    mail: "alex.byrne@contoso.com",
     timeZone: "Europe/Dublin",
     locale: "en-IE",
     homeDomains: ["contoso.com"],
@@ -227,7 +227,7 @@ const raw: StoryReport = {
   timeline,
   narrative: { projectStories: {}, lookingAhead: [] },
   evidence: evidenceFor(events, projects, {
-    "ev-e-recog-cio-1": "Huge thanks to Niamh and the whole team for a calm, well-run cutover weekend.",
+    "ev-e-recog-cio-1": "Huge thanks to Alex and the whole team for a calm, well-run cutover weekend.",
   }),
   appliedPatchIds: [],
   costs: [],

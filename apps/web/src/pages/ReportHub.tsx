@@ -7,7 +7,7 @@ import { deleteReportLocally, isOutdated, loadReport, loadVersions, reportSource
 import { chooseDefiningAchievement, editEvent, hideProject, mergeProjects, renameProject, setEventReview } from "../lib/review";
 import { go } from "../router";
 
-/** "Niamh's 2026", "Niamh's last 12 months", "Niamh's promotion period". */
+/** "Alex's 2026", "Alex's last 12 months", "Alex's promotion period". */
 export function hubTitle(firstName: string, period: Pick<ReportingPeriod, "kind" | "label" | "end"> & { name?: string }): string {
   return `${firstName}'s ${periodWords(period).bare}`;
 }

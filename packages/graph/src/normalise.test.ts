@@ -103,7 +103,7 @@ describe("people heuristics", () => {
     [{ name: "Workflows", isApplication: true }, "bot"],
     // Real-world senders that used to surface as collaborators
     [{ name: "Microsoft Power Automate", email: "flow-noreply@microsoft.com" }, "bot"],
-    [{ name: "Fireflies.ai Notetaker Niamh", email: "fred@fireflies.ai" }, "bot"],
+    [{ name: "Fireflies.ai Notetaker Alex", email: "fred@fireflies.ai" }, "bot"],
     [{ name: "Fireflies.ai", email: "hello@fireflies.ai" }, "organisation"],
     [{ name: "Loom", email: "hello@loom.com" }, "organisation"],
     [{ name: "Test User", email: "testuser1@contoso.com" }, "service"],

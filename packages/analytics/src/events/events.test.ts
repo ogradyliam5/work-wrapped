@@ -29,11 +29,11 @@ describe("assertion detection", () => {
     ["We didn't launch the portal.", "launch", "negated"],
     ["We went live this morning!", "go-live", "completed"],
     ["The new Atlas customer portal is live in production for all Fabrikam users.", "go-live", "completed"],
-    ["Congratulations Niamh and team on the successful launch of the Atlas portal.", "launch", "completed"],
+    ["Congratulations Alex and team on the successful launch of the Atlas portal.", "launch", "completed"],
     ["The lakehouse migration is complete: all 120 pipelines have been migrated.", "completion", "completed"],
     ["The contract has been awarded to Northwind Traders.", "contract-award", "completed"],
-    ["I'm delighted to announce that Niamh will lead the Platform Guild from July.", "new-responsibility", "completed"],
-    ["Niamh will lead the Platform Guild from July.", "new-responsibility", "planned"],
+    ["I'm delighted to announce that Alex will lead the Platform Guild from July.", "new-responsibility", "completed"],
+    ["Alex will lead the Platform Guild from July.", "new-responsibility", "planned"],
     ["Revenue of €2m expected in year one.", "revenue", "planned"],
     ["Atlas go-live timing", "go-live", "unknown"],
     ["Early results suggest a 40% reduction in onboarding time.", "quantified-improvement", "completed"],
@@ -82,7 +82,7 @@ describe("extractEvents", () => {
   const ds = dataset({
     mail: [
       mail({ at: "2026-06-13T06:05:00Z", subject: "Portal is live in production", body: "We went live this morning! I coordinated the overnight cutover.", to: [sarah, tomas], conversationId: "c1" }),
-      mail({ at: "2026-06-13T09:05:00Z", subject: "RE: Portal is live in production", from: declan, to: [ME, sarah], body: "Congratulations Niamh — great work leading the cutover.", conversationId: "c1" }),
+      mail({ at: "2026-06-13T09:05:00Z", subject: "RE: Portal is live in production", from: declan, to: [ME, sarah], body: "Congratulations Alex — great work leading the cutover.", conversationId: "c1" }),
       mail({ at: "2026-05-22T10:00:00Z", subject: "Portal go-live timing", body: "We plan to go live next Friday.", to: [sarah] }),
       mail({ at: "2026-11-20T10:00:00Z", subject: "Mobile app is live", body: "The mobile app went live today.", to: [sarah] }),
       mail({ at: "2026-03-01T10:00:00Z", subject: "Build succeeded: portal-ci #12", from: bot, isAutomated: true }),

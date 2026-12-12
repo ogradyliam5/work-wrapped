@@ -12,7 +12,7 @@ import type {
   TaskRecord,
 } from "@workwrapped/schema";
 
-export const ME: Person = { id: "aad-me", email: "niamh.kelly@contoso.com", name: "Niamh Kelly", kind: "person", isMe: true };
+export const ME: Person = { id: "aad-me", email: "alex.kelly@contoso.com", name: "Alex Kelly", kind: "person", isMe: true };
 
 export function person(key: string, opts: { domain?: string; kind?: Person["kind"]; email?: string; name?: string } = {}): Person {
   const name = opts.name ?? key.charAt(0).toUpperCase() + key.slice(1) + " Tester";
@@ -169,7 +169,7 @@ export function dataset(
   const end = parts.end ?? "2026-12-31";
   const tz = parts.timeZone ?? "Europe/Dublin";
   return {
-    user: { id: "aad-me", displayName: "Niamh Kelly", firstName: "Niamh", mail: "niamh.kelly@contoso.com", timeZone: tz, locale: "en-IE", homeDomains: ["contoso.com"] },
+    user: { id: "aad-me", displayName: "Alex Kelly", firstName: "Alex", mail: "alex.kelly@contoso.com", timeZone: tz, locale: "en-IE", homeDomains: ["contoso.com"] },
     period: { kind: "calendar-year", start, end, timeZone: tz, label: start.slice(0, 4) },
     acquiredAt: `${end}T18:00:00.000Z`,
     coverage: ALL.map((source) => ({

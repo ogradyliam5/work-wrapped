@@ -134,7 +134,7 @@ calendar, chat or files access themselves, so without admin consent staff see "N
 
 ## Option A: Deploy to Azure (Azure portal)
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.0.3%2Finfra%2FcreateUiDefinition.json)
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.1.0%2Finfra%2Fportal.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fogradyliam5%2Fwork-wrapped%2Fv1.1.0%2Finfra%2FcreateUiDefinition.json)
 
 The button opens a step-by-step form in the Azure portal using `infra/portal.json` (Azure resources only — App Service,
 managed identity, optional custom domain, and Organisation Table storage/autoscale):
@@ -177,7 +177,7 @@ To deploy both the Azure resources and the Entra app registration in a single te
 [Azure Cloud Shell](https://shell.azure.com) (PowerShell) and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1 | iex
+irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.1.0/deploy/install.ps1 | iex
 ```
 
 The installer walks through the same choices in your terminal (headcount, Copilot add-on, recommended tier with monthly
@@ -197,7 +197,7 @@ To skip the prompts (for example when changing tier or finishing Copilot single 
 every option you don't pass is kept from the last deployment:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -Tier team
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.1.0/deploy/install.ps1))) -Tier team
 ```
 
 ### Inspecting first or running deploy.ps1 directly
@@ -208,7 +208,7 @@ If you prefer to clone the release tag and inspect the template or run `-WhatIf`
 ```powershell
 git clone https://github.com/ogradyliam5/work-wrapped.git
 cd work-wrapped
-git checkout v1.0.3                       # a release tag: its template runs its own package
+git checkout v1.1.0                       # a release tag: its template runs its own package
 ./deploy/deploy.ps1 -WhatIf               # what it would do (Azure resources only; see below)
 ./deploy/deploy.ps1 -Tier team            # or free (default) or organisation; add -CopilotAddOn
 ```
@@ -292,7 +292,7 @@ after the deployment:
    - **Scope**: `api://<tenant id>/<registration unique name>/access_as_user`
 2. Save, and copy the **Microsoft Entra SSO registration ID** and the **Application ID URI** it shows.
 3. Deploy again with those two values from Cloud Shell:
-   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
+   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.1.0/deploy/install.ps1))) -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
    (or `./deploy/deploy.ps1 -CopilotAddOn -CopilotSsoApplicationIdUri <Application ID URI> -CopilotAuthConfigId <registration ID>`
    from a cloned checkout).
    This adds the Application ID URI to the registration, lets the server accept Copilot's tokens and puts the agent
@@ -332,7 +332,7 @@ default one (which Azure refuses for resources that already exist), and the cust
 sign-on values to off. So:
 
 - **Cloud Shell: pass only what changes**, for example:
-  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.0.3/deploy/install.ps1))) -Tier organisation`
+  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ogradyliam5/work-wrapped/v1.1.0/deploy/install.ps1))) -Tier organisation`
   (or `./deploy/deploy.ps1 -Tier organisation` from a checkout). `deploy/deploy.ps1` takes every value you don't pass
   from the newest deployment of this template in the group (portal or script) and the region from the existing resource
   group, and prints the values it kept. To turn something off, pass it: `-CopilotAddOn:$false`, `-CustomDomain ""`.

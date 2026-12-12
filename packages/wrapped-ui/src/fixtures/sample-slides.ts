@@ -1,7 +1,7 @@
 import type { Evidence, WrappedSlide } from "@workwrapped/schema";
 
 /**
- * Fixture: Niamh Brennan, Senior Product Operations Lead at Contoso (fictional), 2026.
+ * Fixture: Alex Brennan, Senior Product Operations Lead at Contoso (fictional), 2026.
  * Covers all 24 scenes with realistic, honest copy: counts say what was counted,
  * quantities cite where they came from, and uncertain moments are marked as such.
  */
@@ -19,7 +19,7 @@ export const sampleSlides: WrappedSlide[] = [
     evidenceIds: [],
     provenance: ["deterministic"],
     shareable: false,
-    data: { firstName: "Niamh", periodLabel: "2026", tagline: "Your work. Your impact. Your year." },
+    data: { firstName: "Alex", periodLabel: "2026", tagline: "Your work. Your impact. Your year." },
   },
   {
     id: "s02-motion",
@@ -438,7 +438,7 @@ export const sampleSlides: WrappedSlide[] = [
           title: "Kudos after go-live",
           type: "recognition",
           confidence: "confirmed",
-          quote: "Harbour was the smoothest launch we've had in five years. Niamh's runbook is the reason why.",
+          quote: "Harbour was the smoothest launch we've had in five years. Alex's runbook is the reason why.",
           from: "Marcus Lindqvist, CTO",
         },
         {
@@ -613,12 +613,12 @@ export const sampleSlides: WrappedSlide[] = [
     scene: "summary",
     palette: "aurora",
     kicker: "Your 2026, wrapped",
-    headline: "Niamh's 2026 at work",
+    headline: "Alex's 2026 at work",
     evidenceIds: [],
     provenance: ["deterministic"],
     shareable: true,
     data: {
-      firstName: "Niamh",
+      firstName: "Alex",
       periodLabel: "2026",
       stats: [
         { label: "Pieces of work in motion", value: "14,286" },
@@ -713,7 +713,7 @@ export const sampleEvidence: Evidence[] = [
     title: "Ops community channel post",
     authorRelationship: "mentioned",
     occurredAt: "2026-11-21T08:00:00Z",
-    excerpt: "Great hackathon yesterday, thanks Niamh for pulling it together!",
+    excerpt: "Great hackathon yesterday, thanks Alex for pulling it together!",
     accessStatus: "accessible",
     lastVerifiedAt: "2026-12-05T10:00:00Z",
     provider: "analytics",
@@ -725,7 +725,7 @@ export const sampleEvidence: Evidence[] = [
     title: "RE: Harbour is live",
     authorRelationship: "recipient",
     occurredAt: "2026-09-16T08:30:00Z",
-    excerpt: "Harbour was the smoothest launch we've had in five years. Niamh's runbook is the reason why.",
+    excerpt: "Harbour was the smoothest launch we've had in five years. Alex's runbook is the reason why.",
     accessStatus: "accessible",
     lastVerifiedAt: "2026-12-05T10:00:00Z",
     provider: "analytics",

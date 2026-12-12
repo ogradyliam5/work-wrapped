@@ -78,7 +78,7 @@ gives every scene the right words for the period:
 - "Year" wording ("You grew this year, too") is used only for a calendar year or the last 12 months;
   other periods read "in this period".
 - The Intro and Summary show the year of the period's end in the dot-matrix display, and the
-  report hub's title reads "Niamh's last 12 months", "Niamh's 2026" or "Niamh's Atlas launch".
+  report hub's title reads "Alex's last 12 months", "Alex's 2026" or "Alex's Atlas launch".
 
 ## Copy
 
@@ -183,7 +183,7 @@ defining-achievement.
 
 ## Fixtures
 
-- `src/fixtures/report.fixture.ts`: **Niamh Byrne at Contoso, 2026**. This is a rich,
+- `src/fixtures/report.fixture.ts`: **Alex Byrne at Contoso, 2026**. This is a rich,
   analytics-only report that supports all 24 scenes. It also holds planned, negated,
   contradicted, rejected, disputed, hidden, user-rejected, proposed, unverified and
   hidden-project events. None of these may ever appear in a slide.

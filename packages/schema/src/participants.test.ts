@@ -9,8 +9,8 @@ describe("classifyParticipant: real-world non-people", () => {
     ["Microsoft Power Automate", "flow-noreply@microsoft.com", "bot"],
     ["Microsoft Power Automate", undefined, "bot"],
     // AI meeting notetaker invited to meetings; its name contains a person's first name, the notetaker rule wins
-    ["Fireflies.ai Notetaker Niamh", "fred@fireflies.ai", "bot"],
-    ["Fireflies.ai Notetaker Niamh", undefined, "bot"],
+    ["Fireflies.ai Notetaker Alex", "fred@fireflies.ai", "bot"],
+    ["Fireflies.ai Notetaker Alex", undefined, "bot"],
     // Brand senders
     ["Fireflies.ai", "hello@fireflies.ai", "organisation"],
     ["Fireflies.ai", undefined, "organisation"],

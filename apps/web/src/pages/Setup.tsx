@@ -90,7 +90,7 @@ export function Setup({ source, year }: { source: "demo" | "graph"; year?: numbe
         <h1 className="title">{source === "demo" ? "Explore a sample year" : "Set up your Wrapped"}</h1>
         <p className="lede">
           {source === "demo"
-            ? "You'll see the full experience using a fictional colleague, Niamh, at the fictional company Contoso. No Microsoft 365 data is read."
+            ? "You'll see the full experience using a fictional colleague, Alex, at the fictional company Contoso. No Microsoft 365 data is read."
             : "Choose the period and what WorkWrapped may look at. Generation starts only when you press the button, and everything is analysed in this browser."}
         </p>
 

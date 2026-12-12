@@ -341,7 +341,7 @@ describe("options and narrative", () => {
     r.mode = "standard";
     r.providersApplied = ["analytics", "copilot-chat-api"];
     r.narrative = {
-      intro: { text: "Niamh, this was the year Atlas came to life — and you were at the heart of it, from the first pilot in Cork to the June cutover.", provider: "copilot-chat-api", provenance: "included-ai" },
+      intro: { text: "Alex, this was the year Atlas came to life — and you were at the heart of it, from the first pilot in Cork to the June cutover.", provider: "copilot-chat-api", provenance: "included-ai" },
       yearSummary: { text: "A year of launches and new connections.", provider: "copilot-chat-api", provenance: "included-ai" },
       projectStories: { "p-atlas-pilot": { text: "Atlas grew from a Cork pilot into a fourteen-office platform.", provider: "copilot-chat-api", provenance: "included-ai" } },
       lookingAhead: [

@@ -1,6 +1,6 @@
 README images
 
-Every image here shows the sample year only: Niamh, a fictional colleague at the fictional Contoso.
+Every image here shows the sample year only: Alex, a fictional colleague at the fictional Contoso.
 Never add a screenshot of real data, a real tenant or a real person. The one exception is deploy.gif,
 a real deployment into a test tenant: every tenant, subscription and client id, host name and account
 name in it is covered with a solid box. Check each frame before replacing it.
@@ -10,7 +10,8 @@ name in it is covered with a solid box. Check each frame before replacing it.
   player-desktop.png   the desktop player, with "How we counted" open beside the card
   report-hub.png       the report hub (highlights)
   sources.png          the report hub's "Sources and definitions" tab
-  share.png            the share page
+  share.png            the share page, with the post panel and four scenes chosen
+  share-card.png       the picture made for a post (1080 x 1080)
   story.gif            eight scenes of the sample year on a phone, looping (the README's capture)
   story.mp4            the same capture as a video, sharper, for posts
   deploy.gif           the deployment, from the Deploy to Azure button to the live site (assembled by
@@ -26,7 +27,7 @@ Regenerating them
 
   2. In another terminal, from the repository root:
 
-       npx tsx scripts/readme-screenshots.ts http://localhost:5173    (the six PNGs)
+       npx tsx scripts/readme-screenshots.ts http://localhost:5173    (the seven PNGs)
        npx tsx scripts/readme-capture.ts http://localhost:5173        (story.gif and story.mp4)
 
      readme-capture.ts needs ffmpeg on the PATH. It fails if story.gif reaches 8 MB; lower GIF_WIDTH,
