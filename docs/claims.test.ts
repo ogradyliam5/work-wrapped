@@ -77,6 +77,15 @@ describe("public claims", () => {
     expect(copilot).toMatch(/\*\*Agents\*\*/);
   });
 
+  it("says what the Copilot agent is, where it lives and that Copilot Studio isn't involved", () => {
+    const copilot = readme.slice(readme.indexOf("## Copilot add-on"), readme.indexOf("## Deploy to your organisation"));
+    expect(copilot).toMatch(/declarative agent/i);
+    expect(copilot).toMatch(/not (built in|made with|a) Copilot Studio|Copilot Studio isn't (used|involved)/i);
+    expect(copilot).toMatch(/\/mcp/);
+    expect(copilot).toMatch(/no AI model of its own/i);
+    expect(copilot).toMatch(/Teams Developer Portal/);
+  });
+
   it("doesn't present Copilot Studio as a supported host", () => {
     expect(mcpApps).not.toMatch(/Copilot Studio/);
   });

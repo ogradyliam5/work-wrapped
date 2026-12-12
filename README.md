@@ -113,6 +113,26 @@ and want people to be able to ask for their story in Copilot chat.
 | **Extra Azure resources** | | None. It runs on the same App Service. |
 | **Extra setup** | | One guided step, about ten minutes (below). |
 
+**What the agent actually is**
+
+It is a **declarative agent for Microsoft 365 Copilot**: a small definition that travels inside the
+Teams app package, backed by your own App Service. Copilot Studio isn't used: nothing is built or
+hosted there, and you need no Power Platform environment or Copilot Studio licence.
+
+| Piece | What it is | Where it lives |
+|---|---|---|
+| **The agent** | Two small files: the agent's name, instructions and starter prompts, and a pointer to your server | Inside `teams-app.zip`. You upload it to your organisation's app catalogue, and it appears in Copilot under agents. |
+| **The brain** | Microsoft 365 Copilot. WorkWrapped adds no AI model of its own. | Microsoft 365, under your existing Copilot licences |
+| **The server it calls** | The same App Service that serves the web app, answering Copilot at `/mcp` | Your Azure subscription |
+| **Single sign-on** | One registration, so Copilot can call the server as the signed-in person | The Teams Developer Portal, tied to the WorkWrapped app registration in Microsoft Entra |
+| **The story it builds** | The same story as the web app, from the same rules | The person's own OneDrive (`/WorkWrapped`) |
+
+How a request flows: the person asks the agent → Copilot calls your App Service with the person's
+own sign-in → the server reads their Microsoft 365 on their behalf, builds the story in memory and
+saves it to their OneDrive → it sends back the story player, which Copilot shows in the chat.
+
+If you don't tick the Copilot box, none of this exists: the package holds only the **My Wrapped** tab.
+
 **What it looks like in Copilot chat**
 
 1. The person adds the WorkWrapped agent and says "Open my Wrapped".
