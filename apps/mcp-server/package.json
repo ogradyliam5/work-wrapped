@@ -13,8 +13,8 @@
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@workwrapped/analytics": "workspace:*",
     "@workwrapped/demo-data": "workspace:*",
     "@workwrapped/export": "workspace:*",
@@ -36,7 +36,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "^0.28.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.4",
     "vite-plugin-singlefile": "^2.3.4"
   }
 }
